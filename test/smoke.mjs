@@ -2114,6 +2114,56 @@ function flatLanding( b3 )
 	b3.b3DestroyMesh( mesh );
 }
 
+// A body of 4 x 4 box shapes, dropped flat on a box floor and on a mesh floor whose internal edges
+// are flagged, lands without spin: solved one contact after another, the first shapes to touch
+// took the whole impact and tipped it.
+function flatLandingShapes( b3 )
+{
+	const { positions, indices } = floorQuads( 1, 40, -20, -20 );
+	const mesh = b3.b3CreateMesh( positions, indices, { identifyEdges: true } );
+	const unit = b3.b3CreateHull( new Float32Array( [ -0.5, -0.5, -0.5, 0.5, -0.5, -0.5, 0.5, 0.5, -0.5, -0.5, 0.5, -0.5,
+		-0.5, -0.5, 0.5, 0.5, -0.5, 0.5, 0.5, 0.5, 0.5, -0.5, 0.5, 0.5 ] ) );
+	const k = 4;
+	const size = 1 / k;
+	for ( const floor of [ 'box', 'mesh' ] )
+	{
+		for ( const drop of [ 0.25, 1, 3 ] )
+		{
+			const worldDef = b3.b3DefaultWorldDef();
+			worldDef.gravity = [ 0, -10, 0 ];
+			const world = b3.b3CreateWorld( worldDef );
+			const def = b3.b3DefaultShapeDef();
+			def.baseMaterial.friction = 0.6;
+			const ground = staticBody( b3, world, floor === 'box' ? [ 0, -0.5, 0 ] : [ 0, 0, 0 ] );
+			if ( floor === 'box' ) b3.b3CreateBoxShape( ground, def, 20, 0.5, 20 );
+			else b3.b3CreateMeshShape( ground, { ...def, meshRestOffset: 0 }, mesh, [ 1, 1, 1 ] );
+			const bodyDef = b3.b3DefaultBodyDef();
+			bodyDef.type = b3.b3BodyType.b3_dynamicBody;
+			bodyDef.position = [ 0.3, drop, -0.7 ];
+			const body = b3.b3CreateBody( world, bodyDef );
+			for ( let i = 0; i < k; i++ )
+			{
+				for ( let j = 0; j < k; j++ )
+				{
+					const transform = { position: [ -0.5 + ( i + 0.5 ) * size, 0.5 * size, -0.5 + ( j + 0.5 ) * size ], quaternion: [ 0, 0, 0, 1 ] };
+					b3.b3CreateTransformedHullShape( body, def, unit, transform, [ size, size, size ] );
+				}
+			}
+			const w = [ 0, 0, 0 ];
+			let spin = 0;
+			for ( let i = 0; i < 150; i++ )
+			{
+				b3.b3World_Step( world, 1 / 60, 4 );
+				spin = Math.max( spin, Math.hypot( ...b3.b3Body_GetAngularVelocity( w, body ) ) );
+			}
+			b3.b3DestroyWorld( world );
+			assert.ok( spin < 0.02, `a body of ${k * k} boxes dropped ${drop} m flat on a ${floor} floor lands without spin: ${spin.toFixed( 3 )} rad/s` );
+		}
+	}
+	b3.b3DestroyHull( unit );
+	b3.b3DestroyMesh( mesh );
+}
+
 // Vehicle controller: ride height, acceleration, braking, turning, slope hold,
 // determinism, live setters, the presets in box3d.js/wheeled-vehicles (the four originals and the 45 car matrix),
 // the preset layers, and a 50 car perf check.
@@ -3173,6 +3223,7 @@ async function check( label, importPath, decompositionOptions, moduleOptions )
 	meshEdges( b3 );
 	meshMaterials( b3 );
 	flatLanding( b3 );
+	flatLandingShapes( b3 );
 
 	const { height, speed } = moverAndPogoJoints( b3 );
 
