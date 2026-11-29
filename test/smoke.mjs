@@ -1927,6 +1927,193 @@ function meshRestOffset( b3 )
 	b3.b3DestroyMesh( mesh );
 }
 
+// A flat floor of quads `cell` wide, `count` a side from (x0, z0), facing up: positions and
+// indices, two triangles a quad.
+function floorQuads( count, cell, x0 = 0, z0 = 0 )
+{
+	const positions = [];
+	const indices = [];
+	for ( let z = 0; z <= count; z++ )
+		for ( let x = 0; x <= count; x++ ) positions.push( x0 + x * cell, 0, z0 + z * cell );
+	for ( let z = 0; z < count; z++ )
+	{
+		for ( let x = 0; x < count; x++ )
+		{
+			const a = z * ( count + 1 ) + x, b = a + 1, c = a + count + 1, d = c + 1;
+			indices.push( a, c, b, b, c, d );
+		}
+	}
+	return { positions: new Float32Array( positions ), indices: new Uint32Array( indices ) };
+}
+
+// A box pushed along the floor `addFloor` builds: how far it slid, how far it strayed from
+// its line, how high it hopped and how far it tipped (degrees).
+function slideOver( b3, addFloor, friction, speed, steps )
+{
+	const worldDef = b3.b3DefaultWorldDef();
+	worldDef.gravity = [ 0, -10, 0 ];
+	const world = b3.b3CreateWorld( worldDef );
+	const floorDef = b3.b3DefaultShapeDef();
+	floorDef.baseMaterial.friction = friction;
+	floorDef.meshRestOffset = 0;
+	const meshes = addFloor( staticBody( b3, world ), floorDef );
+	const boxDef = b3.b3DefaultShapeDef();
+	boxDef.baseMaterial.friction = friction;
+	const start = [ 1.013, 0.25, 1.071 ];
+	const { body } = dynamicBox( b3, world, start, 0.25, boxDef );
+	const along = [ 0.37 / Math.hypot( 0.37, 1 ), 0, 1 / Math.hypot( 0.37, 1 ) ];
+	b3.b3Body_SetLinearVelocity( body, along.map( ( a ) => a * speed ) );
+	const p = [ 0, 0, 0 ], q = [ 0, 0, 0, 1 ];
+	let strayed = 0, hopped = 0, tipped = 0;
+	for ( let i = 0; i < steps; i++ )
+	{
+		b3.b3World_Step( world, 1 / 60, 4 );
+		b3.b3Body_GetPosition( p, body );
+		b3.b3Body_GetRotation( q, body );
+		strayed = Math.max( strayed, Math.abs( ( p[ 2 ] - start[ 2 ] ) * along[ 0 ] - ( p[ 0 ] - start[ 0 ] ) * along[ 2 ] ) );
+		hopped = Math.max( hopped, p[ 1 ] - start[ 1 ] );
+		tipped = Math.max( tipped, Math.acos( Math.min( 1, 1 - 2 * ( q[ 0 ] * q[ 0 ] + q[ 2 ] * q[ 2 ] ) ) ) * 180 / Math.PI );
+	}
+	const slid = Math.hypot( p[ 0 ] - start[ 0 ], p[ 2 ] - start[ 2 ] );
+	b3.b3DestroyWorld( world );
+	for ( const mesh of meshes ) b3.b3DestroyMesh( mesh );
+	return { slid, strayed, hopped, tipped };
+}
+
+// A box sliding fast over a flat mesh of many triangles runs straight and stays flat: no edge
+// inside the floor catches it. The edges are flat where one mesh's triangles share them
+// (identifyEdges), and where the caller says so (edgeFlags): here along the seams of 4 m tiles,
+// each its own mesh, of one quad or of 16 with T-junctions where they meet.
+function meshEdges( b3 )
+{
+	const oneMesh = ( body, def ) =>
+	{
+		const { positions, indices } = floorQuads( 120, 0.25, -10, -10 );
+		const mesh = b3.b3CreateMesh( positions, indices, { identifyEdges: true } );
+		b3.b3CreateMeshShape( body, def, mesh, [ 1, 1, 1 ] );
+		return [ mesh ];
+	};
+	const tiles = ( body, def ) =>
+	{
+		const meshes = [];
+		for ( let tz = -2; tz < 6; tz++ )
+		{
+			for ( let tx = -2; tx < 6; tx++ )
+			{
+				const { positions, indices } = floorQuads( ( tx + tz ) & 1 ? 4 : 1, ( tx + tz ) & 1 ? 1 : 4, tx * 4, tz * 4 );
+				const edgeFlags = new Uint8Array( indices.length / 3 ).fill( b3.b3MeshEdgeFlags.allFlatEdges );
+				const mesh = b3.b3CreateMesh( positions, indices, { edgeFlags } );
+				b3.b3CreateMeshShape( body, def, mesh, [ 1, 1, 1 ] );
+				meshes.push( mesh );
+			}
+		}
+		return meshes;
+	};
+	for ( const [ label, floor ] of [ [ 'one mesh', oneMesh ], [ 'tiles', tiles ] ] )
+	{
+		for ( const [ friction, steps ] of [ [ 0.6, 120 ], [ 0.1, 300 ] ] )
+		{
+			const speed = 4;
+			const { slid, strayed, hopped, tipped } = slideOver( b3, floor, friction, speed, steps );
+			const due = speed * speed / ( 2 * 10 * friction );
+			const where = `a box sliding at ${speed} m/s on ${label}, friction ${friction}`;
+			assert.ok( tipped < 1, `${where} stays flat: tipped ${tipped.toFixed( 1 )} degrees` );
+			assert.ok( hopped < 0.005, `${where} does not hop: rose ${hopped.toFixed( 3 )} m` );
+			assert.ok( strayed < 0.02, `${where} runs straight: strayed ${strayed.toFixed( 3 )} m` );
+			near( slid, due, 0.02 * due, `${where} slides as its friction says` );
+		}
+	}
+	assert.throws( () => b3.b3CreateMesh( new Float32Array( 9 ), new Uint32Array( [ 0, 1, 2 ] ), { edgeFlags: [ 0, 0 ] } ), RangeError );
+}
+
+// Each triangle of a mesh slides and reports its own material: materialIndices on the mesh
+// pick among the materials of its shape.
+function meshMaterials( b3 )
+{
+	const { positions, indices } = floorQuads( 8, 2.5, -10, -10 );
+	// The quads with x < 0 are ice (material 0), the rest rubber (material 1).
+	const materialIndices = new Uint8Array( indices.length / 3 ).map( ( _, t ) => ( ( t >> 1 ) % 8 < 4 ? 0 : 1 ) );
+	const mesh = b3.b3CreateMesh( positions, indices, { materialIndices } );
+	const ice = { ...b3.b3DefaultSurfaceMaterial(), friction: 0.05, userMaterialId: 7n };
+	const rubber = { ...b3.b3DefaultSurfaceMaterial(), friction: 0.3, userMaterialId: 9n };
+	assert.throws( () => b3.b3CreateMesh( positions, indices, { materialIndices: [ 0 ] } ), RangeError );
+	assert.throws( () => b3.b3CreateMesh( positions, indices, { materialIndices: new Array( indices.length / 3 ).fill( 256 ) } ), RangeError );
+
+	const worldDef = b3.b3DefaultWorldDef();
+	worldDef.gravity = [ 0, -10, 0 ];
+	const world = b3.b3CreateWorld( worldDef );
+	const floor = b3.b3CreateMeshShape( staticBody( b3, world ), b3.b3DefaultShapeDef(), mesh, [ 1, 1, 1 ], [ ice, rubber ] );
+	assert.equal( b3.b3Shape_GetMeshMaterialCount( floor ), 2, 'the floor has two materials' );
+	near( b3.b3Shape_GetMeshSurfaceMaterial( floor, 1 ).friction, 0.3, 1e-6, 'material 1 is rubber' );
+	assert.throws( () => b3.b3Shape_GetMeshSurfaceMaterial( floor, 2 ), RangeError );
+	for ( const [ x, id ] of [ [ -3.3, 7n ], [ 3.3, 9n ] ] )
+	{
+		let hit = null;
+		b3.b3World_CastRay( world, [ x, 1, 0.7 ], [ 0, -2, 0 ], b3.b3DefaultQueryFilter(), ( shapeId, point, normal, fraction, userMaterialId ) =>
+		{
+			hit = userMaterialId;
+			return fraction;
+		} );
+		assert.equal( hit, id, `a ray at x = ${x} hits material ${id}` );
+	}
+
+	// A box sliding on each half slows as its own triangles' friction says.
+	const boxDef = b3.b3DefaultShapeDef();
+	boxDef.baseMaterial.friction = 1;
+	const boxes = [ -6, 4 ].map( ( x ) => dynamicBox( b3, world, [ x, 0.25, -7 ], 0.25, boxDef ).body );
+	for ( let i = 0; i < 30; i++ ) b3.b3World_Step( world, 1 / 60, 4 );
+	for ( const body of boxes ) b3.b3Body_SetLinearVelocity( body, [ 0, 0, 2 ] );
+	b3.b3World_Step( world, 1 / 60, 4 );
+	const v = [ 0, 0, 0 ];
+	const before = boxes.map( ( body ) => b3.b3Body_GetLinearVelocity( v, body )[ 2 ] );
+	for ( let i = 0; i < 6; i++ ) b3.b3World_Step( world, 1 / 60, 4 );
+	boxes.forEach( ( body, at ) =>
+	{
+		// Friction mixes as the geometric mean: sqrt(1 * 0.05) on ice, sqrt(1 * 0.3) on rubber.
+		const friction = Math.sqrt( at === 0 ? ice.friction : rubber.friction );
+		const slowed = ( before[ at ] - b3.b3Body_GetLinearVelocity( v, body )[ 2 ] ) / ( 6 / 60 );
+		near( slowed, 10 * friction, 0.05 * 10 * friction, `a box on ${at === 0 ? 'ice' : 'rubber'} triangles slows by its friction` );
+	} );
+	b3.b3DestroyWorld( world );
+	b3.b3DestroyMesh( mesh );
+}
+
+// A box dropped flat lands flat and still: the points of its contact share the impact, instead of
+// the first one solved taking it all and tipping the box.
+function flatLanding( b3 )
+{
+	const { positions, indices } = floorQuads( 1, 40, -20, -20 );
+	const mesh = b3.b3CreateMesh( positions, indices );
+	for ( const floor of [ 'box', 'mesh' ] )
+	{
+		for ( const friction of [ 0.6, 0 ] )
+		{
+			for ( const drop of [ 0.25, 1, 3 ] )
+			{
+				const worldDef = b3.b3DefaultWorldDef();
+				worldDef.gravity = [ 0, -10, 0 ];
+				const world = b3.b3CreateWorld( worldDef );
+				const def = b3.b3DefaultShapeDef();
+				def.baseMaterial.friction = friction;
+				const ground = staticBody( b3, world, floor === 'box' ? [ 0, -0.5, 0 ] : [ 0, 0, 0 ] );
+				if ( floor === 'box' ) b3.b3CreateBoxShape( ground, def, 20, 0.5, 20 );
+				else b3.b3CreateMeshShape( ground, { ...def, meshRestOffset: 0 }, mesh, [ 1, 1, 1 ] );
+				const { body } = dynamicBox( b3, world, [ 0.3, 0.5 + drop, -0.7 ], 0.5, def );
+				const w = [ 0, 0, 0 ];
+				let spin = 0;
+				for ( let i = 0; i < 150; i++ )
+				{
+					b3.b3World_Step( world, 1 / 60, 4 );
+					spin = Math.max( spin, Math.hypot( ...b3.b3Body_GetAngularVelocity( w, body ) ) );
+				}
+				b3.b3DestroyWorld( world );
+				assert.ok( spin < 0.02, `a box dropped ${drop} m flat on a ${floor} floor, friction ${friction}, lands without spin: ${spin.toFixed( 3 )} rad/s` );
+			}
+		}
+	}
+	b3.b3DestroyMesh( mesh );
+}
+
 // Vehicle controller: ride height, acceleration, braking, turning, slope hold,
 // determinism, live setters, the presets in box3d.js/wheeled-vehicles (the four originals and the 45 car matrix),
 // the preset layers, and a 50 car perf check.
@@ -2983,6 +3170,9 @@ async function check( label, importPath, decompositionOptions, moduleOptions )
 	distanceStiffness( b3 );
 	shapeEditing( b3 );
 	meshRestOffset( b3 );
+	meshEdges( b3 );
+	meshMaterials( b3 );
+	flatLanding( b3 );
 
 	const { height, speed } = moverAndPogoJoints( b3 );
 
