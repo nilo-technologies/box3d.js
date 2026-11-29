@@ -547,6 +547,22 @@ export interface b3ConvexDecompositionSweep {
   decomposition: b3ConvexDecomposition;
 }
 export interface b3ConvexDecompositionCacheStats { entries: number; hits: number; misses: number; }
+/** Options of b3CreateMesh. */
+export interface b3MeshOptions {
+  /** One per triangle: the index of the material, among those b3CreateMeshShape is given, that the
+   * triangle slides and bounces as. Whole numbers from 0 to 255. Without them every triangle is
+   * material 0. */
+  materialIndices?: ArrayLike<number>;
+  /** One per triangle: b3MeshEdgeFlags bits for its three edges, the first index to the second,
+   * the second to the third and the third to the first. Mark an edge flat where the surface goes
+   * on flat past it, such as along the seam with a neighbouring mesh or where triangles meet
+   * without sharing vertices: a box sliding over a flat edge does not catch on it (no ghost
+   * collision). They add to what identifyEdges finds. */
+  edgeFlags?: ArrayLike<number>;
+  /** Find the edges triangles share (by welded vertices) and mark the flat and concave ones.
+   * Takes about twice as long to build. Default false. */
+  identifyEdges?: boolean;
+}
 /** Shape ids created from a decomposition (ShapeIdBuffer layout, read with getShapeIdAt),
  * plus the number of pieces that could not become a box3d hull. */
 export interface b3DecompositionShapes extends ShapeIdBuffer { skipped: number; }
@@ -673,6 +689,19 @@ export interface Box3DFacade {
     readonly multiply: 4;
     readonly weighted: 5;
   };
+  /** b3MeshOptions.edgeFlags bits. A flat edge is both concave and inverse concave. */
+  readonly b3MeshEdgeFlags: {
+    readonly concaveEdge1: 0x01;
+    readonly concaveEdge2: 0x02;
+    readonly concaveEdge3: 0x04;
+    readonly inverseConcaveEdge1: 0x10;
+    readonly inverseConcaveEdge2: 0x20;
+    readonly inverseConcaveEdge3: 0x40;
+    readonly flatEdge1: 0x11;
+    readonly flatEdge2: 0x22;
+    readonly flatEdge3: 0x44;
+    readonly allFlatEdges: 0x77;
+  };
   createSensorTouchEvent(): SensorTouchEvent;
   getSensorBeginEventAt(out: SensorTouchEvent, eb: EventsBuffer, i: number): SensorTouchEvent;
   getSensorEndEventAt(out: SensorTouchEvent, eb: EventsBuffer, i: number): SensorTouchEvent;
@@ -788,6 +817,8 @@ const valParamSigs = {
 	b3CreateDecompositionCompound: 'packed: b3ConvexDecomposition, material?: b3SurfaceMaterial',
 	b3MergeConvexDecomposition: 'positions: ArrayLike<number>, indices: ArrayLike<number>, packed: b3ConvexDecomposition, options?: b3ConvexMergeOptions',
 	b3SweepConvexDecomposition: 'positions: ArrayLike<number>, indices: ArrayLike<number>, options?: b3ConvexDecompositionSweepOptions',
+	b3CreateMesh: 'positions: ArrayLike<number>, indices: ArrayLike<number>, options?: b3MeshOptions',
+	b3CreateMeshShape: 'bodyId: b3BodyId, shapeDef: b3ShapeDef, mesh: b3MeshData | null, scale: b3Vec3, materials?: b3SurfaceMaterial[]',
 	b3Body_SetConstantForce: 'bodyId: b3BodyId, force: b3Vec3, point: b3Vec3 | null',
 	b3Body_GetTransformsPacked: 'ids: Int32Array',
 	b3World_CollideMoverPacked: 'worldId: b3WorldId, origin: b3Vec3, mover: b3Capsule, filter: b3QueryFilter, options: b3QueryOptions | null',

@@ -79,6 +79,18 @@ const meshShape = b3.b3CreateMeshShape(staticBody, b3.b3DefaultShapeDef(), meshD
 // b3ShapeDef.meshRestOffset = 0 before creating the shape, or call:
 b3.b3Shape_SetMeshRestOffset(meshShape, 0);
 meshData.delete();
+
+// Per triangle: materialIndices pick among the materials the shape is given, and edgeFlags
+// mark edges flat where the surface goes on flat past this mesh, so nothing sliding over
+// them catches on them. identifyEdges marks the edges the mesh's own triangles share.
+const floorData = b3.b3CreateMesh(meshPositions, meshIndices, {
+    materialIndices: new Uint8Array([0, 1]),
+    edgeFlags: new Uint8Array([b3.b3MeshEdgeFlags.allFlatEdges, b3.b3MeshEdgeFlags.allFlatEdges]),
+    identifyEdges: true,
+})!;
+const ice = { ...b3.b3DefaultSurfaceMaterial(), friction: 0.05 };
+const rubber = { ...b3.b3DefaultSurfaceMaterial(), friction: 0.9 };
+b3.b3CreateMeshShape(staticBody, b3.b3DefaultShapeDef(), floorData, scale, [ice, rubber]);
 /* SNIPPET_END: mesh */
 
 /* SNIPPET_START: compound */
