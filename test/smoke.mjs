@@ -2164,6 +2164,78 @@ function flatLandingShapes( b3 )
 	b3.b3DestroyMesh( mesh );
 }
 
+// A faceted ball (the hull of a 32 x 16 sphere's points farthest along 40 directions, as a model's
+// collider is made) dropped 2.75 m onto two 4 m meshes meeting under it bounces as high as its
+// restitution says it may, as before the normal center: a face meeting the floor at an angle has
+// points well above the floor, and a center of all of them took the impulse off the points that
+// touch, turning the bounce into spin (plastic 0.566 m became 0.469 m).
+function facetedBallBounce( b3 )
+{
+	const sphere = [];
+	for ( let i = 0; i < 32; i++ )
+	{
+		for ( let j = 0; j <= 16; j++ )
+		{
+			const phi = ( 2 * Math.PI * i ) / 32, theta = ( Math.PI * j ) / 16;
+			sphere.push( [ -Math.cos( phi ) * Math.sin( theta ) * 0.25, Math.cos( theta ) * 0.25, Math.sin( phi ) * Math.sin( theta ) * 0.25 ] );
+		}
+	}
+	const chosen = new Set();
+	for ( let k = 0; k < 40; k++ )
+	{
+		const y = 1 - ( 2 * ( k + 0.5 ) ) / 40, r = Math.sqrt( 1 - y * y ), a = k * Math.PI * ( 3 - Math.sqrt( 5 ) );
+		const d = [ Math.cos( a ) * r, y, Math.sin( a ) * r ];
+		let best = -Infinity, at = 0;
+		sphere.forEach( ( p, index ) =>
+		{
+			const reach = p[ 0 ] * d[ 0 ] + p[ 1 ] * d[ 1 ] + p[ 2 ] * d[ 2 ];
+			if ( reach > best ) { best = reach; at = index; }
+		} );
+		chosen.add( at );
+	}
+	const hull = b3.b3CreateHull( new Float32Array( [ ...chosen ].flatMap( ( index ) => sphere[ index ] ) ) );
+	const meshes = [ floorQuads( 1, 4, -4, -4 ), floorQuads( 1, 4, -4, 0 ) ].map( ( { positions, indices } ) => b3.b3CreateMesh( positions, indices ) );
+	const rebounds = {};
+	for ( const [ name, density, friction, restitution ] of [ [ 'plastic', 700, 0.3, 0.5 ], [ 'stone', 2690, 0.5, 0.17 ] ] )
+	{
+		const worldDef = b3.b3DefaultWorldDef();
+		worldDef.gravity = [ 0, -9.81, 0 ];
+		const world = b3.b3CreateWorld( worldDef );
+		const floorDef = b3.b3DefaultShapeDef();
+		floorDef.baseMaterial.friction = 0.4;
+		floorDef.meshRestOffset = 0;
+		const ground = staticBody( b3, world, [ 0, 0, 0 ] );
+		for ( const mesh of meshes ) b3.b3CreateMeshShape( ground, floorDef, mesh, [ 1, 1, 1 ] );
+		const bodyDef = b3.b3DefaultBodyDef();
+		bodyDef.type = b3.b3BodyType.b3_dynamicBody;
+		bodyDef.position = [ -1, 3, 0 ];
+		const body = b3.b3CreateBody( world, bodyDef );
+		const def = b3.b3DefaultShapeDef();
+		def.density = density;
+		def.baseMaterial.friction = friction;
+		def.baseMaterial.restitution = restitution;
+		b3.b3CreateHullShape( body, def, hull );
+		const p = [ 0, 0, 0 ];
+		let low = Infinity, high = -Infinity, rising = false, previous = Infinity;
+		for ( let i = 0; i < 150; i++ )
+		{
+			b3.b3World_Step( world, 1 / 60, 4 );
+			const y = b3.b3Body_GetPosition( p, body )[ 1 ];
+			if ( !rising && y > previous + 1e-4 ) rising = true;
+			if ( rising ) high = Math.max( high, y );
+			else low = Math.min( low, y );
+			previous = y;
+		}
+		b3.b3DestroyWorld( world );
+		rebounds[ name ] = high - low;
+	}
+	for ( const mesh of meshes ) b3.b3DestroyMesh( mesh );
+	b3.b3DestroyHull( hull );
+	assert.ok( rebounds.plastic > 0.55, `a faceted plastic ball bounces 0.55 m or more of its 0.69 m: ${rebounds.plastic.toFixed( 3 )} m` );
+	assert.ok( rebounds.stone > 0.055, `a faceted stone ball bounces 0.055 m or more of its 0.08 m: ${rebounds.stone.toFixed( 3 )} m` );
+	return rebounds;
+}
+
 // Vehicle controller: ride height, acceleration, braking, turning, slope hold,
 // determinism, live setters, the presets in box3d.js/wheeled-vehicles (the four originals and the 45 car matrix),
 // the preset layers, and a 50 car perf check.
@@ -3224,6 +3296,7 @@ async function check( label, importPath, decompositionOptions, moduleOptions )
 	meshMaterials( b3 );
 	flatLanding( b3 );
 	flatLandingShapes( b3 );
+	facetedBallBounce( b3 );
 
 	const { height, speed } = moverAndPogoJoints( b3 );
 
