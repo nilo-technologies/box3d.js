@@ -4,7 +4,7 @@
 //
 //   node examples/scripts/vehicle-metrics.mjs --preset rally-50-awd
 //   node examples/scripts/vehicle-metrics.mjs --car super            all 15 supercar presets
-//   node examples/scripts/vehicle-metrics.mjs --all                  all 45 matrix presets
+//   node examples/scripts/vehicle-metrics.mjs --all                  all 60 matrix presets (sports, rally, super and gr86)
 //   node examples/scripts/vehicle-metrics.mjs --file my-car.mjs      a preset module (see below)
 //   add --json for machine readable output, --quick to skip the top speed run, --perturb
 //   to rerun each car with the mass 3% and the tire grip 2% off each way, and --turbo <type>

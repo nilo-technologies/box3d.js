@@ -1,7 +1,8 @@
 // Preset picker for the vehicle showcase: car, realism, drivetrain and turbo dropdowns that swap
 // the car in place, hotkeys for the same, a terrain switch, and a button that copies the live
-// settings as JSON (including anything changed in the Vehicle folder). Each car has a turbo by
-// default (carTurbos), so the showcase plays the turbo whistle, blow-off and stutter.
+// settings as JSON (including anything changed in the Vehicle folder). The turbo is set per car
+// (carTurbos): the sports car, the rally car and the supercar each have one by default, so the
+// showcase plays the turbo whistle, blow-off and stutter, and the GR86 has none.
 
 import type { Box3DModule, b3WheeledVehicleId } from 'box3d.js';
 import {

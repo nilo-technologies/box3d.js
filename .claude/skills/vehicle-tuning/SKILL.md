@@ -11,7 +11,7 @@ A car is a `b3WheeledVehicleDef` built in three layers on top of `b3.b3DefaultWh
 2. **Drivetrain**: which wheels are driven, the differentials, and the weight and anti-roll changes that go with the layout. See [reference/drivetrains.md](reference/drivetrains.md).
 3. **Realism level**: grip multiplier, arcade assists and stability aids, from 100% realistic to arcade. Use the table in [reference/realism.md](reference/realism.md) as is; it is shared by every car.
 
-Every field and what the engine really does with it is in [reference/parameters.md](reference/parameters.md). Lessons from tuning the 45 car matrix, including engine quirks that will bite you, are in [reference/findings.md](reference/findings.md). Read findings.md before you start.
+Every field and what the engine really does with it is in [reference/parameters.md](reference/parameters.md). Lessons from tuning the 60 car matrix, including engine quirks that will bite you, are in [reference/findings.md](reference/findings.md). Read findings.md before you start.
 
 ## Workflow
 
@@ -83,7 +83,7 @@ Most players use WASD: full lock, full throttle or full brake, nothing in betwee
 - A cap right at the peak (1.0) makes every corner taken too fast plough wide; 1.5 lets the car turn in and slide when overdone. Braking with extra lock spins the car, so the cap returns to the peak under the brake (`brakingPeakScale`).
 - More steering at speed (`speedReference`) and lateral slide friction close to the peak raise the clean pace the most. Anti-roll bars, spring rates, the center of mass, steering rates, engine torque and the final drive barely move it (under 0.1 g): tire grip is linear in load in this engine, so load transfer does not shift the balance.
 - With a keyboard throttle, a car without traction control steps out on every corner exit. Modern road cars have TC; give it to them.
-- Grip that rises as the tire slides slower (`tire.slideSpeedGrip`, in the engine) is on all four matrix cars at 0.3 with a reference of 5 m/s. The friction values in a car layer are then what is left at high sliding speed, so they read lower than the car corners and stops. It boosts braking and traction more than cornering, and a tire with a small peak angle keeps most of it at speed: refit the base values against the car's own figures after changing it (findings #66).
+- Grip that rises as the tire slides slower (`tire.slideSpeedGrip`, in the engine) is on the sports car and the GR86 at 0.3 with a reference of 5 m/s; the rally car and the supercar have none. The friction values in those two car layers are then what is left at high sliding speed, so they read lower than the car corners and stops. It boosts braking and traction more than cornering, and a tire with a small peak angle keeps most of it at speed: refit the base values against the car's own figures after changing it (findings #66).
 - The same recipe fitted the rally car and the supercar: a rear tire bias, slide friction near the peak, `speedReference` 15, a rear brake near the ideal split. Check the rear differential too: a strongly locking one (1.6 on the rally car) spins the car on power (findings #39).
 - Arcade levels must still slide when overdone. `rearGrip` just under 1 (0.975 at arcade) turns the RWD car's overspeed failure from a plough into a slide; FWD and AWD cars still run wide, as front driven cars do.
 

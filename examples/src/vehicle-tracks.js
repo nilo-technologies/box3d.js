@@ -929,8 +929,9 @@ export function racingLineSpeeds(track, car, pace = 0.9) {
 	const n = line.length;
 	const g = 9.81;
 	const slideGrip = car.slideSpeedGrip > 0 ? car.slideSpeedGrip : 0;
+	// Left out, the tire's own default (b3DefaultWheeledVehicleDef): 3 m/s
 	const slideReference =
-		car.slideSpeedReference > 0 ? car.slideSpeedReference : 1;
+		car.slideSpeedReference > 0 ? car.slideSpeedReference : 3;
 	const slideShare = Math.sin(car.peakAngle);
 	const gripAt = (v) => {
 		if (slideGrip === 0) return car.grip;

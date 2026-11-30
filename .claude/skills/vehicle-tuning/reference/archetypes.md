@@ -32,9 +32,9 @@ Starting ranges for the car layer at 100% realism, and the targets the metrics s
 | tire curve (`rounding`) | 1 (rounded) | 1 | 1 | 0 (straight lines; with 1, move the peak angles about a third later, findings #58) |
 | tire peak slip, lateral peak angle | 0.12, 16° (rear 12°) | 0.18, 14.5° (rear 11.5°) | 0.09, 8.5° (rear 7.5°) | 0.1, 7° |
 | tire slide slip, lateral slide angle | 0.4, 38° | 0.6, 30° (gravel: broad, late) | 0.35, 18° | 0.4, 18° |
-| tire μ (lat peak / lat slide), at high sliding speed | 1.05 / 1.05, rear 1.05 / 1.155; AWD rear ×0.985; rear ×0.99 at 50% (`rearGrip`) | 0.87 / 0.87, rear 0.9135 / 1.005 | 1.06 / 1.06, rear 1.06 / 1.166 | 1.02 / 0.90 |
-| longitudinal peak / slide, at high sliding speed | 0.97 / 0.895 | 0.84 / 0.92 (a locked wheel gets none of the slide speed grip; no ABS at 100%) | 1.01 / 0.93 | 1.08 / 0.92 |
-| `slideSpeedGrip`, `slideSpeedReference` (grip that rises as the patch slides slower, findings #66) | 0.3, 5 m/s | 0.3, 5 m/s | 0.3, 5 m/s | 0 (not tuned) |
+| tire μ (lat peak / lat slide); on the sports car, what is left at high sliding speed | 1.05 / 1.05, rear 1.05 / 1.155; AWD rear ×0.985; rear ×0.99 at 50% (`rearGrip`) | 1.00 / 1.00, rear 1.05 / 1.155 | 1.25 / 1.25, rear 1.25 / 1.375 | 1.02 / 0.90 |
+| longitudinal peak / slide; on the sports car, what is left at high sliding speed | 0.97 / 0.895 | 1.05 / 0.97 | 1.30 / 1.20 | 1.08 / 0.92 |
+| `slideSpeedGrip`, `slideSpeedReference` (grip that rises as the patch slides slower, findings #66) | 0.3, 5 m/s | 0 (failed `--perturb` with it) | 0 (changed the car at speed, failed `--perturb`) | 0 (not tuned) |
 | torque (N·m) at rpm | 400-490 at 5000 (the sports car: 486 at 5000, 370 hp at 6900) | 380-420 at 4000 | 650-770 at 6000 | 380-420 at 3000 (turbo) |
 | max rpm | 7000-7500 | 7500 | 8500 | 6500-7000 |
 | gear ratios | 3.6, 2.2, 1.55, 1.2, 0.98, 0.82 | 3.3, 2.3, 1.75, 1.4, 1.15, 0.98 | 3.2, 2.3, 1.75, 1.4, 1.15, 0.95, 0.78 | 3.46, 2.05, 1.37, 1.03, 0.85, 0.78 |

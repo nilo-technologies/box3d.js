@@ -413,8 +413,10 @@ export const wheeledVehicleCars = {
 			maxAngle: 40,
 			// Lock left at speed, sized to the side grip: 20 turned the fronts in harder than
 			// the rear could follow and spun the car in a slalom (80 degrees of sideslip). With
-			// 40 degrees of lock, 14.5 leaves at 120 km/h what 34 and 15 did; 15.5 swung the
-			// arcade RWD car to 26 degrees braking mid corner.
+			// 40 degrees of lock, 14.5 leaves 6.4 degrees at 120 km/h, where 34 and 15 left 5.7.
+			// 13.6, which leaves the same 5.7, left two RWD cars short of the turn at speed check
+			// with the later tire peaks, and 15.5 swung the arcade RWD car to 26 degrees braking
+			// mid corner.
 			speedReference: 14.5,
 			steerSpeed: 4,
 			returnSpeed: 6,

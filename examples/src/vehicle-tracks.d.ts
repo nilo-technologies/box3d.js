@@ -122,7 +122,10 @@ export interface RacingLineCar {
 	grip: number;
 	/** The slip angle of that peak (radians) */
 	peakAngle: number;
-	/** The front tires' `slideSpeedGrip` and `slideSpeedReference` (m/s). Left out, none. */
+	/**
+	 * The front tires' `slideSpeedGrip` and `slideSpeedReference` (m/s). Left out: no slide speed
+	 * grip, and the tire's default reference of 3 m/s.
+	 */
 	slideSpeedGrip?: number;
 	slideSpeedReference?: number;
 	wheelbase: number;
