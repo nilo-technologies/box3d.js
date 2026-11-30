@@ -1,5 +1,5 @@
-// Vehicle presets for box3d.js: the four original cars and a 45 car matrix (sports, rally,
-// super x realism 100/75/50/25/0 x fwd/rwd/awd), built in layers: car, then drivetrain, then
+// Vehicle presets for box3d.js: the four original cars and a 60 car matrix (sports, rally,
+// super, gr86 x realism 100/75/50/25/0 x fwd/rwd/awd), built in layers: car, then drivetrain, then
 // realism level, then an optional turbo. Each preset tunes a b3DefaultWheeledVehicleDef() in place.
 //
 //   import { createPresetWheeledVehicleDef, wheeledVehiclePresets } from 'box3d.js/wheeled-vehicles';
@@ -208,7 +208,7 @@ function offroad(def) {
 }
 
 // ---------------------------------------------------------------------------
-// Preset matrix: 3 cars x 5 realism levels x 3 drivetrains.
+// Preset matrix: 4 cars x 5 realism levels x 3 drivetrains.
 //
 // A preset is built in three layers on top of b3DefaultWheeledVehicleDef():
 //   1. the car: body, wheels, suspension, real tires, engine, gearbox, brakes, aero. This is
@@ -232,6 +232,9 @@ function setTire(wheel, tire) {
 	wheel.tire.lateralSlideFriction = tire.latSlide;
 	wheel.tire.rollingResistance = tire.rolling;
 	wheel.tire.curveRounding = tire.rounding ?? 0;
+	// Grip that rises as the contact patch slides slower. Left out, the tire has none.
+	wheel.tire.slideSpeedGrip = tire.slideSpeedGrip ?? 0;
+	wheel.tire.slideSpeedReference = tire.slideSpeedReference ?? 3;
 }
 
 // Shared by every car: geometry, suspension and tire per axle, then the rest of the car
@@ -274,6 +277,7 @@ function applyCar(def, car) {
 	def.transmission.shiftTime = car.shiftTime;
 	def.transmission.clutchReleaseTime = car.clutchReleaseTime ?? def.transmission.clutchReleaseTime;
 	def.transmission.revMatch = car.revMatch ?? false;
+	def.transmission.reverseRatio = car.reverseRatio ?? def.transmission.reverseRatio;
 	setAntiRoll(def, car.antiRoll[0], car.antiRoll[1]);
 	def.steering.maxAngle = deg(car.steering.maxAngle);
 	def.steering.speedReference = car.steering.speedReference;
@@ -289,7 +293,7 @@ function applyCar(def, car) {
 }
 
 /**
- * The three cars, as they would be at 100% realism. `drive` holds the per car numbers the
+ * The cars, as they would be at 100% realism. `drive` holds the per car numbers the
  * drivetrain layers read: limited slip ratios and the AWD front torque share.
  */
 export const wheeledVehicleCars = {
@@ -308,14 +312,14 @@ export const wheeledVehicleCars = {
 		// About 26% of the braking on the rear, near the ideal split at full braking. More rear brake
 		// locks the inside rear when braking in a turn, and ABS does not catch it while cornering.
 		front: { width: 0.245, brake: 2400, frequency: 1.5 },
-		// The rear tires reach their grip sooner than the fronts (9 degrees of slip against 12) and
+		// The rear tires reach their grip sooner than the fronts (12 degrees of slip against 16) and
 		// grip 10% harder fully sliding than at their peak: the further the tail steps out, the
 		// harder they pull it back, so lifting, a slalom and a flick swing the tail and it returns.
 		rear: {
 			width: 0.275,
 			brake: 783,
 			frequency: 1.65,
-			tire: { latPeakAngle: 9, latSlide: 1.1 },
+			tire: { latPeakAngle: 12, latSlide: 1.155 },
 		},
 		handbrake: 2175,
 		// Soft springs on long travel, so the body visibly squats, dives and rolls (1.2 degrees of
@@ -338,29 +342,43 @@ export const wheeledVehicleCars = {
 			// and the circuit's big hump goes wrong more often (5 laps in 60 against 1).
 			bumpStopRestitution: 0.4,
 		},
-		// 1.0 of grip both ways, so 1.3 at 50% realism, where the car was tuned by hand on the
-		// mountain pass: 3.0 of side grip took the hairpins at 50 km/h and was far too much, then
-		// 1.5, then 1.3; forward grip above the side grip was too much braking. The brakes above
-		// are sized to it.
+		// Forward grip as tuned by hand on the mountain pass at 50% realism (1.3 there): 3.0 of
+		// side grip took the hairpins at 50 km/h and was far too much, then 1.5, then 1.3; forward
+		// grip above the side grip was too much braking. The brakes above are sized to it.
+		// Side grip in the manner of GTA V's tires: more of it, reached late, and nothing lost past
+		// the peak. 1.08 is what the class allows: at 1.1 one perturbed arcade RWD car read 2.00 g
+		// against a ceiling of 1.99, and at 1.2 it read 2.14.
 		tire: {
 			peakSlip: 0.12,
 			// A touch over the side grip: at 1.0 the 100% RWD car took 6.1 s to 100 km/h and the
 			// arcade car 25.9 m to stop, both just outside the class
-			longPeak: 1.04,
+			longPeak: 0.97,
 			slideSlip: 0.4,
-			longSlide: 0.96,
+			longSlide: 0.895,
 			// Late peaks for a rounded curve. It starts 1.5 times as steep as straight lines to
 			// the same peak, so with the peaks at 9 and 7 degrees the car answered the steering
-			// too hard (brake and turn swung the 50% AWD car to 25 degrees). At 12 and 9 the last
-			// 15% of the grip arrives over the last third of the angle.
-			latPeakAngle: 12,
-			latPeak: 1.0,
-			latSlideAngle: 25,
+			// too hard (brake and turn swung the 50% AWD car to 25 degrees). At 16 and 12 the car
+			// answers the first degrees of steering a fifth more gently than at 12 and 9, and a
+			// corner taken too fast on keys slides the 50% RWD car (26 to 35 degrees) where it spun.
+			// Later still costs the hairpins: at 20 and 15 each took 0.2 s longer.
+			latPeakAngle: 16,
+			latPeak: 1.05,
+			latSlideAngle: 38,
 			// Nothing lost past the peak: a front that slides keeps steering
-			latSlide: 1.0,
+			latSlide: 1.05,
 			rolling: 0.013,
 			// Smooth curves through the same points, as on a real tire: no corner at the peak
 			rounding: 1,
+			// Grip that rises as the contact patch slides slower, as rubber does and as BeamNG
+			// models it: 30% more with no sliding, half of that left at 5 m/s. Cornering at its
+			// limit in a hairpin the tire slides at about 2.8 m/s and keeps three quarters of it;
+			// at 100 km/h it slides at 7.7 m/s and keeps a quarter. Braking and pulling away
+			// slide slower still, so they get nearly all of it: the wheels no longer spin from
+			// 25 km/h in first gear. The friction values above are what is left at high sliding
+			// speed, so the forward ones came down (from 1.04) to keep the stop from 100 km/h
+			// inside the class at 100% (31.4 m, floor 30.5).
+			slideSpeedGrip: 0.3,
+			slideSpeedReference: 5,
 		},
 		// 370 hp at 6900 rpm: the torque falls in a line from its peak to 75% of it at the limiter.
 		// In second and third gear the car is power limited, so the torque is what it pulls with
@@ -389,10 +407,15 @@ export const wheeledVehicleCars = {
 		// Stiffer bars on the softer springs keep the roll within each realism level's range
 		antiRoll: [20000, 16000],
 		steering: {
-			maxAngle: 34,
+			// A later tire peak takes more lock: a 7 m hairpin needs 21 degrees for its radius
+			// and the fronts' slip angle on top. At 34 the car sat at full lock there with the
+			// fronts at 60% of their peak.
+			maxAngle: 40,
 			// Lock left at speed, sized to the side grip: 20 turned the fronts in harder than
-			// the rear could follow and spun the car in a slalom (80 degrees of sideslip)
-			speedReference: 15,
+			// the rear could follow and spun the car in a slalom (80 degrees of sideslip). With
+			// 40 degrees of lock, 14.5 leaves at 120 km/h what 34 and 15 did; 15.5 swung the
+			// arcade RWD car to 26 degrees braking mid corner.
+			speedReference: 14.5,
 			steerSpeed: 4,
 			returnSpeed: 6,
 			// Opposite lock reaches toward where the car is sliding: a 20 degree slide at
@@ -412,8 +435,14 @@ export const wheeledVehicleCars = {
 		// degrees against 37). From 0.3 up the tire's own friction ellipse sets the split. Front
 		// wheels only: the rears keep their side grip, or braking mid corner swings the tail out.
 		absBrakeBias: 0.2,
-		// Open at the front: a limited slip front axle pulls the car aside under wheelspin
-		drive: { frontLsd: 1.0, rearLsd: 1.5, centerLsd: 1.3, awdFront: 0.4, awdRearGrip: 0.985 },
+		// Open at the front: a limited slip front axle pulls the car aside under wheelspin.
+		// Open at the rear too. With no traction control and a key for a throttle, a locking
+		// rear differential spun both rear wheels at full lock and full throttle and the car
+		// looped (53 degrees of sideslip from 30 km/h at 50% RWD, the wheels spinning for the
+		// whole 3 s). Open, the inside wheel spins the torque away and the outside one keeps its
+		// side grip: 8 degrees. It is all or nothing: 1.1 to 1.3 looped exactly as 1.5 did. The
+		// car no longer slides on the throttle; the handbrake turns it as before.
+		drive: { frontLsd: 1.0, rearLsd: 1.0, centerLsd: 1.3, awdFront: 0.4, awdRearGrip: 0.985 },
 		// At 50% the tail moves: lifting mid corner or flicking the car swings it out to about 15
 		// degrees (8 to 12 without this) and it comes back, and a corner taken too fast mostly slides
 		// instead of ploughing wide. The 25% and arcade rows loosen the rear themselves, and the same
@@ -475,6 +504,10 @@ export const wheeledVehicleCars = {
 			latSlide: 1.0,
 			rolling: 0.018,
 			rounding: 1,
+			// No slide speed grip: with it one perturbed 50% RWD car swung to 25 degrees braking
+			// mid corner and another went over on rough ground. This car sits on a cliff.
+			slideSpeedGrip: 0,
+			slideSpeedReference: 5,
 		},
 		engine: {
 			maxTorque: 400,
@@ -571,6 +604,11 @@ export const wheeledVehicleCars = {
 			latSlide: 1.25,
 			rolling: 0.012,
 			rounding: 1,
+			// No slide speed grip: a tire that peaks at 8.5 degrees slides slowly even at its
+			// limit, so it keeps most of that grip at speed, and the car changed character there
+			// (two RWD cars left the pass on keys at the top pace).
+			slideSpeedGrip: 0,
+			slideSpeedReference: 5,
 		},
 		engine: {
 			maxTorque: 720,
@@ -606,6 +644,120 @@ export const wheeledVehicleCars = {
 		// As on the sports car
 		absBrakeBias: 0.2,
 		drive: { frontLsd: 1.1, rearLsd: 1.4, centerLsd: 1.25, awdFront: 0.3 },
+	},
+	// The Toyota GR86 (ZN8, six speed manual) from Toyota's published figures: 2.4 litre flat
+	// four with 250 N·m at 3700 rpm and 234 PS at 7000, revving to 7500; the gearbox ratios and
+	// 4.1 final drive; 1276 kg split 53:47; 2575 mm wheelbase, 1520 and 1550 mm tracks, 860 and
+	// 830 mm overhangs; 215/40R18 tires; 5.4 m turning radius. Toyota gives 6.3 s to 100 km/h
+	// and 226 km/h, and a road test of the car on its Michelin Pilot Sport 4 tires 0.98 g on the
+	// skidpad. What Toyota does not publish (springs, bars, the height of the center of mass,
+	// brake balance) follows the sports car, sized to this car's weight. As FWD or AWD it is a
+	// what-if, like the other cars.
+	gr86: {
+		title: 'GR86',
+		blurb: 'Toyota GR86: 1276 kg, 234 PS flat four, 215/40R18 road tires, six speed manual.',
+		color: 0x3d7bd9,
+		// 4265 mm long. The box is narrower than the 1775 mm body so the tires stand outside it,
+		// as on the other cars, and as low as theirs: the wheels reach 0.2 m past it.
+		halfExtents: [0.69, 0.28, 2.13],
+		mass: 1276,
+		comHeight: 0.13,
+		// 53% of the weight on the front axle
+		comForward: 0.062,
+		// The front axle is 860 mm behind the nose of a 4265 mm body, and the wheelbase 2575 mm.
+		// One half track for both axles: the mean of 760 and 775 mm.
+		layout: [0.7675, -0.02, 1.2725, -1.3025],
+		// 215/40R18 is 629 mm across unloaded
+		wheelRadius: 0.31,
+		wheelInertia: 0.85,
+		// The sports car's brakes, sized to this car's axle loads: the rear takes about 22% of the
+		// braking, less than on the sports car, as more of the weight is on the front
+		front: { width: 0.215, brake: 2200, frequency: 1.5 },
+		// As on the sports car before its late peaks: the rear tires peak sooner than the fronts
+		// (9 degrees against 12) and grip 10% harder fully sliding, so the tail comes back
+		rear: {
+			width: 0.215,
+			brake: 640,
+			frequency: 1.7,
+			tire: { latPeakAngle: 9, latSlide: 0.9515 },
+		},
+		handbrake: 1900,
+		suspension: {
+			minLength: 0.15,
+			maxLength: 0.38,
+			compressionDamping: 0.3,
+			reboundDamping: 0.3,
+			bumpStopRestitution: 0.4,
+		},
+		// A summer road tire, with grip that rises as the contact patch slides slower (see the
+		// sports car). The friction values are what is left at high sliding speed: 0.865 to the
+		// side reads 0.99 g in the lateral test, the road test's skidpad figure. Rounded curves
+		// with the peaks where a road tire has them. No braking distance was found for the car,
+		// so the forward grip is that of its tire class: it stops from 100 km/h in 35.3 m.
+		tire: {
+			peakSlip: 0.12,
+			longPeak: 0.86,
+			slideSlip: 0.4,
+			longSlide: 0.79,
+			latPeakAngle: 12,
+			latPeak: 0.865,
+			latSlideAngle: 25,
+			latSlide: 0.865,
+			rolling: 0.013,
+			rounding: 1,
+			slideSpeedGrip: 0.3,
+			slideSpeedReference: 5,
+		},
+		// The published figures are what reaches the flywheel, and the engine's own friction
+		// (angularDamping, 0.08: 31 N·m at 3700 rpm and 59 at 7000, which is also its engine
+		// braking) comes off the curve below. So the curve is 281 N·m at 3700 rpm, for 250 at the
+		// flywheel, and rises 5% to the limiter, for 235 N·m and 172 kW (234 PS) at 7000. The
+		// real engine is as flat as that; the curve here is two straight lines, so past 7000 rpm
+		// it keeps a few kW the real one loses.
+		engine: {
+			maxTorque: 281,
+			peakTorqueRpm: 3700,
+			idleRpm: 800,
+			maxRpm: 7500,
+			inertia: 0.15,
+			idleTorqueScale: 0.6,
+			maxRpmTorqueScale: 1.05,
+		},
+		gears: [3.626, 2.189, 1.541, 1.213, 1.0, 0.767],
+		reverseRatio: 3.438,
+		finalDrive: 4.1,
+		// The engine shifts at 92% of the limiter, just under its power peak at 7000 rpm. Second
+		// gear ends at 98 km/h at the limiter, so 100 km/h takes third, as on the real car.
+		shiftUpRpm: 6650,
+		shiftDownRpm: 3300,
+		// A quick shift by hand, 0.35 s without drive. With the other cars' 0.55 s the two shifts
+		// on the way to 100 km/h made it 7.0 s; with these it is 6.5 s against Toyota's 6.3.
+		shiftTime: 0.2,
+		clutchReleaseTime: 0.15,
+		revMatch: true,
+		antiRoll: [18000, 14500],
+		steering: {
+			// A 5.4 m turning radius on a 2575 mm wheelbase turns the outer front wheel 28.5
+			// degrees and the inner one 38.6; both wheels here turn by their mean. The steering's
+			// 2.5 turns from lock to lock at 13.5:1 give the same 33 degrees a side.
+			maxAngle: 34,
+			speedReference: 15,
+			steerSpeed: 4,
+			returnSpeed: 6,
+			counterSteerLock: 0.5,
+		},
+		// A road car with no wings
+		downforce: 0,
+		// Sized to Toyota's 226 km/h, reached in sixth at 6100 rpm. The body's own drag (about
+		// 0.34 from its drag coefficient and frontal area) gave 242 km/h: nothing here stands for
+		// the losses between the flywheel and the wheels, so the drag carries them.
+		drag: 0.43,
+		// Driven without traction control, as the other cars are. ABS stays.
+		tractionControl: false,
+		abs: true,
+		absBrakeBias: 0.2,
+		// A Torsen limited slip differential at the rear
+		drive: { frontLsd: 1.0, rearLsd: 1.5, centerLsd: 1.3, awdFront: 0.4, awdRearGrip: 0.985 },
 	},
 };
 

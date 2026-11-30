@@ -149,6 +149,10 @@ const controllerTips: Record<string, Record<string, string>> = {
 			'How much less grip per newton a tire has as its load rises, as real tires do. With it, moving weight onto an axle (stiffer bars or springs, the center of mass) costs that axle grip: a stiffer front bar adds understeer, a stiffer rear bar oversteer. 0 makes grip proportional to the load, so the balance barely moves. Road tires are about 0.1-0.25.',
 		referenceLoad:
 			'Load at which the friction coefficients apply (N). 0 uses the static load on the wheel, so the car grips as set at rest and only the weight transfer changes it.',
+		slideSpeedGrip:
+			'Extra grip while the contact patch slides slowly over the road, as rubber has: 0.3 is 30% more with no sliding. A tire then grips harder in a hairpin than in a fast bend, and harder when it bites than when it spins or locks. 0 makes grip independent of the sliding speed.',
+		slideSpeedReference:
+			'The sliding speed at which half of the slide speed grip is left (m/s). Cornering at its limit a tire slides at the car speed times the sine of its slip angle; braking, at the car speed times its slip ratio.',
 		curveRounding:
 			'Shape of the grip curves. 0 is straight lines between their points. 1 is a smooth curve through the same points: grip builds faster from no slip and eases into the peak.',
 	},
@@ -503,6 +507,8 @@ export function createWheeledVehicleSettings(
 			longitudinalRelaxationLength: tireField('longitudinalRelaxationLength'),
 			loadSensitivity: tireField('loadSensitivity'),
 			referenceLoad: tireField('referenceLoad'),
+			slideSpeedGrip: tireField('slideSpeedGrip'),
+			slideSpeedReference: tireField('slideSpeedReference'),
 			curveRounding: tireField('curveRounding'),
 		});
 		t.add(q, 'longitudinalPeakSlip', 0.02, 0.5, 0.01).name('long. peak slip');
@@ -521,6 +527,8 @@ export function createWheeledVehicleSettings(
 		t.add(q, 'referenceLoad', 0, 10000, 50).name(
 			'reference load (N, 0 static)',
 		);
+		t.add(q, 'slideSpeedGrip', 0, 1, 0.01).name('slide speed grip');
+		t.add(q, 'slideSpeedReference', 0.5, 20, 0.1).name('slide speed ref.');
 		t.add(q, 'curveRounding', 0, 1, 0.05).name('curve rounding');
 	}
 

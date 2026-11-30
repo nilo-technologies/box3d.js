@@ -12,7 +12,7 @@
 //
 // A --file module exports `preset` ({ title, halfExtents, apply(def) }, the same shape as the
 // entries in src/wheeled-vehicles.js) and `target`
-// ({ archetype: 'sports' | 'rally' | 'super' | 'hatch', realism: 100 | 75 | 50 | 25 | 0,
+// ({ archetype: 'sports' | 'rally' | 'super' | 'gr86' | 'hatch', realism: 100 | 75 | 50 | 25 | 0,
 // drive: 'fwd' | 'rwd' | 'awd' }).
 //
 // Every test runs on flat ground with the default shape friction (0.6, the tire reference).
@@ -63,6 +63,20 @@ export const archetypes = {
 		braking: [28, 35],
 		lateralG: [1.1, 1.4],
 		stepRoll: [0.7, 3],
+	},
+	// One car, not a class: Toyota's own figures for the six speed manual (6.3 s to 100 km/h,
+	// 226 km/h) and a road test's 0.98 g on the skidpad, each with a few percent either side.
+	// No braking distance was found for it, so that range is the class of its tire. FWD and AWD
+	// are what-ifs with no figures to match: FWD loses its launch, AWD gains one. The lateral
+	// floor is 6% under the figure: the FWD and AWD cars and the levels with more grip read
+	// 2 to 3% less of their tires than the RWD car at 100% does.
+	gr86: {
+		title: 'Toyota GR86, six speed manual',
+		zeroTo100: { fwd: [6.2, 8.2], rwd: [5.9, 6.7], awd: [5.0, 6.5] },
+		topSpeed: [220, 232],
+		braking: [34, 40],
+		lateralG: [0.92, 1.03],
+		stepRoll: [1.4, 4],
 	},
 	hatch: {
 		title: 'hot hatch (Golf GTI, Civic Type R class)',
@@ -810,7 +824,7 @@ if (isMain) {
 		jobs.push({ name: path.basename(args.file), preset: mod.preset, target });
 	}
 	if (jobs.length === 0) {
-		console.error('usage: vehicle-metrics.mjs --preset <name> | --car <sports|rally|super> | --all | --file <module> [--json] [--quick] [--perturb] [--turbo <type>]');
+		console.error('usage: vehicle-metrics.mjs --preset <name> | --car <sports|rally|super|gr86> | --all | --file <module> [--json] [--quick] [--perturb] [--turbo <type>]');
 		process.exit(2);
 	}
 

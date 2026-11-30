@@ -8,7 +8,7 @@ import type {
 	b3WheeledVehicleWheelDef,
 } from 'box3d.js';
 
-export type WheeledVehicleCarName = 'sports' | 'rally' | 'super';
+export type WheeledVehicleCarName = 'sports' | 'rally' | 'super' | 'gr86';
 export type WheeledVehicleRealism = 100 | 75 | 50 | 25 | 0;
 export type WheeledVehicleDrive = 'fwd' | 'rwd' | 'awd';
 export type WheeledVehicleMatrixPresetName =
@@ -48,6 +48,13 @@ export interface WheeledVehicleTire {
 	rolling: number;
 	/** b3WheeledVehicleTire curveRounding, 0 to 1 (default 0: straight lines between the curve's points) */
 	rounding?: number;
+	/**
+	 * b3WheeledVehicleTire slideSpeedGrip: extra grip while the contact patch slides slowly, as a
+	 * fraction (default 0: grip does not depend on the sliding speed)
+	 */
+	slideSpeedGrip?: number;
+	/** b3WheeledVehicleTire slideSpeedReference: the sliding speed at which half of it is left (m/s, default 3) */
+	slideSpeedReference?: number;
 }
 
 export interface WheeledVehicleAxle {
@@ -96,8 +103,14 @@ export interface WheeledVehicleCar {
 		idleRpm: number;
 		maxRpm: number;
 		inertia: number;
+		/** b3WheeledVehicleEngine idleTorqueScale: the share of maxTorque at idle. Left out, the engine default (0.6). */
+		idleTorqueScale?: number;
+		/** b3WheeledVehicleEngine maxRpmTorqueScale: the share of maxTorque at the limiter. Left out, the engine default (0.75). */
+		maxRpmTorqueScale?: number;
 	};
 	gears: number[];
+	/** b3WheeledVehicleTransmission reverseRatio. Left out, the engine default. */
+	reverseRatio?: number;
 	finalDrive: number;
 	shiftUpRpm: number;
 	shiftDownRpm: number;

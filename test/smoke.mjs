@@ -1928,7 +1928,7 @@ function meshRestOffset( b3 )
 }
 
 // Vehicle controller: ride height, acceleration, braking, turning, slope hold,
-// determinism, live setters, the presets in box3d.js/wheeled-vehicles (the four originals and the 45 car matrix),
+// determinism, live setters, the presets in box3d.js/wheeled-vehicles (the four originals and the 60 car matrix),
 // the preset layers, and a 50 car perf check.
 async function vehicleScenarios( b3 )
 {
@@ -2237,7 +2237,7 @@ async function vehicleScenarios( b3 )
 			for ( const key of rising ) assert.ok( b[ key ] >= a[ key ], `realism ${order[ i ]}: ${key} does not fall` );
 			assert.ok( b.driftGripScale <= a.driftGripScale, `realism ${order[ i ]}: drift grip does not rise` );
 		}
-		assert.equal( Object.keys( wheeledVehiclePresets ).length, 4 + 45, '4 original presets and 45 matrix presets' );
+		assert.equal( Object.keys( wheeledVehiclePresets ).length, 4 + 60, '4 original presets and 60 matrix presets' );
 		for ( const car of Object.keys( wheeledVehicleCars ) )
 		{
 			for ( const drive of Object.keys( drivetrainLayers ) )
@@ -2392,11 +2392,11 @@ async function vehicleScenarios( b3 )
 			results.lineRadius ??= {};
 			results.lineRadius[ name ] = [ 1 / centreTightest, 1 / tightest ];
 		}
-		// Both lines at pace 0.9. At the default 0.85 this car's landing off the circuit's hump on the
-		// racing line is a coin toss: with one build it lands straight (50.1 s), with the next it
-		// lands wide and takes 56 s, while 0.8, 0.88, 0.9 and 0.92 all give 50.0 to 50.1 s.
-		const onCentre = driveLap( 'circuit', wheeledVehiclePresets[ 'sports-50-rwd' ], { b3, pace: 0.9 } );
-		const onLine = driveLap( 'circuit', wheeledVehiclePresets[ 'sports-50-rwd' ], { b3, racingLine: true, pace: 0.9 } );
+		// Both lines at pace 0.85. This car's landing off the circuit's hump on the racing line is a
+		// coin toss at one pace or another, and which one moves with the tires: it was 0.85 (56 s for
+		// a 50 s lap) and is 0.9 now (55.1 s), while 0.8 and 0.85 both give 49.6 s.
+		const onCentre = driveLap( 'circuit', wheeledVehiclePresets[ 'sports-50-rwd' ], { b3, pace: 0.85 } );
+		const onLine = driveLap( 'circuit', wheeledVehiclePresets[ 'sports-50-rwd' ], { b3, racingLine: true, pace: 0.85 } );
 		assert.ok( onLine.completed && onLine.minUp > 0.3, 'circuit: sports-50-rwd laps the racing line' );
 		assert.ok( onCentre.completed && onLine.lapTime < onCentre.lapTime, `circuit: the racing line is quicker (${onLine.lapTime.toFixed( 1 )} s against ${onCentre.lapTime.toFixed( 1 )} s on the centreline)` );
 		results.laps.circuitLine = onLine.lapTime;

@@ -4217,6 +4217,8 @@ EMSCRIPTEN_BINDINGS( box3d )
 		.field( "longitudinalRelaxationLength", &b3WheeledVehicleTire::longitudinalRelaxationLength )
 		.field( "loadSensitivity", &b3WheeledVehicleTire::loadSensitivity )
 		.field( "referenceLoad", &b3WheeledVehicleTire::referenceLoad )
+		.field( "slideSpeedGrip", &b3WheeledVehicleTire::slideSpeedGrip )
+		.field( "slideSpeedReference", &b3WheeledVehicleTire::slideSpeedReference )
 		.field( "curveRounding", &b3WheeledVehicleTire::curveRounding );
 
 	value_object<b3WheeledVehicleWheelDef>( "b3WheeledVehicleWheelDef" )

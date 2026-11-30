@@ -49,14 +49,16 @@ const terrains: WheeledVehicleTerrain[] = [
 ];
 
 /**
- * The turbo each car gets unless another is picked, so the showcase plays the turbo sound. All
- * 45 presets pass vehicle-metrics.mjs with these (--car <car> --turbo <type>).
+ * The turbo each car gets unless another is picked, so the showcase plays the turbo sound. The
+ * presets pass vehicle-metrics.mjs with these (--car <car> --turbo <type>). The GR86's engine
+ * has no turbo, so it gets none.
  */
 export const carTurbos: Record<WheeledVehicleCarName, WheeledVehicleTurboName> =
 	{
 		sports: 'twinScroll',
 		rally: 'antiLag',
 		super: 'parallel',
+		gr86: 'none',
 	};
 
 /** 'car' follows the car (carTurbos), anything else is that turbo type on every car */
@@ -237,7 +239,7 @@ export function addShowcase(host: ShowcaseHost): void {
 
 	const carController = folder
 		.add(params, 'car', carOptions)
-		.name('car (1/2/3)')
+		.name('car (1/2/3/4)')
 		.onChange(apply);
 	const realismController = folder
 		.add(params, 'realism', realismOptions)
@@ -291,7 +293,7 @@ export function addShowcase(host: ShowcaseHost): void {
 			wheeledVehiclePresets[presetName()].title,
 			`${car.blurb}<br>${realismLevels[params.realism].title}: ${describeRealism(params.car, params.realism)}.` +
 				`<br>${turboTypes[showcaseTurbo(params.turbo, params.car)].title}.`,
-			'<br>1/2/3 sports, rally, supercar · [ ] less or more realistic · F/G/H front, rear, all wheel drive · Y turbo',
+			'<br>1/2/3/4 sports, rally, supercar, GR86 · [ ] less or more realistic · F/G/H front, rear, all wheel drive · Y turbo',
 		);
 	}
 
@@ -332,6 +334,7 @@ export function addShowcase(host: ShowcaseHost): void {
 	host.onPress.set('Digit1', setCar('sports'));
 	host.onPress.set('Digit2', setCar('rally'));
 	host.onPress.set('Digit3', setCar('super'));
+	host.onPress.set('Digit4', setCar('gr86'));
 	// [ moves toward arcade, ] toward realistic
 	host.onPress.set('BracketLeft', stepRealism(1));
 	host.onPress.set('BracketRight', stepRealism(-1));

@@ -29,6 +29,7 @@ import { createWorldRenderer } from './box3d-three';
 import { createHarness } from './harness';
 import { quatFromAxisAngle } from './math';
 import { createWheeledVehicleAudio } from './vehicle-audio';
+import { buildGr86Body } from './vehicle-body-gr86';
 import { addEngineVoicePicker, carEngines } from './vehicle-engine-voice';
 import {
 	createWheeledVehicleSettings,
@@ -598,33 +599,48 @@ export async function runWheeledVehicleDemo(
 			body.add(mesh);
 			return mesh;
 		};
-		addBox(hx * 2, hy * 2, hz * 2, 0, 0, 0, paint);
-		const offroad = name === 'offroad';
-		const cabinLength = hz * (offroad ? 1.25 : 1.0);
-		const cabinHeight = offroad ? hy * 1.5 : hy * 1.6;
-		addBox(
-			hx * 1.75,
-			cabinHeight,
-			cabinLength,
-			0,
-			hy + cabinHeight / 2,
-			offroad ? -hz * 0.2 : -hz * 0.12,
-			glass,
-		);
-		addBox(
-			hx * 1.6,
-			0.05,
-			cabinLength * 0.9,
-			0,
-			hy + cabinHeight + 0.025,
-			offroad ? -hz * 0.2 : -hz * 0.12,
-			paint,
-		);
-		addBox(hx * 2.02, hy * 0.5, 0.12, 0, -hy * 0.35, hz + 0.02, trim);
-		addBox(hx * 2.02, hy * 0.5, 0.12, 0, -hy * 0.35, -hz - 0.02, trim);
-		for (const side of [-1, 1]) {
-			addBox(0.3, 0.12, 0.05, side * hx * 0.7, hy * 0.35, hz + 0.01, lamp);
-			addBox(0.3, 0.12, 0.05, side * hx * 0.7, hy * 0.35, -hz - 0.01, tail);
+		if (preset.matrix?.car === 'gr86') {
+			// The GR86 has a body of its own shape (vehicle-body-gr86.ts)
+			const built = buildGr86Body({
+				paint,
+				glass,
+				trim,
+				lamp,
+				tail,
+				metal: rimMaterial,
+			});
+			body.add(built.group);
+			geometries.push(...built.geometries);
+			tires.push(...built.materials);
+		} else {
+			addBox(hx * 2, hy * 2, hz * 2, 0, 0, 0, paint);
+			const offroad = name === 'offroad';
+			const cabinLength = hz * (offroad ? 1.25 : 1.0);
+			const cabinHeight = offroad ? hy * 1.5 : hy * 1.6;
+			addBox(
+				hx * 1.75,
+				cabinHeight,
+				cabinLength,
+				0,
+				hy + cabinHeight / 2,
+				offroad ? -hz * 0.2 : -hz * 0.12,
+				glass,
+			);
+			addBox(
+				hx * 1.6,
+				0.05,
+				cabinLength * 0.9,
+				0,
+				hy + cabinHeight + 0.025,
+				offroad ? -hz * 0.2 : -hz * 0.12,
+				paint,
+			);
+			addBox(hx * 2.02, hy * 0.5, 0.12, 0, -hy * 0.35, hz + 0.02, trim);
+			addBox(hx * 2.02, hy * 0.5, 0.12, 0, -hy * 0.35, -hz - 0.02, trim);
+			for (const side of [-1, 1]) {
+				addBox(0.3, 0.12, 0.05, side * hx * 0.7, hy * 0.35, hz + 0.01, lamp);
+				addBox(0.3, 0.12, 0.05, side * hx * 0.7, hy * 0.35, -hz - 0.01, tail);
+			}
 		}
 
 		const wheelVisuals: WheelVisual[] = [];
@@ -815,6 +831,8 @@ export async function runWheeledVehicleDemo(
 	const lineCar = {
 		grip: 1,
 		peakAngle: 0.1,
+		slideSpeedGrip: 0,
+		slideSpeedReference: 5,
 		wheelbase: 2.5,
 		maxAngle: 0.6,
 		speedReference: 0,
@@ -828,6 +846,8 @@ export async function runWheeledVehicleDemo(
 		const rear = wheels[wheels.length - 1];
 		lineCar.grip = front.tire.lateralPeakFriction;
 		lineCar.peakAngle = front.tire.lateralPeakAngle;
+		lineCar.slideSpeedGrip = front.tire.slideSpeedGrip;
+		lineCar.slideSpeedReference = front.tire.slideSpeedReference;
 		lineCar.wheelbase = Math.abs(front.position[2] - rear.position[2]) || 2.5;
 		lineCar.maxAngle = steering.maxAngle;
 		lineCar.speedReference = steering.speedReference;

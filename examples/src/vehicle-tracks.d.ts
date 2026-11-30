@@ -122,6 +122,9 @@ export interface RacingLineCar {
 	grip: number;
 	/** The slip angle of that peak (radians) */
 	peakAngle: number;
+	/** The front tires' `slideSpeedGrip` and `slideSpeedReference` (m/s). Left out, none. */
+	slideSpeedGrip?: number;
+	slideSpeedReference?: number;
 	wheelbase: number;
 	/** The steering's `maxAngle` (radians) and `speedReference` (m/s) */
 	maxAngle: number;

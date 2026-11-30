@@ -225,7 +225,7 @@ if (isMain) {
 		return args.presets.includes(name) || (m && (args.all || args.cars.includes(m.car)));
 	});
 	if (names.length === 0) {
-		console.error('usage: vehicle-wasd.mjs --preset <name> | --car <sports|rally|super> | --all [--nolimit] [--pace <g>] [--json]');
+		console.error('usage: vehicle-wasd.mjs --preset <name> | --car <sports|rally|super|gr86> | --all [--nolimit] [--pace <g>] [--json]');
 		process.exit(2);
 	}
 	const rows = [];
