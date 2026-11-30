@@ -2236,6 +2236,75 @@ function facetedBallBounce( b3 )
 	return rebounds;
 }
 
+// A box landing flat bounces as its restitution says and does not spin, as box3d's own
+// FlatLandingTest and SingleBoxTest ask: a 2 x 0.5 x 2 m box meeting the ground at 5 m/s with no
+// gravity, restitution 0.5 and 0.9, leaves at e x 5 m/s within 0.01 and spins under 0.03 rad/s;
+// a 1 m cube dropped 10 m with restitution 0.9 spins under 0.05 rad/s at each of its first three
+// bounces. The normal center shared the landing's compression alike among the four corners while
+// the bounce, solved corner by corner, ran into one corner's cap: e 0.5 came back at 0.489 and
+// 0.067 rad/s, and the dropped cube tumbled.
+function bouncingBox( b3 )
+{
+	const results = {};
+	for ( const restitution of [ 0.5, 0.9 ] )
+	{
+		const worldDef = b3.b3DefaultWorldDef();
+		worldDef.gravity = [ 0, 0, 0 ];
+		worldDef.enableSleep = false;
+		const world = b3.b3CreateWorld( worldDef );
+		const groundDef = b3.b3DefaultShapeDef();
+		groundDef.baseMaterial.friction = 0;
+		b3.b3CreateBoxShape( staticBody( b3, world, [ 0, -1, 0 ] ), groundDef, 40, 1, 40 );
+		const bodyDef = b3.b3DefaultBodyDef();
+		bodyDef.type = b3.b3BodyType.b3_dynamicBody;
+		bodyDef.position = [ 0, 0.25 + 0.5 * 5 / 60, 0 ];
+		bodyDef.linearVelocity = [ 0, -5, 0 ];
+		const body = b3.b3CreateBody( world, bodyDef );
+		const def = b3.b3DefaultShapeDef();
+		def.baseMaterial.friction = 0;
+		def.baseMaterial.restitution = restitution;
+		b3.b3CreateBoxShape( body, def, 1, 0.25, 1 );
+		for ( let i = 0; i < 60; i++ ) b3.b3World_Step( world, 1 / 60, 4 );
+		const speed = b3.b3Body_GetLinearVelocity( [ 0, 0, 0 ], body )[ 1 ] / 5;
+		const spin = Math.hypot( ...b3.b3Body_GetAngularVelocity( [ 0, 0, 0 ], body ) );
+		b3.b3DestroyWorld( world );
+		results[ `flat e ${restitution}` ] = [ +speed.toFixed( 4 ), +spin.toFixed( 4 ) ];
+		assert.ok( Math.abs( speed - restitution ) <= 0.01 && spin < 0.03,
+			`a box landing flat at 5 m/s with restitution ${restitution} leaves at ${speed.toFixed( 4 )} x 5 m/s spinning at ${spin.toFixed( 4 )} rad/s` );
+	}
+	{
+		const worldDef = b3.b3DefaultWorldDef();
+		worldDef.gravity = [ 0, -10, 0 ];
+		worldDef.enableSleep = false;
+		const world = b3.b3CreateWorld( worldDef );
+		const groundDef = b3.b3DefaultShapeDef();
+		groundDef.baseMaterial.friction = 0;
+		b3.b3CreateBoxShape( staticBody( b3, world, [ 0, -1, 0 ] ), groundDef, 40, 1, 40 );
+		const bodyDef = b3.b3DefaultBodyDef();
+		bodyDef.type = b3.b3BodyType.b3_dynamicBody;
+		bodyDef.position = [ 0, 10, 0 ];
+		const body = b3.b3CreateBody( world, bodyDef );
+		const def = b3.b3DefaultShapeDef();
+		def.baseMaterial.friction = 0;
+		def.baseMaterial.restitution = 0.9;
+		b3.b3CreateBoxShape( body, def, 0.5, 0.5, 0.5 );
+		const spins = [];
+		let previous = 0;
+		for ( let i = 0; i < 900 && spins.length < 3; i++ )
+		{
+			b3.b3World_Step( world, 1 / 60, 4 );
+			const speed = b3.b3Body_GetLinearVelocity( [ 0, 0, 0 ], body )[ 1 ];
+			if ( previous <= 0 && speed > 0 ) spins.push( Math.hypot( ...b3.b3Body_GetAngularVelocity( [ 0, 0, 0 ], body ) ) );
+			previous = speed;
+		}
+		b3.b3DestroyWorld( world );
+		results[ 'dropped cube spins' ] = spins.map( ( spin ) => +spin.toFixed( 4 ) );
+		assert.ok( spins.length === 3 && spins.every( ( spin ) => spin < 0.05 ),
+			`a cube dropped 10 m with restitution 0.9 bounces three times without spin: ${spins.map( ( spin ) => spin.toFixed( 4 ) ).join( ', ' )} rad/s` );
+	}
+	return results;
+}
+
 // Vehicle controller: ride height, acceleration, braking, turning, slope hold,
 // determinism, live setters, the presets in box3d.js/wheeled-vehicles (the four originals and the 45 car matrix),
 // the preset layers, and a 50 car perf check.
@@ -3297,6 +3366,7 @@ async function check( label, importPath, decompositionOptions, moduleOptions )
 	flatLanding( b3 );
 	flatLandingShapes( b3 );
 	facetedBallBounce( b3 );
+	bouncingBox( b3 );
 
 	const { height, speed } = moverAndPogoJoints( b3 );
 
