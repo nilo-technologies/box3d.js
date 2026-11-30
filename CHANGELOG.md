@@ -4,7 +4,7 @@
 
 The mesh and landing release. A mesh can give each triangle its own material and mark its flat edges, so a box sliding over a floor of many triangles, or over the seam between two meshes, no longer catches an edge and trips; and a body dropped flat lands still instead of tipping and rocking.
 
-- `vendor/box3d` points at nilo-technologies/box3d's `voxel/d20` (five commits on `fed0516`: the contact solver's normal center, `b3MeshDef.triangleFlags`, the body center, a manifold's normal center only for level points, and its bounce as a whole), and `dist/` is rebuilt from it.
+- `vendor/box3d` points at `397e353`, nilo-technologies/box3d's `main` with the merged nilo-technologies/box3d#23 (the contact solver's normal center, `b3MeshDef.triangleFlags` last in the def, the body center, a manifold's normal center only for level points, and its bounce as a whole), and `dist/` is rebuilt from it.
 - `b3CreateMesh(positions, indices, options?)` takes `b3MeshOptions`. Called with two arguments it builds the mesh it built before.
   - `materialIndices`: one per triangle, 0 to 255, the index of the material the triangle slides and bounces as, among those `b3CreateMeshShape` is given. A length other than the triangle count, or a value outside 0 to 255, throws a `RangeError`.
   - `edgeFlags`: one per triangle, `b3MeshEdgeFlags` bits for its edges first to second index, second to third and third to first (`b3.b3MeshEdgeFlags`, with `flatEdge1` to `flatEdge3` and `allFlatEdges`). A flat edge makes no ghost collision. Mark an edge flat where the surface goes on flat past it: along the seam with a neighbouring mesh, or where triangles meet without sharing vertices (a T-junction). Same length check.
