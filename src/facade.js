@@ -420,6 +420,14 @@ function getBodyMoveEventsPacked( eb )
 // Rule ids for b3World_SetMixingRules; the order matches MixingRule in src/bindings.cpp.
 const b3MixingRule = Object.freeze( { geometric: 0, average: 1, min: 2, max: 3, multiply: 4, weighted: 5 } );
 
+// b3CreateMesh's edgeFlags bits, as box3d's b3MeshEdgeFlags: edge 1 runs from a triangle's first
+// index to its second, edge 2 from its second to its third, edge 3 from its third to its first.
+const b3MeshEdgeFlags = Object.freeze( {
+	concaveEdge1: 0x01, concaveEdge2: 0x02, concaveEdge3: 0x04,
+	inverseConcaveEdge1: 0x10, inverseConcaveEdge2: 0x20, inverseConcaveEdge3: 0x40,
+	flatEdge1: 0x11, flatEdge2: 0x22, flatEdge3: 0x44, allFlatEdges: 0x77,
+} );
+
 // sensor begin/end touch events: { sensorShapeId, visitorShapeId }
 function createSensorTouchEvent()
 {
@@ -660,6 +668,26 @@ function surfaceMergeAsked( options )
 function checkBody( bodyId )
 {
 	if ( !Module.b3Body_IsValid( bodyId ) ) throw new Error( 'box3d.js: body is not valid' );
+}
+
+// b3CreateMesh's per-triangle options must hold one byte for each of the indices' triangles,
+// as the binding reads them into a Uint8Array.
+function checkMeshOptions( indices, options )
+{
+	if ( options === undefined || options === null ) return;
+	const triangleCount = Math.floor( ( indices?.length ?? 0 ) / 3 );
+	for ( const key of [ 'materialIndices', 'edgeFlags' ] )
+	{
+		const values = options[ key ];
+		if ( values === undefined || values === null ) continue;
+		if ( values.length !== triangleCount ) throw new RangeError( `b3CreateMesh: ${key} holds ${values.length} values for ${triangleCount} triangles` );
+		if ( values instanceof Uint8Array ) continue;
+		for ( let i = 0; i < triangleCount; i++ )
+		{
+			const value = values[ i ];
+			if ( !( Number.isInteger( value ) && value >= 0 && value <= 255 ) ) throw new RangeError( `b3CreateMesh: ${key}[${i}] is ${value}, not a whole number from 0 to 255` );
+		}
+	}
 }
 
 // Promise of the packed decomposition (or, with `sweep`, of b3SweepConvexDecomposition's result), computed off the
@@ -1488,6 +1516,23 @@ if ( typeof ENVIRONMENT_IS_PTHREAD === 'undefined' || !ENVIRONMENT_IS_PTHREAD )
 		return rawSweep( positions, indices, blockingOptions( options ) );
 	};
 
+	// The mesh options and the shape's materials may be omitted too.
+	const rawCreateMesh = Module.b3CreateMesh;
+	const rawCreateMeshShape = Module.b3CreateMeshShape;
+	const rawGetMeshSurfaceMaterial = Module.b3Shape_GetMeshSurfaceMaterial;
+	Module.b3CreateMesh = ( positions, indices, options ) =>
+	{
+		checkMeshOptions( indices, options );
+		return rawCreateMesh( positions, indices, options );
+	};
+	Module.b3CreateMeshShape = ( bodyId, shapeDef, mesh, scale, materials ) => rawCreateMeshShape( bodyId, shapeDef, mesh, scale, materials );
+	Module.b3Shape_GetMeshSurfaceMaterial = ( shapeId, index ) =>
+	{
+		const count = Module.b3Shape_GetMeshMaterialCount( shapeId );
+		if ( !( Number.isInteger( index ) && index >= 0 && index < count ) ) throw new RangeError( `b3Shape_GetMeshSurfaceMaterial: material ${index} is out of range, the shape has ${count}` );
+		return rawGetMeshSurfaceMaterial( shapeId, index );
+	};
+
 	// Threaded builds start a pool of threads as they load: `pthreadPoolSize` in the
 	// factory's options, 4 by default. A world, a recording player and a blocking V-HACD
 	// run with useThreads take their threads synchronously and join them when done, so
@@ -1543,7 +1588,7 @@ if ( typeof ENVIRONMENT_IS_PTHREAD === 'undefined' || !ENVIRONMENT_IS_PTHREAD )
 		createContactTouchEvent, getContactBeginEventAt, getContactEndEventAt,
 		createContactHitEvent, getContactHitEventAt,
 		createBodyMoveEvent, getBodyMoveEventAt, getBodyMoveEventsPacked,
-		b3MixingRule,
+		b3MixingRule, b3MeshEdgeFlags,
 		createSensorTouchEvent, getSensorBeginEventAt, getSensorEndEventAt,
 		createJointEvent, getJointEventAt,
 		getNumPlaneResults, createPlaneResult, getPlaneResultAt,

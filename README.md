@@ -894,7 +894,7 @@ coneData.delete();
 
 ### Triangle Mesh
 
-Triangle meshes are best suited for static terrain and level geometry. box3d performs internal preprocessing (active edges, BVH) on mesh creation.
+Triangle meshes are best suited for static terrain and level geometry. box3d builds a BVH on mesh creation. A body sliding over an edge between two triangles can catch on it (a ghost collision) unless the edge is marked flat: `identifyEdges` marks the edges a mesh's own triangles share, and `edgeFlags` mark the ones the caller knows are flat, such as the seam with a neighbouring mesh or a T-junction. `materialIndices` give each triangle one of the materials `b3CreateMeshShape` is given, so one mesh can be ice in one place and rubber in another.
 
 ```ts
 // Triangle mesh: for complex static terrain and level geometry.
@@ -919,6 +919,18 @@ const meshShape = b3.b3CreateMeshShape(staticBody, b3.b3DefaultShapeDef(), meshD
 // b3ShapeDef.meshRestOffset = 0 before creating the shape, or call:
 b3.b3Shape_SetMeshRestOffset(meshShape, 0);
 meshData.delete();
+
+// Per triangle: materialIndices pick among the materials the shape is given, and edgeFlags
+// mark edges flat where the surface goes on flat past this mesh, so nothing sliding over
+// them catches on them. identifyEdges marks the edges the mesh's own triangles share.
+const floorData = b3.b3CreateMesh(meshPositions, meshIndices, {
+    materialIndices: new Uint8Array([0, 1]),
+    edgeFlags: new Uint8Array([b3.b3MeshEdgeFlags.allFlatEdges, b3.b3MeshEdgeFlags.allFlatEdges]),
+    identifyEdges: true,
+})!;
+const ice = { ...b3.b3DefaultSurfaceMaterial(), friction: 0.05 };
+const rubber = { ...b3.b3DefaultSurfaceMaterial(), friction: 0.9 };
+b3.b3CreateMeshShape(staticBody, b3.b3DefaultShapeDef(), floorData, scale, [ice, rubber]);
 ```
 
 <table>
