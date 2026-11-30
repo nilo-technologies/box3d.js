@@ -1077,6 +1077,7 @@ interface EmbindModule {
   b3World_GetWorkerCount(worldId: b3WorldId): number;
   b3Body_GetShapeCount(bodyId: b3BodyId): number;
   b3Body_GetJointCount(bodyId: b3BodyId): number;
+  b3Shape_GetMeshMaterialCount(shapeId: b3ShapeId): number;
   b3CreateDynamicTree(proxyCapacity: number): b3DynamicTree | null;
   b3DynamicTree_DestroyProxy(tree: b3DynamicTree | null, proxyId: number): void;
   b3DynamicTree_Rebuild(tree: b3DynamicTree | null, fullBuild: boolean): number;
@@ -1189,6 +1190,7 @@ interface EmbindModule {
   b3DefaultSurfaceMaterial(): b3SurfaceMaterial;
   b3Shape_SetSurfaceMaterial(shapeId: b3ShapeId, surfaceMaterial: b3SurfaceMaterial): void;
   b3Shape_SetMeshMaterial(shapeId: b3ShapeId, surfaceMaterial: b3SurfaceMaterial, index: number): void;
+  b3Shape_GetMeshSurfaceMaterial(shapeId: b3ShapeId, index: number): b3SurfaceMaterial;
   b3Shape_GetSurfaceMaterial(shapeId: b3ShapeId): b3SurfaceMaterial;
   b3DefaultWorldDef(): b3WorldDef;
   b3CreateWorld(worldDef: b3WorldDef): b3WorldId;
@@ -1198,7 +1200,6 @@ interface EmbindModule {
   b3CreateSphereShape(bodyId: b3BodyId, shapeDef: b3ShapeDef, sphere: b3Sphere): b3ShapeId;
   b3CreateCapsuleShape(bodyId: b3BodyId, shapeDef: b3ShapeDef, capsule: b3Capsule): b3ShapeId;
   b3CreateHullShape(bodyId: b3BodyId, shapeDef: b3ShapeDef, hull: b3HullData | null): b3ShapeId;
-  b3CreateMeshShape(bodyId: b3BodyId, shapeDef: b3ShapeDef, mesh: b3MeshData | null, scale: b3Vec3): b3ShapeId;
   b3CreateBakedCompoundShape(bodyId: b3BodyId, shapeDef: b3ShapeDef, compound: b3CompoundData | null): b3ShapeId;
   b3CreateHeightFieldShape(bodyId: b3BodyId, shapeDef: b3ShapeDef, heightField: b3HeightFieldData | null): b3ShapeId;
   b3CreateTransformedHullShape(bodyId: b3BodyId, shapeDef: b3ShapeDef, hull: b3HullData | null, transform: b3Transform, scale: b3Vec3): b3ShapeId;
@@ -1487,7 +1488,8 @@ interface EmbindModule {
   b3Body_GetTransformsPacked(ids: Int32Array): Float64Array;
   b3CreateHull(points: any): b3HullData | null;
   b3GetHullVertices(hull: b3HullData | null): Float32Array;
-  b3CreateMesh(positions: any, indices: any): b3MeshData | null;
+  b3CreateMesh(positions: ArrayLike<number>, indices: ArrayLike<number>, options?: b3MeshOptions): b3MeshData | null;
+  b3CreateMeshShape(bodyId: b3BodyId, shapeDef: b3ShapeDef, mesh: b3MeshData | null, scale: b3Vec3, materials?: b3SurfaceMaterial[]): b3ShapeId;
   b3GetMeshVertices(mesh: b3MeshData | null): Float32Array;
   b3GetMeshIndices(mesh: b3MeshData | null): Uint32Array;
   b3GetMeshMaterialIndices(mesh: b3MeshData | null): Uint8Array;
@@ -1799,6 +1801,22 @@ export interface b3ConvexDecompositionSweep {
   decomposition: b3ConvexDecomposition;
 }
 export interface b3ConvexDecompositionCacheStats { entries: number; hits: number; misses: number; }
+/** Options of b3CreateMesh. */
+export interface b3MeshOptions {
+  /** One per triangle: the index of the material, among those b3CreateMeshShape is given, that the
+   * triangle slides and bounces as. Whole numbers from 0 to 255. Without them every triangle is
+   * material 0. */
+  materialIndices?: ArrayLike<number>;
+  /** One per triangle: b3MeshEdgeFlags bits for its three edges, the first index to the second,
+   * the second to the third and the third to the first. Mark an edge flat where the surface goes
+   * on flat past it, such as along the seam with a neighbouring mesh or where triangles meet
+   * without sharing vertices: a box sliding over a flat edge does not catch on it (no ghost
+   * collision). They add to what identifyEdges finds. */
+  edgeFlags?: ArrayLike<number>;
+  /** Find the edges triangles share (by welded vertices) and mark the flat and concave ones.
+   * Takes about twice as long to build. Default false. */
+  identifyEdges?: boolean;
+}
 /** Shape ids created from a decomposition (ShapeIdBuffer layout, read with getShapeIdAt),
  * plus the number of pieces that could not become a box3d hull. */
 export interface b3DecompositionShapes extends ShapeIdBuffer { skipped: number; }
@@ -1924,6 +1942,19 @@ export interface Box3DFacade {
     readonly max: 3;
     readonly multiply: 4;
     readonly weighted: 5;
+  };
+  /** b3MeshOptions.edgeFlags bits. A flat edge is both concave and inverse concave. */
+  readonly b3MeshEdgeFlags: {
+    readonly concaveEdge1: 0x01;
+    readonly concaveEdge2: 0x02;
+    readonly concaveEdge3: 0x04;
+    readonly inverseConcaveEdge1: 0x10;
+    readonly inverseConcaveEdge2: 0x20;
+    readonly inverseConcaveEdge3: 0x40;
+    readonly flatEdge1: 0x11;
+    readonly flatEdge2: 0x22;
+    readonly flatEdge3: 0x44;
+    readonly allFlatEdges: 0x77;
   };
   createSensorTouchEvent(): SensorTouchEvent;
   getSensorBeginEventAt(out: SensorTouchEvent, eb: EventsBuffer, i: number): SensorTouchEvent;

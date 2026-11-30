@@ -2626,21 +2626,57 @@ EMSCRIPTEN_BINDINGS( box3d )
 	}, allow_raw_pointers() );
 
 	class_<b3MeshData>( "b3MeshData" );
-	function( "b3CreateMesh(positions, indices)", +[]( val positions, val indices ) -> b3MeshData*
+	// options (the facade lets it be omitted and checks it): materialIndices, one per triangle,
+	// index the materials b3CreateMeshShape takes; edgeFlags, one b3MeshEdgeFlags per triangle,
+	// mark edges flat or concave where the surface goes on past this mesh; identifyEdges finds
+	// the edges triangles share. Flat edges make no ghost collisions.
+	function( "b3CreateMesh(positions, indices, options)", +[]( val positions, val indices, val options ) -> b3MeshData*
 	{
 		std::vector<float> vf = convertJSArrayToNumberVector<float>( positions );
 		std::vector<int32_t> vi = convertJSArrayToNumberVector<int32_t>( indices );
+		std::vector<uint8_t> materialIndices, edgeFlags;
 		b3MeshDef def = {};
 		def.vertices = reinterpret_cast<b3Vec3*>( vf.data() );
 		def.vertexCount = (int)( vf.size() / 3 );
 		def.indices = vi.data();
 		def.triangleCount = (int)( vi.size() / 3 );
 		def.weldVertices = true;
+		if ( !options.isUndefined() && !options.isNull() )
+		{
+			val given = options["materialIndices"];
+			if ( !given.isUndefined() && !given.isNull() )
+			{
+				materialIndices = convertJSArrayToNumberVector<uint8_t>( given );
+				def.materialIndices = materialIndices.data();
+			}
+			given = options["edgeFlags"];
+			if ( !given.isUndefined() && !given.isNull() )
+			{
+				edgeFlags = convertJSArrayToNumberVector<uint8_t>( given );
+				def.triangleFlags = edgeFlags.data();
+			}
+			given = options["identifyEdges"];
+			def.identifyEdges = !given.isUndefined() && !given.isNull() && given.as<bool>();
+		}
 		return b3CreateMesh( &def, nullptr, 0 );
 	}, allow_raw_pointers() );
 	function( "b3DestroyMesh(mesh)", &b3DestroyMesh, allow_raw_pointers() );
-	function( "b3CreateMeshShape(bodyId, shapeDef, mesh, scale)",
-		+[]( b3BodyId bodyId, b3ShapeDef def, b3MeshData* mesh, b3Vec3 scale ) { return b3CreateMeshShape( bodyId, &def, mesh, scale ); },
+	// materials (the facade lets them be omitted): the surface of each material index the mesh's
+	// triangles carry. Without them every triangle has shapeDef.baseMaterial.
+	function( "b3CreateMeshShape(bodyId, shapeDef, mesh, scale, materials)",
+		+[]( b3BodyId bodyId, b3ShapeDef def, b3MeshData* mesh, b3Vec3 scale, val materials )
+		{
+			std::vector<b3SurfaceMaterial> list;
+			if ( !materials.isUndefined() && !materials.isNull() )
+			{
+				const unsigned count = materials["length"].as<unsigned>();
+				list.reserve( count );
+				for ( unsigned i = 0; i < count; ++i ) list.push_back( materials[i].as<b3SurfaceMaterial>() );
+				def.materials = list.data();
+				def.materialCount = (int)count;
+			}
+			return b3CreateMeshShape( bodyId, &def, mesh, scale );
+		},
 		allow_raw_pointers() );
 
 	function( "b3CreateGridMesh(xCount, zCount, cellWidth, materialCount, identifyEdges)", +[]( int xCount, int zCount, float cellWidth, int materialCount, bool identifyEdges )
@@ -3376,6 +3412,8 @@ EMSCRIPTEN_BINDINGS( box3d )
 	function( "b3Shape_GetRestitution(shapeId)", &b3Shape_GetRestitution );
 	function( "b3Shape_SetSurfaceMaterial(shapeId, surfaceMaterial)", &b3Shape_SetSurfaceMaterial );
 	function( "b3Shape_SetMeshMaterial(shapeId, surfaceMaterial, index)", &b3Shape_SetMeshMaterial );
+	function( "b3Shape_GetMeshMaterialCount(shapeId)", &b3Shape_GetMeshMaterialCount );
+	function( "b3Shape_GetMeshSurfaceMaterial(shapeId, index)", &b3Shape_GetMeshSurfaceMaterial );
 	function( "b3Shape_GetSurfaceMaterial(shapeId)", &b3Shape_GetSurfaceMaterial );
 	function( "b3Shape_SetMeshRestOffset(shapeId, restOffset)", &b3Shape_SetMeshRestOffset );
 	function( "b3Shape_GetMeshRestOffset(shapeId)", &b3Shape_GetMeshRestOffset );
