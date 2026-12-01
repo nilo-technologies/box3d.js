@@ -30,7 +30,7 @@ import { pathToFileURL } from 'node:url';
 
 const root = new URL('../../', import.meta.url);
 const { default: Box3D } = await import(new URL('dist/box3d.mjs', root).href);
-const { wheeledVehiclePresets, createSteeringLimiter } = await import(
+const { wheeledVehiclePresets, createSteeringLimiter, createWheeledVehicleChassis } = await import(
 	new URL('src/wheeled-vehicles.js', root).href
 );
 const { buildRaceTrack, createRaceTrackBodies, racingLineSpeeds, wheelsIgnoreRails } = await import(
@@ -69,7 +69,7 @@ export function driveLap(trackName, preset, options = {}) {
 	bodyDef.position = [start.position[0], start.position[1] + 1.5, start.position[2]];
 	bodyDef.rotation = [0, Math.sin(start.yaw / 2), 0, Math.cos(start.yaw / 2)];
 	const chassis = api.b3CreateBody(world, bodyDef);
-	api.b3CreateBoxShape(chassis, api.b3DefaultShapeDef(), ...preset.halfExtents);
+	createWheeledVehicleChassis(api, chassis, preset);
 	// The wheels skip the guardrails, as in the examples
 	const def = wheelsIgnoreRails(preset.apply(api.b3DefaultWheeledVehicleDef()));
 	def.chassisId = chassis;

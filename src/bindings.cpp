@@ -2491,6 +2491,11 @@ EMSCRIPTEN_BINDINGS( box3d )
 		.field( "enableContactRecycling", &b3BodyDef::enableContactRecycling )
 		.field( "internalValue", &b3BodyDef::internalValue );
 
+	value_object<b3ShapeCrush>( "b3ShapeCrush" )
+		.field( "force", &b3ShapeCrush::force )
+		.field( "depth", &b3ShapeCrush::depth )
+		.field( "reboundSpeed", &b3ShapeCrush::reboundSpeed );
+
 	value_object<b3ShapeDef>( "b3ShapeDef" )
 		.field( "baseMaterial", &b3ShapeDef::baseMaterial )
 		.field( "density", &b3ShapeDef::density )
@@ -2506,6 +2511,7 @@ EMSCRIPTEN_BINDINGS( box3d )
 		.field( "updateBodyMass", &b3ShapeDef::updateBodyMass )
 		.field( "enableSpeculativeContact", &b3ShapeDef::enableSpeculativeContact )
 		.field( "meshRestOffset", &b3ShapeDef::meshRestOffset )
+		.field( "crush", &b3ShapeDef::crush )
 		.field( "internalValue", &b3ShapeDef::internalValue );
 
 	function( "b3DefaultWorldDef()", &b3DefaultWorldDef );
@@ -3417,6 +3423,8 @@ EMSCRIPTEN_BINDINGS( box3d )
 	function( "b3Shape_GetSurfaceMaterial(shapeId)", &b3Shape_GetSurfaceMaterial );
 	function( "b3Shape_SetMeshRestOffset(shapeId, restOffset)", &b3Shape_SetMeshRestOffset );
 	function( "b3Shape_GetMeshRestOffset(shapeId)", &b3Shape_GetMeshRestOffset );
+	function( "b3Shape_SetCrush(shapeId, crush)", &b3Shape_SetCrush );
+	function( "b3Shape_GetCrush(shapeId)", &b3Shape_GetCrush );
 	function( "b3Shape_GetFilter(shapeId)", &b3Shape_GetFilter );
 	function( "b3Shape_SetFilter(shapeId, filter, invokeContacts)", &b3Shape_SetFilter );
 

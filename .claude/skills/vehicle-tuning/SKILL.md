@@ -25,7 +25,8 @@ Every field and what the engine really does with it is in [reference/parameters.
 6. **Drive it with the keyboard**: `node examples/scripts/vehicle-wasd.mjs --preset <name>` or `--car <name>` (about 3 s a preset). A WASD driver laps a flat course through `createSteeringLimiter`, as a keyboard player does in the examples, sweeping the pace in g, and reports the highest clean pace (mean over three driver styles) and how the car fails above it (slide, plough or spin). Compare clean paces before and after a change; differences under 0.1 g are noise. Arcade levels should fail by sliding, not ploughing; see "Keyboard driving" below.
 7. **Drive the mountain pass** when the brief is about how the car feels: `node examples/scripts/vehicle-feel.mjs --preset <name>` with a matrix preset such as `sports-50-rwd` (ten keyboard runs, about 15 s). It reports how hard the car pulls out of corners, how much it moves around, slides it recovered, spins and sudden stops (over 1.5 m/s lost in one step: on the pass nearly always a guardrail, but the count does not tell a rail from a bank). `--set engine.maxTorque=486` (repeatable) tries a field of that preset's car layer without editing the presets; it only works on matrix presets, and refuses a field the car does not have. See "Driving feel" below.
 8. **Check robustness**: run again with `--perturb`, which repeats every test with the mass 3% off and the grip 2% off each way. A car that only passes at its exact values will flip on the next small change.
-9. **Done** when every check passes, perturbed runs included. For a set of cars (one car at several realism levels), also run them together so the realism ordering checks run: `--car <name>` for matrix cars, or check by hand that grip and braking improve and roll falls as realism drops.
+9. **Crash it and land it** when the body, the wheels, the ride height or the center of mass changed: `node examples/scripts/vehicle-crash.mjs --preset <name>` or `--car <name>` (about 15 s a preset). The car's collision body is built from its wheels, suspension and center of mass by `createWheeledVehicleChassis`, so all four move it. See "Crashes and landings" below.
+10. **Done** when every check passes, perturbed runs included. For a set of cars (one car at several realism levels), also run them together so the realism ordering checks run: `--car <name>` for matrix cars, or check by hand that grip and braking improve and roll falls as realism drops.
 
 To work on the committed matrix instead, use `--preset rally-50-awd`, `--car rally` (all 15 rally presets) or `--all` (45 presets, about 15 s). Add `--json` for machine readable output and `--quick` to skip the top speed run while iterating.
 
@@ -39,7 +40,7 @@ export const target = { archetype: 'hatch', realism: 75, drive: 'fwd' };
 
 export const preset = {
 	title: 'Hot hatch, FWD, 75% realistic',
-	halfExtents: [0.7, 0.32, 2.0], // chassis collision box (m), also sets the yaw inertia
+	halfExtents: [0.7, 0.32, 2.0], // chassis box (m): the painted body up to the bonnet line, sets the inertia
 	apply(def) {
 		def.chassis.mass = 1350;
 		// ... car layer, drivetrain layer, realism row ...
@@ -96,6 +97,18 @@ What a session on the pass with the sports car taught (findings #51-52):
 - To make a level livelier, loosen the rear at that level with the car's own `rearGrip` (`rearGrip: { 50: 0.99 }`), not on the rear tire: the tire serves every level, and the arcade levels are already at their limit. Watch the keyboard moves in the metrics: 14-18° at 50% is lively, 25° is the limit, and they must hold with `--perturb`.
 - More power and a looser rear both cost the autopilot at its top pace, because it holds full throttle into a slide. Run the laps at 0.8, 0.85 and 0.9 on every track after either, and with `--keys` on the pass.
 
+## Crashes and landings
+
+A car's chassis body is not a box. `createWheeledVehicleChassis` (in `box3d.js/wheeled-vehicles`) gives it a body as wide as its tires, with cut corners, a cabin, slippery bodywork and a nose and tail that crush against walls, and the mass data of the `halfExtents` box, so the handling metrics do not move. `createAirLeveling` turns it toward the ground it will land on while it is in the air. What building them taught (findings #62-65):
+
+- The wheels must be inside the body seen from above. A wheel that overlaps a wall or another car is taken to be standing on it, and throws that side of the car up. A wider track or tire widens the body with it; nothing to do.
+- A hit above the center of mass rolls or pitches the car, and the presets put the center of mass very low (15 to 17 cm off the ground at arcade). The body's sides start 4 cm under it when the floor allows. The floor cannot go lower than a 20 degree crest needs (22 cm on a 2.55 m wheelbase), so at 25% and arcade the sides start above the center of mass and a hit in the door leans the car: most by 5 to 10 degrees, the arcade supercar by 40. Raising a level's center of mass (`comDrop`) is what would cure it, and that costs roll in every corner.
+- Lowering `suspension.minLength` lowers the floor's limit (flat ground on the bump stops), and a longer wheelbase raises it (the crest).
+- `airControl` is also how hard the car levels itself in the air (12 times it). At 0 the car flies as it left the ground: off a ramp that ends in a drop the nose falls about 10 degrees a second.
+- The crush zone's depth is what the car has ahead of its front tires and behind its rear ones, less 8 cm, and at most 0.4 m. A short nose (a wheel moved forward, a shorter `halfExtents` z) crushes less: the rally car has 0.30 m and stops from 50 km/h at up to 49 g where the sports car has 0.40 m and 26 g.
+- About one car in 200 rolls in the metrics' rough ground run whatever the body is, and which one moves with every change to it. When a rough ground check fails after a change to the body, sample more perturbations before blaming the change (findings #65).
+- Do not judge a landing by its peak g. A hard landing bottoms out on the body's floor in one step; what to read is the dip, the hop, and whether the car is upright and still pointing where it was.
+
 ## Symptom to knob cheat sheet
 
 | Symptom | First knob | Then |
@@ -130,6 +143,10 @@ What a session on the pass with the sports car taught (findings #51-52):
 | rights itself from the roof at 100% | `selfRighting` must be 0 | |
 | softer springs leave it on its roof, or throw it off at 100% | `suspension.preload` for the extra sag instead of a longer `maxLength` or a lower `minLength` | before nilo-technologies/box3d#15 a car that landed level on its roof never righted; check the engine is at least that version (findings #46, #47) |
 | bounces or floats | `compressionDamping`/`reboundDamping` toward 0.5/0.8, spring `frequency` up | |
+| lands on its nose with the throttle held | `createAirLeveling` is not being called before each step, or `airControl` is 0 | at 100% realism that is the car: lift before the jump |
+| tips when hit in the side (`vehicle-crash.mjs`, "tipped") | the level's center of mass is far under the body's sides: a higher `comHeight`, or less `comDrop` at that level | a lower `breakover` option lowers the sides, but under 18 degrees a hatchback grounds on a 20 degree crest (findings #63) |
+| thrown into the air by a wall or another car | a wheel is outside the body: the chassis is a plain box, not `createWheeledVehicleChassis` | |
+| stops dead or tumbles sliding on its floor over a mesh | the mesh's inner edges are not marked: `b3CreateMesh(..., { identifyEdges: true })` | findings #64 |
 | bottoms out on bumps | `maxLength - minLength` (travel), `frequency` up | |
 
 ## Sanity math before running

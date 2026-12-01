@@ -13,8 +13,8 @@
 //                                                          a parked car, then nothing else
 //   add --json for machine readable output
 //
-// It reports how far each driver went, how often two cars overlapped (their chassis boxes seen
-// from above), how far the parked cars were pushed, how often a driver had to back out of
+// It reports how far each driver went, how often two cars overlapped (their bodies seen from
+// above, as wide as their tires), how far the parked cars were pushed, how often a driver had to back out of
 // somewhere or was moved to another street, and what a step costs.
 
 import path from 'node:path';
@@ -22,7 +22,9 @@ import { pathToFileURL } from 'node:url';
 
 const root = new URL('../../', import.meta.url);
 const { default: Box3D } = await import(new URL('dist/box3d.mjs', root).href);
-const { wheeledVehiclePresets } = await import(new URL('src/wheeled-vehicles.js', root).href);
+const { wheeledVehiclePresets, createWheeledVehicleChassis, wheeledVehicleBodyShape } = await import(
+	new URL('src/wheeled-vehicles.js', root).href
+);
 const { buildCity, createCityBodies, createCityTraffic } = await import(
 	new URL('examples/src/vehicle-city.js', root).href
 );
@@ -31,8 +33,8 @@ const b3 = await Box3D();
 const dt = 1 / 60;
 
 /**
- * Whether two cars' chassis boxes touch seen from above (separating axes of the two boxes). Boxes
- * in contact rest a little apart, so within 8 cm counts.
+ * Whether two cars touch seen from above (separating axes of two boxes as long as the cars and as
+ * wide as their tires). Bodies in contact rest a little apart, so within 8 cm counts.
  */
 function overlap(a, b) {
 	const axes = [a, b].flatMap((car) => [
@@ -64,7 +66,7 @@ export function driveCity(options = {}) {
 	worldDef.gravity = [0, -9.81, 0];
 	const world = api.b3CreateWorld(worldDef);
 	createCityBodies(api, world, city);
-	const cityTraffic = createCityTraffic(api, world, city, wheeledVehiclePresets, traffic);
+	const cityTraffic = createCityTraffic(api, world, city, wheeledVehiclePresets, { ...traffic, createChassis: createWheeledVehicleChassis });
 	const cars = cityTraffic.cars;
 	const drivers = cars.filter((car) => !car.parked);
 	const parked = cars.filter((car) => car.parked);
@@ -76,7 +78,7 @@ export function driveCity(options = {}) {
 		bodyDef.type = api.b3BodyType.b3_dynamicBody;
 		bodyDef.position = [city.start.position[0], 1, city.start.position[2] + 10];
 		const chassis = api.b3CreateBody(world, bodyDef);
-		api.b3CreateBoxShape(chassis, api.b3DefaultShapeDef(), ...wheeledVehiclePresets.fwd.halfExtents);
+		createWheeledVehicleChassis(api, chassis, 'fwd');
 		const def = wheeledVehiclePresets.fwd.apply(api.b3DefaultWheeledVehicleDef());
 		def.chassisId = chassis;
 		const vehicle = api.b3CreateWheeledVehicle(world, def);
@@ -128,7 +130,11 @@ export function driveCity(options = {}) {
 	const distance = drivers.map(() => 0);
 	// Where each car is after the step just taken: the traffic's own car.x, car.z and car.yaw are
 	// read before it
-	const pose = cars.map((car) => ({ x: car.x, z: car.z, yaw: car.yaw, halfExtents: car.halfExtents }));
+	const pose = cars.map((car) => {
+		const [, hy, hz] = car.halfExtents;
+		const body = wheeledVehicleBodyShape(wheeledVehiclePresets[car.name].apply(api.b3DefaultWheeledVehicleDef()), car.halfExtents);
+		return { x: car.x, z: car.z, yaw: car.yaw, halfExtents: [body.halfWidth, hy, hz] };
+	});
 	const pos = [0, 0, 0];
 	const rot = [0, 0, 0, 1];
 	const touching = new Set();
@@ -213,7 +219,7 @@ export function ramParkedCar(options = {}) {
 	worldDef.gravity = [0, -9.81, 0];
 	const world = api.b3CreateWorld(worldDef);
 	createCityBodies(api, world, city);
-	const { cars } = createCityTraffic(api, world, city, wheeledVehiclePresets, { moving: 0, lot: 0 });
+	const { cars } = createCityTraffic(api, world, city, wheeledVehiclePresets, { moving: 0, lot: 0, createChassis: createWheeledVehicleChassis });
 	// The first parked car with nothing across the street from it, where the other car starts:
 	// `run` metres to the car's left, facing it
 	let target = null;
@@ -231,7 +237,7 @@ export function ramParkedCar(options = {}) {
 	bodyDef.position = from.position;
 	bodyDef.rotation = [0, Math.sin(from.yaw / 2), 0, Math.cos(from.yaw / 2)];
 	const chassis = api.b3CreateBody(world, bodyDef);
-	api.b3CreateBoxShape(chassis, api.b3DefaultShapeDef(), ...wheeledVehiclePresets[preset].halfExtents);
+	createWheeledVehicleChassis(api, chassis, preset);
 	const def = wheeledVehiclePresets[preset].apply(api.b3DefaultWheeledVehicleDef());
 	def.chassisId = chassis;
 	const vehicle = api.b3CreateWheeledVehicle(world, def);

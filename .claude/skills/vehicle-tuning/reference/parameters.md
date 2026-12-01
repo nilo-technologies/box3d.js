@@ -6,7 +6,7 @@ Each field, its default from `b3DefaultWheeledVehicleDef()`, and what the engine
 
 | Field | Default | Notes |
 | --- | --- | --- |
-| `mass` | 1300 | Overrides the body's mass. The yaw, pitch and roll inertia are the chassis shapes' inertia scaled to this mass, so the collision box size (`halfExtents`) sets how lazily the car rotates. |
+| `mass` | 1300 | Overrides the body's mass. The yaw, pitch and roll inertia are the chassis shapes' inertia scaled to this mass, so the chassis box size (`halfExtents`) sets how lazily the car rotates. `createWheeledVehicleChassis` builds the collision body from the wheels and the center of mass and gives it the mass data of that box. |
 | `autoCenterOfMass` | true | Puts the center of mass at the average resting axle height, which is lower than a real car's (about 0.15 m lower). Keep it on and raise the car with `centerOfMassOffset` y for realism. It only moves the height: front to back, the center stays at the shapes' centroid, which for one box is the body origin (z = 0). |
 | `centerOfMassOffset` | [0,0,0] | Added after the auto placement. y: height (a real road car ≈ +0.1 to +0.16 over auto). z: weight distribution, + forward. Moving z by 0.15 m on a 2.55 m wheelbase moves about 6% of the weight. Moving the center of mass does not change the inertia. |
 | `maxSlopeAngle` | 80° | Wheels ignore steeper ground. |
@@ -113,7 +113,7 @@ Traction control and the clutch launch floor both see the boosted torque. With t
 | `downforce` | 1.5 | Force = downforce × forward speed², applied at the center of mass (no aero balance). Real cars: 0.1-0.3 road, 0.5-1 supercar. |
 | `drag` | 0.6 | Force = drag × speed². Real cars: ½ρ·Cd·A ≈ 0.35-0.45. |
 | `rollInfluence` | 0.25 | Raises the point where lateral tire forces act toward the center of mass height. 0 is physical, 1 removes cornering roll. It does not add grip, and it takes load off the outside wheels, which under braking in a turn lets the outside rear lock and spins the car (0.35 and up on the sports car, findings #30). |
-| `airControl`, `airAngularDamping` | 1, 2 | Rotation from input and damping while all wheels are in the air. |
+| `airControl`, `airAngularDamping` | 1, 2 | Rotation from input and damping while all wheels are in the air. The throttle pitches the nose down, so a jump taken flat out lands on the nose unless `createAirLeveling` (in `box3d.js/wheeled-vehicles`) is called before each step; its pull is 12 times `airControl`. |
 | `selfRighting` | 3 | Roll-only righting while partly grounded and rolled past 0.3 rad, or 3x as strong once stuck (on the side or roof and slow for 0.5 s). 0 disables. |
 | `maxTiltAngle` | 0 | Stops angular velocity that tilts the car past this angle. 0 disables. |
 | `stickyTire`, `stickySpeed`, `stickyTime` | true, 0.25, 0 | Holds the car still at very low speed with no throttle; needed to park on slopes. |

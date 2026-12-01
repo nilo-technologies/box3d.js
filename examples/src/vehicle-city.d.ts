@@ -179,12 +179,23 @@ export interface CityTraffic {
 
 /**
  * Fills the city with cars: `street` parked along the kerbs (24), `lot` in the car park (10) and
- * `moving` driving around (12). `presets` is wheeledVehiclePresets from box3d.js/wheeled-vehicles.
+ * `moving` driving around (12). `presets` is wheeledVehiclePresets from box3d.js/wheeled-vehicles,
+ * and `createChassis` its createWheeledVehicleChassis: without it each car is a plain box.
  */
 export function createCityTraffic(
 	b3: Box3DModule,
 	world: b3WorldId,
 	city: City,
 	presets: Record<WheeledVehiclePresetName, WheeledVehiclePreset>,
-	options?: { moving?: number; street?: number; lot?: number; seed?: number },
+	options?: {
+		moving?: number;
+		street?: number;
+		lot?: number;
+		seed?: number;
+		createChassis?: (
+			b3: Box3DModule,
+			chassis: b3BodyId,
+			preset: WheeledVehiclePreset,
+		) => unknown;
+	},
 ): CityTraffic;

@@ -281,4 +281,16 @@ b3.b3Shape_IsEnabled(crate); // false
 b3.b3Shape_Enable(crate);
 /* SNIPPET_END: resize-disable */
 
+/* SNIPPET_START: crush */
+// A crush zone: against static bodies the shape pushes with at most `force` (N), so a hard
+// hit slows its body over up to `depth` (m) of overlap instead of stopping it within one
+// step, then pushes it back out at up to `reboundSpeed` (m/s). 200 m/s^2 here.
+const bumperDef = b3.b3DefaultShapeDef();
+bumperDef.crush = { force: 200 * b3.b3Body_GetMass(body), depth: 0.3, reboundSpeed: 1 };
+const bumper = b3.b3CreateBoxShape(body, bumperDef, 0.5, 0.2, 0.2);
+// Or on a shape that exists; a force of 0 makes it rigid again
+b3.b3Shape_SetCrush(bumper, { force: 0, depth: 0, reboundSpeed: 0 });
+b3.b3Shape_GetCrush(bumper).force; // 0
+/* SNIPPET_END: crush */
+
 b3.b3DestroyWorld(world);
