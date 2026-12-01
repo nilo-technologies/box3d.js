@@ -2780,6 +2780,56 @@ async function vehicleScenarios( b3 )
 		results.laps.circuitLine = onLine.lapTime;
 	}
 
+	// The small city: every junction leads somewhere, each lane has its opposite, the parking bays
+	// are in the street or the car park and not under a building, a minute of traffic touches
+	// nothing, and a car driven into the side of a parked one pushes it without either leaving
+	// the ground
+	{
+		const { buildCity, cityLayout } = await import( '../examples/src/vehicle-city.js' );
+		const { driveCity, ramParkedCar } = await import( '../examples/scripts/vehicle-city.mjs' );
+		const city = buildCity();
+		const [ bx, bz ] = cityLayout.blocks;
+		assert.equal( city.nodes.length, ( bx + 1 ) * ( bz + 1 ), 'city: a junction where each two streets cross' );
+		assert.equal( city.lanes.length, 2 * ( bx * ( bz + 1 ) + bz * ( bx + 1 ) ), 'city: a lane each way between neighbouring junctions' );
+		for ( const node of city.nodes ) assert.ok( node.out.length >= 2 && node.out.length === node.in.length, `city: junction ${node.id} has a way on that is not the way back` );
+		for ( const lane of city.lanes )
+		{
+			assert.ok( city.lanes.some( ( other ) => other.from === lane.to && other.to === lane.from ), `city: lane ${lane.id} has its opposite` );
+			const [ sx, sz ] = lane.start, right = [ - lane.dz, lane.dx ];
+			const centre = city.nodes[ lane.from ];
+			const side = ( sx - centre.x ) * right[ 0 ] + ( sz - centre.z ) * right[ 1 ];
+			assert.ok( Math.abs( side - cityLayout.lane / 2 ) < 1e-9, `city: lane ${lane.id} keeps right` );
+		}
+		const inside = ( p, r, grow = 0 ) => Math.abs( p.x - r.x ) < r.hx + grow && Math.abs( p.z - r.z ) < r.hz + grow;
+		const lot = city.blocks.find( ( block ) => block.kind === 'carPark' );
+		assert.ok( lot && city.blocks.some( ( block ) => block.kind === 'park' ), 'city: a car park and a park' );
+		assert.ok( city.buildings.length >= 30, `city: ${city.buildings.length} buildings` );
+		for ( const bay of city.bays )
+		{
+			assert.ok( !city.buildings.some( ( b ) => inside( bay, b, 2.5 ) ), 'city: no parking bay under a building' );
+			if ( bay.kind === 'lot' ) assert.ok( inside( bay, lot, - 2.5 ), 'city: car park bays are in the car park' );
+			else assert.ok( !city.blocks.some( ( block ) => inside( bay, block, 1.1 ) ), 'city: street bays are in the street, 1.1 m or more off the kerb' );
+		}
+		assert.ok( city.bays.filter( ( bay ) => bay.kind === 'street' ).length >= 24 && city.bays.filter( ( bay ) => bay.kind === 'lot' ).length >= 10, 'city: bays for every parked car' );
+
+		const run = driveCity( { b3, time: 60 } );
+		assert.ok( run.drivers === 12 && run.parked === 34, `city: 12 cars driving and 34 parked (${run.drivers} and ${run.parked})` );
+		assert.equal( run.touches, 0, 'city: the traffic touches nothing' );
+		assert.ok( run.pushed < 0.05, `city: the parked cars stay where they are (${run.pushed.toFixed( 3 )} m)` );
+		assert.ok( run.slowest > 150, `city: every driver gets around (${run.slowest.toFixed( 0 )} m in a minute at least)` );
+		assert.ok( run.minUp > 0.9, `city: no driver tips (upright ${run.minUp.toFixed( 2 )})` );
+		// A driver pushed through the junction it was waiting at gives up its place in the queue:
+		// left first in line, it kept every other car out of the junction for good
+		const pushedThrough = driveCity( { b3, time: 90, moving: 24, push: true } );
+		assert.equal( pushedThrough.pushes, 3, 'city: three waiting drivers are pushed through their junctions' );
+		assert.equal( pushedThrough.reopened, 3, `city: each of those junctions takes a car again (${pushedThrough.reopened} of 3)` );
+		const ram = ramParkedCar( { b3 } );
+		assert.ok( ram.hit && ram.impactSpeed > 20, `city: the sports car reaches the parked car (${ram.impactSpeed.toFixed( 0 )} km/h)` );
+		assert.ok( ram.pushed > 0.5 && ram.targetSpeed < 0.5, `city: the hit pushes the parked car, which comes to rest (${ram.pushed.toFixed( 2 )} m, ${ram.targetSpeed.toFixed( 2 )} m/s)` );
+		assert.ok( ram.minUp > 0.5 && ram.highest < 2, `city: neither car flips or is thrown up (upright ${ram.minUp.toFixed( 2 )}, ${ram.highest.toFixed( 2 )} m high)` );
+		results.city = { speed: run.mean / run.time * 3.6, impact: ram.impactSpeed, pushed: ram.pushed };
+	}
+
 	// 50 cars driving in circles cost under 1 ms per step
 	{
 		const world = createWorld();
@@ -3387,7 +3437,8 @@ async function check( label, importPath, decompositionOptions, moduleOptions )
 	const presets = runs.filter( ( [ name ] ) => !name.includes( '-' ) ).map( ( [ name, t ] ) => `${name} ${t.toFixed( 1 )}s` ).join( ', ' ) +
 		`, ${matrix.length} matrix presets ${Math.min( ...matrix ).toFixed( 1 )}-${Math.max( ...matrix ).toFixed( 1 )}s, ` +
 		`laps: circuit ${vehicle.laps.circuit.toFixed( 1 )}s (${vehicle.laps.circuitLine.toFixed( 1 )}s on the racing line), stage ${vehicle.laps.stage.toFixed( 1 )}s, ` +
-		`sports-50-rwd downhill ${vehicle.laps[ 'downhill' ].toFixed( 1 )}s, uphill ${vehicle.laps[ 'uphill' ].toFixed( 1 )}s`;
+		`sports-50-rwd downhill ${vehicle.laps[ 'downhill' ].toFixed( 1 )}s, uphill ${vehicle.laps[ 'uphill' ].toFixed( 1 )}s, ` +
+		`city traffic at ${vehicle.city.speed.toFixed( 0 )} km/h, a parked car hit at ${vehicle.city.impact.toFixed( 0 )} km/h pushed ${vehicle.city.pushed.toFixed( 1 )} m`;
 	console.log( `  ${label}: vehicle rode at ${vehicle.rideHeight.toFixed( 3 )} m, 0-100 km/h in ${vehicle.zeroTo100.toFixed( 2 )} s, ` +
 		`braked in ${vehicle.braking.toFixed( 1 )} m, turned at ${vehicle.turnRadius.toFixed( 2 )} m radius, ` +
 		`200 m runs ${presets}, 50 cars ${vehicle.perf.toFixed( 3 )} ms/step` );

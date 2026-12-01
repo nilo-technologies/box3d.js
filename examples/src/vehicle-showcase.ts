@@ -42,6 +42,7 @@ const realismOrder: WheeledVehicleRealism[] = [100, 75, 50, 25, 0];
 const terrains: WheeledVehicleTerrain[] = [
 	'track',
 	'offroad',
+	'city',
 	'circuit',
 	'stage',
 	'downhill',
@@ -259,6 +260,7 @@ export function addShowcase(host: ShowcaseHost): void {
 		.add(params, 'terrain', {
 			'Test track': 'track',
 			'Off-road area': 'offroad',
+			'Small city': 'city',
 			'Race circuit': 'circuit',
 			'Off-road stage': 'stage',
 			Downhill: 'downhill',

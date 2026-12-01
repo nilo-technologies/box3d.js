@@ -1,8 +1,8 @@
-// Shared driving demo used by the vehicle examples: builds the world (paved track or off-road
-// terrain), the car visuals, a chase camera, the HUD, keyboard, gamepad and touch input, and
-// the reusable settings panel. Physics runs at a fixed 60 Hz and the chassis is interpolated
-// between steps for high refresh rate displays. The car is built by spawnCar and can be
-// swapped for another preset while driving, which the showcase uses.
+// Shared driving demo used by the vehicle examples: builds the world (paved track, off-road
+// terrain or a small city with traffic), the car visuals, a chase camera, the HUD, keyboard,
+// gamepad and touch input, and the reusable settings panel. Physics runs at a fixed 60 Hz and
+// the chassis is interpolated between steps for high refresh rate displays. The car is built by
+// spawnCar and can be swapped for another preset while driving, which the showcase uses.
 
 import type {
 	Box3DModule,
@@ -29,6 +29,14 @@ import { createWorldRenderer } from './box3d-three';
 import { createHarness } from './harness';
 import { quatFromAxisAngle } from './math';
 import { createWheeledVehicleAudio } from './vehicle-audio';
+import {
+	buildCity,
+	type CityCar,
+	type CityTraffic,
+	createCityBodies,
+	createCityTraffic,
+} from './vehicle-city';
+import { addCityArt } from './vehicle-city-art';
 import { addEngineVoicePicker, carEngines } from './vehicle-engine-voice';
 import {
 	createWheeledVehicleSettings,
@@ -64,11 +72,16 @@ import {
 } from './vehicle-weight-transfer';
 
 /**
- * track: the test area (slalom, ramp, humps, hill). offroad: rough terrain. The rest are the race
- * tracks from vehicle-tracks.js: a paved circuit, an off-road stage, and the mountain pass
- * run downhill or uphill.
+ * track: the test area (slalom, ramp, humps, hill). offroad: rough terrain. city: a small city
+ * from vehicle-city.js, with city cars parked and driving around, to test collisions between
+ * cars. The rest are the race tracks from vehicle-tracks.js: a paved circuit, an off-road stage,
+ * and the mountain pass run downhill or uphill.
  */
-export type WheeledVehicleTerrain = 'track' | 'offroad' | RaceTrackName;
+export type WheeledVehicleTerrain =
+	| 'track'
+	| 'offroad'
+	| 'city'
+	| RaceTrackName;
 
 export type WheeledVehicleDemoOptions = {
 	preset: WheeledVehiclePresetName;
@@ -402,8 +415,26 @@ export async function runWheeledVehicleDemo(
 		spawnYaw = track.start.yaw;
 	}
 
+	// The city's cars are made further down, once there is something to draw them with
+	let cityTraffic: CityTraffic | null = null;
+	function buildCityTerrain(): void {
+		const city = buildCity();
+		for (const body of createCityBodies(b3, world, city).bodies)
+			hidden.add(body.index1);
+		addCityArt(app.scene, city);
+		cityTraffic = createCityTraffic(b3, world, city, wheeledVehiclePresets);
+		for (const cityCar of cityTraffic.cars) hidden.add(cityCar.chassis.index1);
+		spawn = [
+			city.start.position[0],
+			city.start.position[1] + spawnClearance,
+			city.start.position[2],
+		];
+		spawnYaw = city.start.yaw;
+	}
+
 	if (options.terrain === 'track') buildTrack();
 	else if (options.terrain === 'offroad') buildOffroad();
+	else if (options.terrain === 'city') buildCityTerrain();
 	else buildRaceTrackTerrain(options.terrain);
 	applyTopoAtmosphere(app.scene);
 
@@ -502,6 +533,135 @@ export async function runWheeledVehicleDemo(
 		destroy(): void;
 	};
 
+	/**
+	 * A car's meshes: the painted body with its cabin, bumpers and lamps, which sways over the
+	 * wheels, and a wheel for each wheel def. `tailLamp` is the shared material unless the car
+	 * lights its own (the city's traffic brakes).
+	 */
+	function buildCarVisual(
+		name: WheeledVehiclePresetName,
+		halfExtents: b3Vec3,
+		color: number,
+		wheels: b3WheeledVehicleWheelDef[],
+		tailLamp: THREE.Material = tail,
+	) {
+		const [hx, hy, hz] = halfExtents;
+		const group = new THREE.Group();
+		app.scene.add(group);
+		const body = new THREE.Group();
+		group.add(body);
+		const paint = new THREE.MeshStandardMaterial({
+			color,
+			roughness: 0.35,
+			metalness: 0.3,
+		});
+		const geometries: THREE.BufferGeometry[] = [];
+		const tires: THREE.Material[] = [paint];
+		const addBox = (
+			w: number,
+			h: number,
+			d: number,
+			x: number,
+			y: number,
+			z: number,
+			m: THREE.Material,
+		) => {
+			const geometry = new THREE.BoxGeometry(w, h, d);
+			geometries.push(geometry);
+			const mesh = new THREE.Mesh(geometry, m);
+			mesh.position.set(x, y, z);
+			body.add(mesh);
+			return mesh;
+		};
+		addBox(hx * 2, hy * 2, hz * 2, 0, 0, 0, paint);
+		const offroad = name === 'offroad';
+		const cabinLength = hz * (offroad ? 1.25 : 1.0);
+		const cabinHeight = offroad ? hy * 1.5 : hy * 1.6;
+		addBox(
+			hx * 1.75,
+			cabinHeight,
+			cabinLength,
+			0,
+			hy + cabinHeight / 2,
+			offroad ? -hz * 0.2 : -hz * 0.12,
+			glass,
+		);
+		addBox(
+			hx * 1.6,
+			0.05,
+			cabinLength * 0.9,
+			0,
+			hy + cabinHeight + 0.025,
+			offroad ? -hz * 0.2 : -hz * 0.12,
+			paint,
+		);
+		addBox(hx * 2.02, hy * 0.5, 0.12, 0, -hy * 0.35, hz + 0.02, trim);
+		addBox(hx * 2.02, hy * 0.5, 0.12, 0, -hy * 0.35, -hz - 0.02, trim);
+		for (const side of [-1, 1]) {
+			addBox(0.3, 0.12, 0.05, side * hx * 0.7, hy * 0.35, hz + 0.01, lamp);
+			addBox(0.3, 0.12, 0.05, side * hx * 0.7, hy * 0.35, -hz - 0.01, tailLamp);
+		}
+
+		const wheelVisuals: WheelVisual[] = [];
+		for (const w of wheels) {
+			const wheelGroup = new THREE.Group();
+			const tire = new THREE.MeshStandardMaterial({
+				color: 0x1c1c1c,
+				roughness: 0.9,
+			});
+			tires.push(tire);
+			const tireGeometry = new THREE.CylinderGeometry(
+				w.radius,
+				w.radius,
+				w.width,
+				28,
+			);
+			const tireMesh = new THREE.Mesh(tireGeometry, tire);
+			tireMesh.rotation.z = Math.PI / 2;
+			wheelGroup.add(tireMesh);
+			const rimGeometry = new THREE.CylinderGeometry(
+				w.radius * 0.62,
+				w.radius * 0.62,
+				w.width * 1.04,
+				20,
+			);
+			const rim = new THREE.Mesh(rimGeometry, rimMaterial);
+			rim.rotation.z = Math.PI / 2;
+			wheelGroup.add(rim);
+			const spokeGeometry = new THREE.BoxGeometry(
+				w.width * 1.08,
+				w.radius * 1.15,
+				w.radius * 0.16,
+			);
+			geometries.push(tireGeometry, rimGeometry, spokeGeometry);
+			for (let s = 0; s < 3; s++) {
+				const spoke = new THREE.Mesh(spokeGeometry, trim);
+				spoke.rotation.x = (s * Math.PI) / 3;
+				wheelGroup.add(spoke);
+			}
+			group.add(wheelGroup);
+			wheelVisuals.push({
+				group: wheelGroup,
+				tire,
+				radius: w.radius,
+				width: w.width,
+				localY: 0,
+				initialized: false,
+			});
+		}
+
+		return {
+			group,
+			body,
+			wheelVisuals,
+			dispose() {
+				app.scene.remove(group);
+				for (const geometry of geometries) geometry.dispose();
+				for (const material of tires) material.dispose();
+			},
+		};
+	}
+
 	/** Builds a car from a preset and a turbo type at a pose, with its visuals and settings panel */
 	function spawnCar(
 		name: WheeledVehiclePresetName,
@@ -570,111 +730,13 @@ export async function runWheeledVehicleDemo(
 			stateBuffer,
 		);
 
-		// ---- Car visuals
-		const group = new THREE.Group();
-		app.scene.add(group);
-		const body = new THREE.Group();
-		group.add(body);
-		const paint = new THREE.MeshStandardMaterial({
+		const visual = buildCarVisual(
+			name,
+			halfExtents,
 			color,
-			roughness: 0.35,
-			metalness: 0.3,
-		});
-		const geometries: THREE.BufferGeometry[] = [];
-		const tires: THREE.Material[] = [paint];
-		const addBox = (
-			w: number,
-			h: number,
-			d: number,
-			x: number,
-			y: number,
-			z: number,
-			m: THREE.Material,
-		) => {
-			const geometry = new THREE.BoxGeometry(w, h, d);
-			geometries.push(geometry);
-			const mesh = new THREE.Mesh(geometry, m);
-			mesh.position.set(x, y, z);
-			body.add(mesh);
-			return mesh;
-		};
-		addBox(hx * 2, hy * 2, hz * 2, 0, 0, 0, paint);
-		const offroad = name === 'offroad';
-		const cabinLength = hz * (offroad ? 1.25 : 1.0);
-		const cabinHeight = offroad ? hy * 1.5 : hy * 1.6;
-		addBox(
-			hx * 1.75,
-			cabinHeight,
-			cabinLength,
-			0,
-			hy + cabinHeight / 2,
-			offroad ? -hz * 0.2 : -hz * 0.12,
-			glass,
+			defaults.wheels.slice(0, wheelCount),
 		);
-		addBox(
-			hx * 1.6,
-			0.05,
-			cabinLength * 0.9,
-			0,
-			hy + cabinHeight + 0.025,
-			offroad ? -hz * 0.2 : -hz * 0.12,
-			paint,
-		);
-		addBox(hx * 2.02, hy * 0.5, 0.12, 0, -hy * 0.35, hz + 0.02, trim);
-		addBox(hx * 2.02, hy * 0.5, 0.12, 0, -hy * 0.35, -hz - 0.02, trim);
-		for (const side of [-1, 1]) {
-			addBox(0.3, 0.12, 0.05, side * hx * 0.7, hy * 0.35, hz + 0.01, lamp);
-			addBox(0.3, 0.12, 0.05, side * hx * 0.7, hy * 0.35, -hz - 0.01, tail);
-		}
-
-		const wheelVisuals: WheelVisual[] = [];
-		for (let i = 0; i < wheelCount; i++) {
-			const w = defaults.wheels[i];
-			const wheelGroup = new THREE.Group();
-			const tire = new THREE.MeshStandardMaterial({
-				color: 0x1c1c1c,
-				roughness: 0.9,
-			});
-			tires.push(tire);
-			const tireGeometry = new THREE.CylinderGeometry(
-				w.radius,
-				w.radius,
-				w.width,
-				28,
-			);
-			const tireMesh = new THREE.Mesh(tireGeometry, tire);
-			tireMesh.rotation.z = Math.PI / 2;
-			wheelGroup.add(tireMesh);
-			const rimGeometry = new THREE.CylinderGeometry(
-				w.radius * 0.62,
-				w.radius * 0.62,
-				w.width * 1.04,
-				20,
-			);
-			const rim = new THREE.Mesh(rimGeometry, rimMaterial);
-			rim.rotation.z = Math.PI / 2;
-			wheelGroup.add(rim);
-			const spokeGeometry = new THREE.BoxGeometry(
-				w.width * 1.08,
-				w.radius * 1.15,
-				w.radius * 0.16,
-			);
-			geometries.push(tireGeometry, rimGeometry, spokeGeometry);
-			for (let s = 0; s < 3; s++) {
-				const spoke = new THREE.Mesh(spokeGeometry, trim);
-				spoke.rotation.x = (s * Math.PI) / 3;
-				wheelGroup.add(spoke);
-			}
-			group.add(wheelGroup);
-			wheelVisuals.push({
-				group: wheelGroup,
-				tire,
-				radius: w.radius,
-				width: w.width,
-				localY: 0,
-				initialized: false,
-			});
-		}
+		const { group, body, wheelVisuals } = visual;
 
 		return {
 			name,
@@ -696,9 +758,7 @@ export async function runWheeledVehicleDemo(
 				// Destroying the chassis destroys the vehicle with it
 				hidden.delete(chassis.index1);
 				b3.b3DestroyBody(chassis);
-				app.scene.remove(group);
-				for (const geometry of geometries) geometry.dispose();
-				for (const material of tires) material.dispose();
+				visual.dispose();
 			},
 		};
 	}
@@ -775,6 +835,111 @@ export async function runWheeledVehicleDemo(
 		spawn,
 		quatFromAxisAngle([0, 1, 0], spawnYaw),
 	);
+
+	// ---- The city's cars: the same meshes as the player's car, each with tail lamps of its own
+	// that light while it brakes. They are interpolated between steps as the player's car is.
+	// (cityTraffic is set inside buildCityTerrain, which TypeScript's narrowing cannot see)
+	const traffic = cityTraffic as CityTraffic | null;
+	type TrafficCar = {
+		car: CityCar;
+		group: THREE.Group;
+		wheelVisuals: WheelVisual[];
+		tail: THREE.MeshStandardMaterial;
+		prevPos: THREE.Vector3;
+		currPos: THREE.Vector3;
+		prevQuat: THREE.Quaternion;
+		currQuat: THREE.Quaternion;
+		/** The chassis moved since its wheels were last posed: a parked car's stay as they are */
+		moved: boolean;
+	};
+	const trafficBuffer = b3.createWheeledVehicleStateBuffer();
+	const trafficPos: b3Vec3 = [0, 0, 0];
+	const trafficQuat: b3Quat = [0, 0, 0, 1];
+	const trafficInv = new THREE.Quaternion();
+	const trafficCars: TrafficCar[] = (traffic?.cars ?? []).map((cityCar) => {
+		const tailLamp = tail.clone();
+		const visual = buildCarVisual(
+			cityCar.name,
+			cityCar.halfExtents,
+			cityCar.color,
+			cityCar.wheels,
+			tailLamp,
+		);
+		return {
+			car: cityCar,
+			group: visual.group,
+			wheelVisuals: visual.wheelVisuals,
+			tail: tailLamp,
+			prevPos: new THREE.Vector3(),
+			currPos: new THREE.Vector3(),
+			prevQuat: new THREE.Quaternion(),
+			currQuat: new THREE.Quaternion(),
+			moved: true,
+		};
+	});
+	/** After a world step, or with `snap` after the cars were put somewhere else */
+	function readTraffic(snap = false): void {
+		for (const v of trafficCars) {
+			v.prevPos.copy(v.currPos);
+			v.prevQuat.copy(v.currQuat);
+			b3.b3Body_GetTransform(trafficPos, trafficQuat, v.car.chassis);
+			v.currPos.set(trafficPos[0], trafficPos[1], trafficPos[2]);
+			v.currQuat.set(
+				trafficQuat[0],
+				trafficQuat[1],
+				trafficQuat[2],
+				trafficQuat[3],
+			);
+			if (snap) {
+				v.prevPos.copy(v.currPos);
+				v.prevQuat.copy(v.currQuat);
+			}
+			if (
+				snap ||
+				v.prevPos.distanceToSquared(v.currPos) > 1e-10 ||
+				Math.abs(v.prevQuat.dot(v.currQuat)) < 1 - 1e-10
+			)
+				v.moved = true;
+		}
+	}
+	readTraffic(true);
+	function drawTraffic(alpha: number): void {
+		for (const v of trafficCars) {
+			v.group.position.lerpVectors(v.prevPos, v.currPos, alpha);
+			v.group.quaternion.slerpQuaternions(v.prevQuat, v.currQuat, alpha);
+			v.tail.emissiveIntensity = 0.15 + 2.3 * v.car.braking;
+			if (!v.moved) continue;
+			v.moved = false;
+			b3.getWheeledVehicleStateData(trafficBuffer, v.car.vehicle);
+			trafficInv.copy(v.currQuat).invert();
+			for (let i = 0; i < v.wheelVisuals.length; i++) {
+				b3.getWheeledVehicleWheelAt(wheelRecord, trafficBuffer, i);
+				const p = wheelRecord.position;
+				const q = wheelRecord.rotation;
+				const wheel = v.wheelVisuals[i].group;
+				wheel.position
+					.set(p[0], p[1], p[2])
+					.sub(v.currPos)
+					.applyQuaternion(trafficInv);
+				wheel.quaternion.set(q[0], q[1], q[2], q[3]).premultiply(trafficInv);
+			}
+		}
+	}
+	function resetCity(): void {
+		traffic?.reset();
+		readTraffic(true);
+	}
+	if (traffic) {
+		const citySettings = { traffic: true, reset: resetCity };
+		const folder = app.gui.addFolder('City');
+		folder
+			.add(citySettings, 'traffic')
+			.name('traffic drives')
+			.onChange((value: boolean) => traffic.setPaused(!value));
+		folder.add(citySettings, 'reset').name('put the cars back (B)');
+	}
+	/** The player's chassis, for the traffic to keep its distance from */
+	const trafficOthers: b3BodyId[] = [];
 
 	// ---- Sound. Each car has its own engine voice, and its cylinder count sets the pitch.
 	const engineFor = (name: WheeledVehiclePresetName) =>
@@ -972,6 +1137,7 @@ export async function runWheeledVehicleDemo(
 		else if (code === 'KeyL') toggleRacingLine();
 		else if (code === 'KeyV') audio.blowOff(1);
 		else if (code === 'KeyC') audio.flutter(1);
+		else if (code === 'KeyB' && traffic) resetCity();
 		else pressHandlers.get(code)?.();
 	}
 
@@ -1020,7 +1186,8 @@ export async function runWheeledVehicleDemo(
 		'Q/E shift (manual) · M auto/manual · R flip upright · T back to start · N sound on/off · V/C blow-off/stutter · gamepad works too' +
 		(lineArt
 			? '<br>L racing line: blue flat out, yellow ease off, red brake'
-			: '');
+			: '') +
+		(traffic ? '<br>B puts the city cars back where they started' : '');
 	const touchHelp =
 		'Left pad steers, further out for more lock · ▲ gas · ▼ brake, hold to reverse · HB handbrake · ↻ flip upright';
 	const info = document.createElement('div');
@@ -1304,9 +1471,14 @@ export async function runWheeledVehicleDemo(
 						)
 					: input.steer;
 				b3.b3WheeledVehicle_SetInput(car.vehicle, { ...input, steer });
+				if (traffic) {
+					trafficOthers[0] = car.chassis;
+					traffic.step(STEP, trafficOthers);
+				}
 				b3.b3World_Step(world, STEP, SUBSTEPS);
 				simTime += STEP;
 				readPose();
+				readTraffic();
 				b3.b3Body_GetLinearVelocity(scratchVel, car.chassis);
 				velocity.set(scratchVel[0], scratchVel[1], scratchVel[2]);
 				weightTransfer.sample(
@@ -1331,6 +1503,7 @@ export async function runWheeledVehicleDemo(
 		renderQuat.slerpQuaternions(prevQuat, currQuat, alpha);
 		car.group.position.copy(renderPos);
 		car.group.quaternion.copy(renderQuat);
+		drawTraffic(alpha);
 
 		// Wheels in chassis space, with the suspension travel smoothed so debris does not
 		// make them jitter
