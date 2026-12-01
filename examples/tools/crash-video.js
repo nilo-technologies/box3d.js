@@ -169,6 +169,13 @@ function createSide(after) {
 		},
 		destroy() {
 			b3.b3DestroyWorld(world);
+			// The scene's own geometries, the cars' paints and the shadow map; the shared materials stay
+			const shared = new Set(Object.values(materials));
+			scene.traverse((object) => {
+				object.geometry?.dispose();
+				if (object.material && !shared.has(object.material)) object.material.dispose();
+			});
+			sun.shadow.map?.dispose();
 		},
 	};
 	return side;

@@ -73,20 +73,40 @@ const encoder = spawn(
 	['-y', '-loglevel', 'error', '-f', 'image2pipe', '-c:v', 'mjpeg', '-framerate', '30', '-i', 'pipe:0', '-c:v', 'vp8', '-b:v', '3M', '-qmin', '4', '-qmax', '36', '-r', '30', video],
 	{ stdio: ['pipe', 'inherit', 'inherit'] },
 );
-const encoded = new Promise((done, fail) => {
-	encoder.on('error', fail);
-	encoder.on('close', (code) => (code === 0 ? done() : fail(new Error(`ffmpeg exited with ${code}`))));
+// If ffmpeg stops part way, its pipe breaks: remember why and stop sending frames, so the run
+// ends with ffmpeg's own error and not an unhandled EPIPE
+let failure = null;
+const encoded = new Promise((done) => {
+	encoder.on('error', (error) => {
+		failure ??= error;
+		done();
+	});
+	encoder.on('close', (code) => {
+		if (code !== 0) failure ??= new Error(`ffmpeg exited with ${code}`);
+		done();
+	});
+});
+encoder.stdin.on('error', (error) => {
+	failure ??= error;
 });
 
-for (let i = 0; i < frames; i++) {
+for (let i = 0; i < frames && !failure; i++) {
 	await page.evaluate(() => window.crashVideo.advance());
 	const jpeg = await page.screenshot({ type: 'jpeg', quality: 95, clip: { x: 0, y: 0, width, height } });
-	if (!encoder.stdin.write(jpeg)) await new Promise((drained) => encoder.stdin.once('drain', drained));
+	if (failure) break;
+	if (!encoder.stdin.write(jpeg)) {
+		// Until the pipe drains, or ffmpeg is gone
+		await new Promise((next) => {
+			encoder.stdin.once('drain', next);
+			encoder.once('close', next);
+		});
+	}
 	if (i % 60 === 0) console.log(`frame ${i} of ${frames}`);
 }
 encoder.stdin.end();
 await encoded;
 await browser.close();
+if (failure) throw failure;
 
 const html = join(out, 'crash-before-after.html');
 writeFileSync(

@@ -187,9 +187,10 @@ const rallyDef = createPresetWheeledVehicleDef(b3, presetName);
 rallyDef.chassisId = rallyChassis;
 const rally = b3.b3CreateWheeledVehicle(world, rallyDef);
 
-// In the air, turn the car toward the ground it will land on: before every world step
+// In the air, turn the car toward the ground it will land on: call it right before each world step
 const levelRally = createAirLeveling(b3, rally);
 levelRally(1 / 60);
+b3.b3World_Step(world, 1 / 60, 4);
 
 // Or build one from its layers, with an optional turbo type, and change anything before creating it
 const superDef = buildWheeledVehiclePreset(b3, 'super', 25, 'rwd', 'parallel');
