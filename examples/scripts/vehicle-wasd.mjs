@@ -30,7 +30,7 @@ import { pathToFileURL } from 'node:url';
 
 const root = new URL('../../', import.meta.url);
 const { default: Box3D } = await import(new URL('dist/box3d.mjs', root).href);
-const { wheeledVehiclePresets, createSteeringLimiter, createSteeringSmoother } = await import(
+const { wheeledVehiclePresets, createSteeringLimiter, createSteeringSmoother, createWheeledVehicleChassis } = await import(
 	new URL('src/wheeled-vehicles.js', root).href
 );
 
@@ -88,7 +88,7 @@ export function driveLap(preset, pace, style = driverStyles[1], options = {}) {
 	bodyDef.type = b3.b3BodyType.b3_dynamicBody;
 	bodyDef.position = [0, 1.2, 0];
 	const chassis = b3.b3CreateBody(world, bodyDef);
-	b3.b3CreateBoxShape(chassis, b3.b3DefaultShapeDef(), ...preset.halfExtents);
+	createWheeledVehicleChassis(b3, chassis, preset);
 	const def = preset.apply(b3.b3DefaultWheeledVehicleDef());
 	def.chassisId = chassis;
 	const vehicle = b3.b3CreateWheeledVehicle(world, def);

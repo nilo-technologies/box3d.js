@@ -12,7 +12,7 @@ Apply after the car layer and before the realism row. Each car carries four numb
 ## RWD
 
 - One differential: wheels 2 and 3, `torqueRatio` 1, `limitedSlipRatio` = `rearLsd` (1.4 supercar with TC, 1.1 rally; 1.0 on the sports car and the GR86, which use `rearLock` instead).
-- With no traction control, limit slip with `rearLock`, not `rearLsd`: `{ acceleration: 0.2 }` on the sports car, `{ acceleration: 0.3, deceleration: 0.1 }` on the GR86, `{ acceleration: 0.1 }` on the Civic (front axle, `frontLock`, for its helical differential, and the rear for its what-if layouts). The ratio is all or nothing and loops the car; the lock has a middle (findings #65, #67).
+- With no traction control, limit slip with `rearLock`, not `rearLsd`: `{ acceleration: 0.2 }` on the sports car, `{ acceleration: 0.3, deceleration: 0.1 }` on the GR86, `{ acceleration: 0.1 }` on the Civic (front axle, `frontLock`, for its helical differential, and the rear for its what-if layouts). The ratio is all or nothing and loops the car; the lock has a middle (findings #69, #71).
 - Bars as the car layer has them.
 
 ## AWD

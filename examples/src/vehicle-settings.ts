@@ -41,8 +41,14 @@ export type WheeledVehicleSettings = {
 	 * Driver aids that act on the input rather than the vehicle, so the caller applies them.
 	 * steeringLimit caps the steer angle at the front tires' peak grip (see vehicle-steering.ts).
 	 * steeringSmooth eases the steer input toward the key or stick, so the car turns in gently.
+	 * airLeveling turns the car in the air toward the ground it will land on (createAirLeveling
+	 * in box3d.js/wheeled-vehicles), which acts on the chassis from outside the vehicle.
 	 */
-	aids: { steeringLimit: boolean; steeringSmooth: boolean };
+	aids: {
+		steeringLimit: boolean;
+		steeringSmooth: boolean;
+		airLeveling: boolean;
+	};
 };
 
 const toDeg = 180 / Math.PI;
@@ -264,12 +270,14 @@ const controllerTips: Record<string, Record<string, string>> = {
 		airControl:
 			'Rotation from driver input while all wheels are in the air (rad/s squared)',
 		airAngularDamping: 'Damps spinning while all wheels are in the air (1/s)',
+		airLeveling:
+			'Driver aid: turns the car in the air toward the ground it will land on, with a pull of 12 times its air control (none without air control). Without it, the throttle held through a jump lands the car on its nose.',
 		selfRighting:
 			'Roll only torque that turns the car back onto its wheels while partly grounded, or when stuck on its side or roof',
 		yawDamping:
 			'Steering aid: resists sudden changes of the yaw rate and leaves a steady turn alone (1/s). The car turns in a little later and swings less when the steering is thrown from lock to lock. 0 is off, as a simulation steering setting would have it.',
 		yawDampingTime:
-			'How long a yaw rate takes to count as the car\'s own, so that yaw damping stops resisting it (s)',
+			"How long a yaw rate takes to count as the car's own, so that yaw damping stops resisting it (s)",
 		maxTiltAngle:
 			'Stops the car tilting further than this from upright. 0 turns it off.',
 		stickySpeed: 'Speed below which the sticky tire engages (m/s)',
@@ -784,13 +792,17 @@ export function createWheeledVehicleSettings(
 			},
 			// In percent, as a tuning menu shows them
 			get acceleration() {
-				return Math.round((drivetrain.differentials[i].accelerationLock ?? 0) * 100);
+				return Math.round(
+					(drivetrain.differentials[i].accelerationLock ?? 0) * 100,
+				);
 			},
 			set acceleration(v: number) {
 				drivetrain.differentials[i].accelerationLock = v / 100;
 			},
 			get deceleration() {
-				return Math.round((drivetrain.differentials[i].decelerationLock ?? 0) * 100);
+				return Math.round(
+					(drivetrain.differentials[i].decelerationLock ?? 0) * 100,
+				);
 			},
 			set deceleration(v: number) {
 				drivetrain.differentials[i].decelerationLock = v / 100;
@@ -849,7 +861,7 @@ export function createWheeledVehicleSettings(
 		.add(steering, 'counterSteerLock', 0, 1, 0.05)
 		.name('counter steer lock')
 		.onChange(applySteering);
-	const aids = { steeringLimit: true, steeringSmooth: true };
+	const aids = { steeringLimit: true, steeringSmooth: true, airLeveling: true };
 	steeringFolder.add(aids, 'steeringLimit').name('grip limit');
 	steeringFolder.add(aids, 'steeringSmooth').name('smooth turn-in');
 
@@ -898,6 +910,7 @@ export function createWheeledVehicleSettings(
 		.add(assists, 'airAngularDamping', 0, 10, 0.1)
 		.name('air damping')
 		.onChange(applyAssists);
+	assistsFolder.add(aids, 'airLeveling').name('air leveling');
 	assistsFolder
 		.add(assists, 'selfRighting', 0, 20, 0.1)
 		.name('self righting')
@@ -1062,6 +1075,7 @@ export function createWheeledVehicleSettings(
 		turboChoice.type = turboTypeOf();
 		aids.steeringLimit = true;
 		aids.steeringSmooth = true;
+		aids.airLeveling = true;
 		for (let i = 0; i < wheelCount; i++) {
 			copyInto(
 				wheels[i] as unknown as Record<string, unknown>,

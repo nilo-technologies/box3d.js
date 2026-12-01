@@ -1892,6 +1892,97 @@ function shapeEditing( b3 )
 	b3.b3DestroyWorld( world );
 }
 
+// b3ShapeCrush: a box with a crush zone thrown at a wall is slowed by the zone's force over
+// several steps, overlaps the wall by no more than the zone's depth and comes back at its rebound
+// speed; without one it stops within a step. Against another dynamic body it stays rigid, and at
+// rest on the ground it does not sink.
+function shapeCrush( b3 )
+{
+	const dt = 1 / 60;
+	const mass = 1000, half = 0.5, speed = 10;
+	const zone = { force: mass * 200, depth: 0.3, reboundSpeed: 1 };
+	const none = b3.b3DefaultShapeDef().crush;
+	assert.deepEqual( none, { force: 0, depth: 0, reboundSpeed: 0 }, 'a shape has no crush zone by default' );
+
+	// `target` is 'wall' (static) or 'box' (a dynamic box ten times as heavy)
+	const hit = ( crush, target ) =>
+	{
+		const worldDef = b3.b3DefaultWorldDef();
+		worldDef.gravity = [ 0, 0, 0 ];
+		const world = b3.b3CreateWorld( worldDef );
+		const face = 0;
+		if ( target === 'wall' ) b3.b3CreateBoxShape( staticBody( b3, world, [ 2, 0, 0 ] ), b3.b3DefaultShapeDef(), 2, 4, 4 );
+		else
+		{
+			const heavy = b3.b3DefaultShapeDef();
+			heavy.density = 10 * mass / 64;
+			const bd = b3.b3DefaultBodyDef();
+			bd.type = b3.b3BodyType.b3_dynamicBody;
+			bd.position = [ 2, 0, 0 ];
+			b3.b3CreateBoxShape( b3.b3CreateBody( world, bd ), heavy, 2, 2, 2 );
+		}
+		const sd = b3.b3DefaultShapeDef();
+		sd.density = mass / ( 8 * half * half * half );
+		if ( crush ) sd.crush = crush;
+		const { body, shape } = dynamicBox( b3, world, [ face - half - 0.5, 0, 0 ], half, sd );
+		b3.b3Body_SetLinearVelocity( body, [ speed, 0, 0 ] );
+		let deepest = 0, stopSteps = 0, touched = false, hardest = 0, last = speed, v = speed;
+		for ( let i = 0; i < 120; i++ )
+		{
+			b3.b3World_Step( world, dt, 4 );
+			v = b3.b3Body_GetLinearVelocity( [ 0, 0, 0 ], body )[ 0 ];
+			const x = b3.b3Body_GetPosition( [ 0, 0, 0 ], body )[ 0 ];
+			if ( target === 'wall' ) deepest = Math.max( deepest, x + half - face );
+			if ( v < speed - 1e-3 ) touched = true;
+			if ( touched && v > 0.05 * speed ) stopSteps++;
+			hardest = Math.max( hardest, last - v );
+			last = v;
+		}
+		const reported = b3.b3Shape_GetCrush( shape );
+		b3.b3DestroyWorld( world );
+		return { deepest, stopSteps, hardest, after: v, reported };
+	};
+
+	const rigid = hit( null, 'wall' );
+	assert.ok( rigid.stopSteps <= 1 && rigid.deepest < 0.03, `a rigid box stops against a wall within a step (${rigid.stopSteps} steps, ${rigid.deepest.toFixed( 3 )} m in)` );
+	const soft = hit( zone, 'wall' );
+	// 200 m/s^2 from 10 m/s: 0.05 s (3 steps) and 0.25 m
+	near( soft.reported.force, zone.force, 1e-3, 'the crush force is on the shape' );
+	near( soft.reported.depth, zone.depth, 1e-6, 'and its depth' );
+	assert.ok( soft.stopSteps >= 2 && soft.stopSteps <= 4, `a crush zone of 200 m/s^2 stops 10 m/s in about 3 steps (${soft.stopSteps})` );
+	assert.ok( soft.hardest < 1.3 * 200 * dt, `losing no more than its force allows in a step (${soft.hardest.toFixed( 2 )} m/s, ${( 200 * dt ).toFixed( 2 )} due)` );
+	assert.ok( soft.deepest > 0.15 && soft.deepest < zone.depth + 0.01, `over 0.25 m, inside its depth (${soft.deepest.toFixed( 3 )} m)` );
+	assert.ok( soft.after < -0.5 && soft.after > -1.05, `and comes back at its rebound speed or less (${soft.after.toFixed( 2 )} m/s)` );
+	// 400 m/s^2 would need... a zone too shallow for the hit: all of its depth, and no deeper
+	const shallow = hit( { ...zone, depth: 0.1 }, 'wall' );
+	assert.ok( shallow.deepest > 0.08 && shallow.deepest < 0.115, `a zone too shallow for the hit is used up, and no more (${shallow.deepest.toFixed( 3 )} m of 0.1)` );
+	// Against a dynamic body the contact is rigid: one step takes the whole exchange
+	const pair = hit( zone, 'box' );
+	const rigidPair = hit( null, 'box' );
+	near( pair.hardest, rigidPair.hardest, 0.05, 'against a dynamic body the crush zone changes nothing' );
+	assert.ok( pair.hardest > 5, `which takes the hit in one step (${pair.hardest.toFixed( 2 )} m/s)` );
+
+	// At rest on the ground the zone carries the box without giving way, and SetCrush rebuilds the contact
+	{
+		const worldDef = b3.b3DefaultWorldDef();
+		worldDef.gravity = [ 0, -10, 0 ];
+		const world = b3.b3CreateWorld( worldDef );
+		b3.b3CreateBoxShape( staticBody( b3, world, [ 0, -0.5, 0 ] ), b3.b3DefaultShapeDef(), 10, 0.5, 10 );
+		const sd = b3.b3DefaultShapeDef();
+		sd.density = mass / ( 8 * half * half * half );
+		const { body, shape } = dynamicBox( b3, world, [ 0, half + 0.01, 0 ], half, sd );
+		for ( let i = 0; i < 60; i++ ) b3.b3World_Step( world, dt, 4 );
+		const rigidY = b3.b3Body_GetPosition( [ 0, 0, 0 ], body )[ 1 ];
+		b3.b3Shape_SetCrush( shape, zone );
+		near( b3.b3Shape_GetCrush( shape ).reboundSpeed, zone.reboundSpeed, 1e-6, 'SetCrush round-trips' );
+		for ( let i = 0; i < 120; i++ ) b3.b3World_Step( world, dt, 4 );
+		const y = b3.b3Body_GetPosition( [ 0, 0, 0 ], body )[ 1 ];
+		near( y, rigidY, 0.005, 'a box at rest on its crush zone does not sink' );
+		assert.ok( Math.abs( b3.b3Body_GetLinearVelocity( [ 0, 0, 0 ], body )[ 1 ] ) < 0.02, 'nor bounce' );
+		b3.b3DestroyWorld( world );
+	}
+}
+
 // b3ShapeDef.meshRestOffset: a box rests flush on a mesh with offset 0, and B3_MESH_REST_OFFSET (5 mm) above it by default.
 function meshRestOffset( b3 )
 {
@@ -2780,6 +2871,173 @@ async function vehicleScenarios( b3 )
 		results.laps.circuitLine = onLine.lapTime;
 	}
 
+	// The small city: every junction leads somewhere, each lane has its opposite, the parking bays
+	// are in the street or the car park and not under a building, a minute of traffic touches
+	// nothing, and a car driven into the side of a parked one pushes it without either leaving
+	// the ground
+	{
+		const { buildCity, cityLayout } = await import( '../examples/src/vehicle-city.js' );
+		const { driveCity, ramParkedCar } = await import( '../examples/scripts/vehicle-city.mjs' );
+		const city = buildCity();
+		const [ bx, bz ] = cityLayout.blocks;
+		assert.equal( city.nodes.length, ( bx + 1 ) * ( bz + 1 ), 'city: a junction where each two streets cross' );
+		assert.equal( city.lanes.length, 2 * ( bx * ( bz + 1 ) + bz * ( bx + 1 ) ), 'city: a lane each way between neighbouring junctions' );
+		for ( const node of city.nodes ) assert.ok( node.out.length >= 2 && node.out.length === node.in.length, `city: junction ${node.id} has a way on that is not the way back` );
+		for ( const lane of city.lanes )
+		{
+			assert.ok( city.lanes.some( ( other ) => other.from === lane.to && other.to === lane.from ), `city: lane ${lane.id} has its opposite` );
+			const [ sx, sz ] = lane.start, right = [ - lane.dz, lane.dx ];
+			const centre = city.nodes[ lane.from ];
+			const side = ( sx - centre.x ) * right[ 0 ] + ( sz - centre.z ) * right[ 1 ];
+			assert.ok( Math.abs( side - cityLayout.lane / 2 ) < 1e-9, `city: lane ${lane.id} keeps right` );
+		}
+		const inside = ( p, r, grow = 0 ) => Math.abs( p.x - r.x ) < r.hx + grow && Math.abs( p.z - r.z ) < r.hz + grow;
+		const lot = city.blocks.find( ( block ) => block.kind === 'carPark' );
+		assert.ok( lot && city.blocks.some( ( block ) => block.kind === 'park' ), 'city: a car park and a park' );
+		assert.ok( city.buildings.length >= 30, `city: ${city.buildings.length} buildings` );
+		for ( const bay of city.bays )
+		{
+			assert.ok( !city.buildings.some( ( b ) => inside( bay, b, 2.5 ) ), 'city: no parking bay under a building' );
+			if ( bay.kind === 'lot' ) assert.ok( inside( bay, lot, - 2.5 ), 'city: car park bays are in the car park' );
+			else assert.ok( !city.blocks.some( ( block ) => inside( bay, block, 1.1 ) ), 'city: street bays are in the street, 1.1 m or more off the kerb' );
+		}
+		assert.ok( city.bays.filter( ( bay ) => bay.kind === 'street' ).length >= 24 && city.bays.filter( ( bay ) => bay.kind === 'lot' ).length >= 10, 'city: bays for every parked car' );
+
+		const run = driveCity( { b3, time: 60 } );
+		assert.ok( run.drivers === 12 && run.parked === 34, `city: 12 cars driving and 34 parked (${run.drivers} and ${run.parked})` );
+		assert.equal( run.touches, 0, 'city: the traffic touches nothing' );
+		assert.ok( run.pushed < 0.05, `city: the parked cars stay where they are (${run.pushed.toFixed( 3 )} m)` );
+		assert.ok( run.slowest > 150, `city: every driver gets around (${run.slowest.toFixed( 0 )} m in a minute at least)` );
+		assert.ok( run.minUp > 0.9, `city: no driver tips (upright ${run.minUp.toFixed( 2 )})` );
+		// A driver pushed through the junction it was waiting at gives up its place in the queue:
+		// left first in line, it kept every other car out of the junction for good
+		const pushedThrough = driveCity( { b3, time: 90, moving: 24, push: true } );
+		assert.equal( pushedThrough.pushes, 3, 'city: three waiting drivers are pushed through their junctions' );
+		assert.equal( pushedThrough.reopened, 3, `city: each of those junctions takes a car again (${pushedThrough.reopened} of 3)` );
+		const ram = ramParkedCar( { b3 } );
+		assert.ok( ram.hit && ram.impactSpeed > 20, `city: the sports car reaches the parked car (${ram.impactSpeed.toFixed( 0 )} km/h)` );
+		assert.ok( ram.pushed > 0.5 && ram.targetSpeed < 0.5, `city: the hit pushes the parked car, which comes to rest (${ram.pushed.toFixed( 2 )} m, ${ram.targetSpeed.toFixed( 2 )} m/s)` );
+		assert.ok( ram.minUp > 0.5 && ram.highest < 2, `city: neither car flips or is thrown up (upright ${ram.minUp.toFixed( 2 )}, ${ram.highest.toFixed( 2 )} m high)` );
+		results.city = { speed: run.mean / run.time * 3.6, impact: ram.impactSpeed, pushed: ram.pushed };
+	}
+
+	// The collision body in box3d.js/wheeled-vehicles: two hulls in place of the box, as wide as the
+	// tires, with the mass data of the box so the car drives the same, and the air leveling.
+	// Then what they are for: a wall, another car and a landing (examples/scripts/vehicle-crash.mjs).
+	{
+		const { createWheeledVehicleChassis, wheeledVehicleBodyShape, wheeledVehicleBodyMaterial, wheeledVehicleBodyCrush, createAirLeveling } =
+			await import( '../dist/wheeled-vehicles.mjs' );
+		const dynamicBody = ( world, position = [ 0, 1.3, 0 ] ) =>
+		{
+			const bodyDef = b3.b3DefaultBodyDef();
+			bodyDef.type = b3.b3BodyType.b3_dynamicBody;
+			bodyDef.position = position;
+			return b3.b3CreateBody( world, bodyDef );
+		};
+		for ( const name of Object.keys( wheeledVehiclePresets ) )
+		{
+			const preset = wheeledVehiclePresets[ name ];
+			const world = createWorld();
+			const box = dynamicBody( world );
+			b3.b3CreateBoxShape( box, b3.b3DefaultShapeDef(), ...preset.halfExtents );
+			const body = dynamicBody( world );
+			const { shapes, shape } = createWheeledVehicleChassis( b3, body, name );
+			assert.equal( shapes.length, 4, `${name}: a nose, a middle, a tail and a cabin` );
+			const noseCrush = b3.b3Shape_GetCrush( shapes[ 0 ] ), tailCrush = b3.b3Shape_GetCrush( shapes[ 2 ] );
+			const carMass = createPresetWheeledVehicleDef( b3, name ).chassis.mass;
+			assert.ok( Math.abs( noseCrush.force / ( wheeledVehicleBodyCrush.g * 9.81 * carMass ) - 1 ) < 1e-4 && tailCrush.force === noseCrush.force,
+				`${name}: the nose and the tail crush at ${wheeledVehicleBodyCrush.g} g` );
+			assert.ok( noseCrush.depth > 0.15 && noseCrush.depth <= shape.overhangFront - 0.079 && tailCrush.depth <= shape.overhangRear - 0.079,
+				`${name}: no deeper than the car has ahead of its tires (${noseCrush.depth.toFixed( 2 )} of ${shape.overhangFront.toFixed( 2 )} m)` );
+			assert.ok( b3.b3Shape_GetCrush( shapes[ 1 ] ).force === 0 && b3.b3Shape_GetCrush( shapes[ 3 ] ).force === 0, `${name}: the middle and the cabin are rigid` );
+			const want = b3.b3Body_GetMassData( box ), got = b3.b3Body_GetMassData( body );
+			assert.ok( Math.abs( got.mass / want.mass - 1 ) < 1e-4, `${name}: the body has the mass of the box` );
+			for ( const [ axis, k ] of [ [ 'cx', 0 ], [ 'cy', 1 ], [ 'cz', 2 ] ] )
+			{
+				assert.ok( Math.abs( got.inertia[ axis ][ k ] / want.inertia[ axis ][ k ] - 1 ) < 1e-3, `${name}: and its inertia about ${axis[ 1 ]}` );
+			}
+			assert.ok( Math.hypot( ...got.center ) < 1e-6, `${name}: and its center of mass` );
+			const material = b3.b3Shape_GetSurfaceMaterial( shapes[ 0 ] );
+			assert.ok( Math.abs( material.friction - wheeledVehicleBodyMaterial.friction ) < 1e-6 && Math.abs( material.restitution - wheeledVehicleBodyMaterial.restitution ) < 1e-6,
+				`${name}: bodywork friction and restitution` );
+			const def = createPresetWheeledVehicleDef( b3, name );
+			for ( const wheel of def.wheels.slice( 0, def.wheelCount ) )
+			{
+				assert.ok( Math.abs( wheel.position[ 0 ] ) + wheel.width / 2 <= shape.halfWidth, `${name}: the body covers the tires` );
+				// With the wheels on their bump stops the floor is still off flat ground
+				assert.ok( shape.floor > wheel.position[ 1 ] - wheel.suspension.minLength - wheel.radius, `${name}: the floor clears the ground on the bump stops` );
+			}
+			assert.ok( shape.ground < shape.floor && shape.floor < shape.sill && shape.sill <= shape.nose && shape.nose < shape.belt && shape.belt < shape.roof,
+				`${name}: ground, floor, sill, bumper, bonnet and roof in that order` );
+			assert.ok( shape.sill - shape.centerOfMass[ 1 ] < 0.13, `${name}: the sides start near the center of mass (${( shape.sill - shape.centerOfMass[ 1 ] ).toFixed( 2 )} m above it)` );
+			assert.deepEqual( wheeledVehicleBodyShape( def, preset.halfExtents, { cabin: preset.cabin } ).lower, shape.lower, `${name}: the shape is a function of the definition` );
+			b3.b3DestroyWorld( world );
+		}
+
+		// The same car on the box and on the body is at the same place after 5 s flat out
+		const run = ( box ) =>
+		{
+			const world = createWorld();
+			const chassis = dynamicBody( world );
+			createWheeledVehicleChassis( b3, chassis, 'sports-50-rwd', { box } );
+			const def = createPresetWheeledVehicleDef( b3, 'sports-50-rwd' );
+			def.chassisId = chassis;
+			const vehicle = b3.b3CreateWheeledVehicle( world, def );
+			step( world, 120 );
+			b3.b3WheeledVehicle_SetInput( vehicle, input( 1, 0, 0.2 ) );
+			step( world, 300 );
+			const p = position( chassis );
+			b3.b3DestroyWorld( world );
+			return p;
+		};
+		const onBox = run( true ), onBody = run( false );
+		assert.ok( Math.hypot( onBox[ 0 ] - onBody[ 0 ], onBox[ 1 ] - onBody[ 1 ], onBox[ 2 ] - onBody[ 2 ] ) < 1e-3,
+			`the body drives as the box does (${onBox.map( ( v ) => v.toFixed( 3 ) )} against ${onBody.map( ( v ) => v.toFixed( 3 ) )})` );
+
+		const crash = await import( '../examples/scripts/vehicle-crash.mjs' );
+		crash.useModule( b3 );
+		const glance = crash.wallGlance( 'sports-50-rwd', 100, 10 );
+		assert.ok( glance.upright > 0.95 && Math.abs( glance.roll ) < 12 && glance.lift < 0.15,
+			`along a wall at 100 km/h and 10 degrees the car stays down (upright ${glance.upright.toFixed( 2 )}, roll ${glance.roll.toFixed( 1 )}, ${( glance.lift * 100 ).toFixed( 0 )} cm up)` );
+		assert.ok( glance.kept > 0.8 && !glance.spun && Math.abs( glance.exitAngle ) < 5, `and slides along it (keeps ${( glance.kept * 100 ).toFixed( 0 )}%, leaves at ${glance.exitAngle.toFixed( 1 )} degrees)` );
+		const headOn = crash.wallHeadOn( 'sports-50-rwd', 50 );
+		assert.ok( headOn.restitution > 0.02 && headOn.restitution < 0.15 && headOn.upright > 0.95 && headOn.lift < 0.2,
+			`into a wall at 50 km/h the car comes back a little and stays down (${( headOn.restitution * 100 ).toFixed( 0 )}%, ${( headOn.lift * 100 ).toFixed( 0 )} cm up)` );
+		assert.ok( headOn.stopMs >= 45 && headOn.peakG < 50, `its nose taking the hit over three steps or more (${headOn.stopMs.toFixed( 0 )} ms, ${headOn.peakG.toFixed( 0 )} g at most)` );
+		crash.useModule( b3 );
+		const quarter = crash.carToCar( 'sports-50-rwd', 60, 'quarter' );
+		assert.ok( quarter.hit && Math.max( quarter.bullet.lift, quarter.target.lift ) < 0.3 && Math.min( quarter.bullet.upright, quarter.target.upright ) > 0.9,
+			`a hit in the rear quarter at 60 km/h lifts neither car (${( Math.max( quarter.bullet.lift, quarter.target.lift ) * 100 ).toFixed( 0 )} cm)` );
+		assert.ok( Math.abs( quarter.target.yaw ) > 30, `and turns the car that was hit (${quarter.target.yaw.toFixed( 0 )} degrees)` );
+		const side = crash.carToCar( 'sports-50-rwd', 60, 'side' );
+		assert.ok( side.hit && Math.abs( side.target.roll ) < 15 && side.target.upright > 0.9, `a hit in the door at 60 km/h does not tip the car (${side.target.roll.toFixed( 1 )} degrees)` );
+
+		// Off a ramp with the throttle held: the engine's air control pitches the nose down, and
+		// the leveling holds the car to the ground it lands on. A car without air control is left alone.
+		const leveled = crash.landing( 'sports-50-rwd', 100, { rampDeg: 8, throttle: true } );
+		const free = crash.landing( 'sports-50-rwd', 100, { rampDeg: 8, throttle: true, level: false } );
+		assert.ok( leveled.landed && leveled.touchPitch > -8 && leveled.upright > 0.9, `a jump on the throttle lands near level (${leveled.touchPitch.toFixed( 1 )} degrees)` );
+		assert.ok( free.touchPitch < leveled.touchPitch - 5, `the leveling is what holds it (${free.touchPitch.toFixed( 1 )} degrees without)` );
+		{
+			const world = createWorld();
+			const chassis = dynamicBody( world, [ 0, 30, 0 ] );
+			createWheeledVehicleChassis( b3, chassis, 'sports-100-rwd' );
+			const def = createPresetWheeledVehicleDef( b3, 'sports-100-rwd' );
+			def.chassisId = chassis;
+			const level = createAirLeveling( b3, b3.b3CreateWheeledVehicle( world, def ) );
+			let acted = false;
+			for ( let i = 0; i < 30; i++ )
+			{
+				acted ||= level( dt );
+				step( world, 1 );
+			}
+			assert.equal( acted, false, 'a car with no air control is not leveled' );
+			b3.b3DestroyWorld( world );
+		}
+		for ( const test of [ crash.hill( 'fwd', 10 ), crash.hill( 'super-0-fwd', 10 ) ] ) assert.ok( test.over, `the body clears the showcase's 20 degree hill (${test.test})` );
+		results.crash = { glanceKept: glance.kept, rebound: headOn.restitution, stopMs: headOn.stopMs, landingPitch: leveled.touchPitch };
+	}
+
 	// 50 cars driving in circles cost under 1 ms per step
 	{
 		const world = createWorld();
@@ -3361,6 +3619,7 @@ async function check( label, importPath, decompositionOptions, moduleOptions )
 	distanceStiffness( b3 );
 	shapeEditing( b3 );
 	meshRestOffset( b3 );
+	shapeCrush( b3 );
 	meshEdges( b3 );
 	meshMaterials( b3 );
 	flatLanding( b3 );
@@ -3387,7 +3646,9 @@ async function check( label, importPath, decompositionOptions, moduleOptions )
 	const presets = runs.filter( ( [ name ] ) => !name.includes( '-' ) ).map( ( [ name, t ] ) => `${name} ${t.toFixed( 1 )}s` ).join( ', ' ) +
 		`, ${matrix.length} matrix presets ${Math.min( ...matrix ).toFixed( 1 )}-${Math.max( ...matrix ).toFixed( 1 )}s, ` +
 		`laps: circuit ${vehicle.laps.circuit.toFixed( 1 )}s (${vehicle.laps.circuitLine.toFixed( 1 )}s on the racing line), stage ${vehicle.laps.stage.toFixed( 1 )}s, ` +
-		`sports-50-rwd downhill ${vehicle.laps[ 'downhill' ].toFixed( 1 )}s, uphill ${vehicle.laps[ 'uphill' ].toFixed( 1 )}s`;
+		`sports-50-rwd downhill ${vehicle.laps[ 'downhill' ].toFixed( 1 )}s, uphill ${vehicle.laps[ 'uphill' ].toFixed( 1 )}s, ` +
+		`city traffic at ${vehicle.city.speed.toFixed( 0 )} km/h, a parked car hit at ${vehicle.city.impact.toFixed( 0 )} km/h pushed ${vehicle.city.pushed.toFixed( 1 )} m, ` +
+		`a wall at 10 degrees keeps ${( vehicle.crash.glanceKept * 100 ).toFixed( 0 )}% of the speed, a wall head on at 50 km/h stops the car in ${vehicle.crash.stopMs.toFixed( 0 )} ms, a jump on the throttle lands at ${vehicle.crash.landingPitch.toFixed( 1 )} degrees`;
 	console.log( `  ${label}: vehicle rode at ${vehicle.rideHeight.toFixed( 3 )} m, 0-100 km/h in ${vehicle.zeroTo100.toFixed( 2 )} s, ` +
 		`braked in ${vehicle.braking.toFixed( 1 )} m, turned at ${vehicle.turnRadius.toFixed( 2 )} m radius, ` +
 		`200 m runs ${presets}, 50 cars ${vehicle.perf.toFixed( 3 )} ms/step` );

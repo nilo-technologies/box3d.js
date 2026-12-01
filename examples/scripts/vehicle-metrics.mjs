@@ -198,9 +198,8 @@ function createCar(world, preset, position, rotation = [0, 0, 0, 1]) {
 	bodyDef.position = position;
 	bodyDef.rotation = rotation;
 	const chassis = b3.b3CreateBody(world, bodyDef);
-	const [hx, hy, hz] = preset.halfExtents;
-	b3.b3CreateBoxShape(chassis, b3.b3DefaultShapeDef(), hx, hy, hz);
 	const def = preset.apply(b3.b3DefaultWheeledVehicleDef());
+	presetsModule.createWheeledVehicleChassis(b3, chassis, preset, { def });
 	def.chassisId = chassis;
 	const vehicle = b3.b3CreateWheeledVehicle(world, def);
 	return { world, vehicle, chassis, def };
@@ -632,14 +631,15 @@ function testHandbrake(preset) {
 }
 
 // Dropped on its side, then on its roof, with no input: is it back on its wheels after 6 s?
-// The chassis is one box with no cabin, so a car with a low center of mass usually tips back
-// off its side by itself. The roof is the real test of the self righting assist.
+// On its side the car lies on its tires and the edge of its roof, and at 100% realism it stays
+// there. The roof is the real test of the self righting assist.
 function testSelfRight(preset) {
 	const result = {};
+	const body = presetsModule.wheeledVehicleBodyShape(preset.apply(b3.b3DefaultWheeledVehicleDef()), preset.halfExtents, { cabin: preset.cabin });
 	for (const [key, angle, height] of [
-		['side', Math.PI / 2, preset.halfExtents[0] + 0.05],
+		['side', Math.PI / 2, body.halfWidth + 0.05],
 		// Tilted 6 degrees: a dead level roof leaves the righting direction undecided
-		['roof', Math.PI - 0.1, preset.halfExtents[1] + 0.15],
+		['roof', Math.PI - 0.1, body.roof + 0.15],
 	]) {
 		const car = spawn(preset, axisAngle([0, 0, 1], angle), height);
 		step(car, 360);

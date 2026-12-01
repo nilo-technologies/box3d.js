@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="en">
+	<head>
+		<meta charset="UTF-8" />
+		<title>Car collisions, before and after — box3d.js</title>
+		<style>
+			html, body { margin: 0; background: #ece7dc; overflow: hidden; }
+			canvas { display: block; }
+			.label { position: absolute; top: 18px; font: 600 20px/1.2 system-ui, sans-serif; color: #2a2620; letter-spacing: 0.02em; }
+			.label small { display: block; font-weight: 400; font-size: 14px; color: #6b6458; margin-top: 2px; }
+			#before { left: 24px; }
+			#after { left: 664px; }
+			#divider { position: absolute; left: 639px; top: 0; width: 2px; height: 720px; background: #2a2620; opacity: 0.35; }
+			#title { position: absolute; left: 0; width: 1280px; bottom: 22px; text-align: center; font: 600 22px/1.2 system-ui, sans-serif; color: #2a2620; }
+			#title small { display: block; font-weight: 400; font-size: 14px; color: #6b6458; margin-top: 4px; }
+			.readout { position: absolute; bottom: 84px; white-space: pre; font: 500 15px/1.2 ui-monospace, Consolas, monospace; color: #2a2620; background: rgba(236, 231, 220, 0.8); padding: 4px 8px; border-radius: 4px; }
+			#readBefore { left: 24px; }
+			#readAfter { left: 664px; }
+		</style>
+	</head>
+	<body>
+		<div id="before" class="label">Before<small>one box, default material</small></div>
+		<div id="after" class="label">After<small>car body, crush zones</small></div>
+		<div id="divider"></div>
+		<div id="readBefore" class="readout"></div>
+		<div id="readAfter" class="readout"></div>
+		<div id="title"></div>
+		<script type="module" src="./crash-video.js"></script>
+	</body>
+</html>

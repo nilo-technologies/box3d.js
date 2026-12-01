@@ -392,6 +392,12 @@ export type b3BodyDef = {
   internalValue: number
 };
 
+export type b3ShapeCrush = {
+  force: number,
+  depth: number,
+  reboundSpeed: number
+};
+
 export type b3ShapeDef = {
   baseMaterial: b3SurfaceMaterial,
   density: number,
@@ -407,6 +413,7 @@ export type b3ShapeDef = {
   updateBodyMass: boolean,
   enableSpeculativeContact: boolean,
   meshRestOffset: number,
+  crush: b3ShapeCrush,
   internalValue: number
 };
 
@@ -1203,6 +1210,8 @@ interface EmbindModule {
   b3CreateWorld(worldDef: b3WorldDef): b3WorldId;
   b3DefaultBodyDef(): b3BodyDef;
   b3CreateBody(worldId: b3WorldId, bodyDef: b3BodyDef): b3BodyId;
+  b3Shape_SetCrush(shapeId: b3ShapeId, crush: b3ShapeCrush): void;
+  b3Shape_GetCrush(shapeId: b3ShapeId): b3ShapeCrush;
   b3DefaultShapeDef(): b3ShapeDef;
   b3CreateSphereShape(bodyId: b3BodyId, shapeDef: b3ShapeDef, sphere: b3Sphere): b3ShapeId;
   b3CreateCapsuleShape(bodyId: b3BodyId, shapeDef: b3ShapeDef, capsule: b3Capsule): b3ShapeId;

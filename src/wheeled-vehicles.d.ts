@@ -1,8 +1,11 @@
 import type {
 	Box3DModule,
 	b3BodyId,
+	b3ShapeDef,
+	b3ShapeId,
 	b3Vec3,
 	b3WheeledVehicleDef,
+	b3WheeledVehicleId,
 	b3WheeledVehicleSteering,
 	b3WheeledVehicleTurbo,
 	b3WheeledVehicleWheelDef,
@@ -20,10 +23,30 @@ export type WheeledVehiclePresetName =
 	| 'offroad'
 	| WheeledVehicleMatrixPresetName;
 
+/**
+ * Where a car's cabin sits on its body, in units of the body's half extents: its `length` and
+ * `width`, its `height` above the box and how far its `center` is along z. Defaults: 1, 0.875,
+ * 1.6 and -0.12.
+ */
+export interface WheeledVehicleCabin {
+	length?: number;
+	width?: number;
+	height?: number;
+	center?: number;
+}
+
+/** The cabin of a car that does not give its own: length 1, width 0.875, height 1.6, center -0.12 */
+export const wheeledVehicleCabin: Required<WheeledVehicleCabin>;
+
 export interface WheeledVehiclePreset {
 	title: string;
-	/** Half extents of the chassis collision box (m) */
+	/**
+	 * Half extents of the chassis box (m): the painted body up to the bonnet line. It sets the
+	 * inertia the preset is tuned with. See createWheeledVehicleChassis for the collision body.
+	 */
 	halfExtents: b3Vec3;
+	/** The cabin of the collision body, when it is not the default coupe's */
+	cabin?: WheeledVehicleCabin;
 	/** Where a matrix preset sits in the matrix. Absent on the four original presets. */
 	matrix?: {
 		car: WheeledVehicleCarName;
@@ -75,8 +98,10 @@ export interface WheeledVehicleCar {
 	color: number;
 	halfExtents: b3Vec3;
 	mass: number;
-	/** Added to the automatic center of mass height (m) */
+	/** Added to the automatic center of mass height (m), which is the height of the hubs */
 	comHeight: number;
+	/** The most a realism level's `comDrop` lowers this car's center of mass (m); left out, no limit */
+	comDropLimit?: number;
 	/** Center of mass offset along forward (m), negative toward the rear */
 	comForward: number;
 	/** Half track, wheel attachment height, front axle z, rear axle z (m) */
@@ -342,3 +367,115 @@ export function createSteeringSmoother(options?: {
 	turnInTime?: number;
 	releaseTime?: number;
 }): WheeledVehicleSteeringSmoother;
+
+/** Friction and restitution of a car's bodywork: 0.15 and 0.05 */
+export const wheeledVehicleBodyMaterial: { friction: number; restitution: number };
+
+/**
+ * The crush zone of a car's nose and tail (b3ShapeCrush): `g` is the most the zone slows the car,
+ * in g (its force is g x 9.81 x the car's mass), `depth` how far it gives way (m, cut to what the
+ * car has ahead of its front tires and behind its rear ones) and `reboundSpeed` the speed the car
+ * comes back with (m/s).
+ */
+export interface WheeledVehicleBodyCrush {
+	g: number;
+	depth: number;
+	reboundSpeed: number;
+}
+
+/** The crush zone createWheeledVehicleChassis gives a car: 27 g over 0.4 m, back at 1.2 m/s */
+export const wheeledVehicleBodyCrush: WheeledVehicleBodyCrush;
+
+
+export interface WheeledVehicleBodyShapeOptions {
+	cabin?: WheeledVehicleCabin;
+	/** The crest the floor clears between the axles (degrees, default 20) */
+	breakover?: number;
+	/** The least slope the bumpers clear from where the tires stand (degrees, default 15) */
+	approach?: number;
+}
+
+/** A car's collision body, in chassis space: +z forward, +y up, +x left */
+export interface WheeledVehicleBodyShape {
+	halfExtents: b3Vec3;
+	/** Half the width over the tires (m) */
+	halfWidth: number;
+	/** The center of mass the vehicle will use */
+	centerOfMass: b3Vec3;
+	/** Height of the ground under the car standing still */
+	ground: number;
+	/** Height of the body's floor between the axles */
+	floor: number;
+	/** Height where the body's sides start */
+	sill: number;
+	/** Height of the bottom of the front and rear bumpers */
+	nose: number;
+	tail: number;
+	/** Height of the bonnet line, the top of the box */
+	belt: number;
+	roof: number;
+	/** Length of the nose ahead of the front tires and of the tail behind the rear ones (m) */
+	overhangFront: number;
+	overhangRear: number;
+	/**
+	 * Hull points, x y z back to back: the body up to the bonnet line, its three parts (the nose,
+	 * the middle between the tires and the tail), and the cabin
+	 */
+	lower: number[];
+	parts: { nose: number[]; middle: number[]; tail: number[] };
+	upper: number[];
+}
+
+/**
+ * The shape of a car's collision body from its definition and the half extents of its box: as
+ * wide as the tires' outer faces, with its corners and lower edges cut, sides that start just
+ * under the center of mass, and a cabin.
+ */
+export function wheeledVehicleBodyShape(
+	def: b3WheeledVehicleDef,
+	halfExtents: b3Vec3,
+	options?: WheeledVehicleBodyShapeOptions,
+): WheeledVehicleBodyShape;
+
+export interface WheeledVehicleChassisOptions extends WheeledVehicleBodyShapeOptions {
+	/** The vehicle definition, when it differs from the preset's own */
+	def?: b3WheeledVehicleDef;
+	/** Bodywork material, over wheeledVehicleBodyMaterial */
+	material?: { friction?: number; restitution?: number };
+	/** A shape definition to start from, for filters and events */
+	shapeDef?: b3ShapeDef;
+	/** The crush zone of the nose and the tail, over wheeledVehicleBodyCrush; null for a rigid body */
+	crush?: WheeledVehicleBodyCrush | null;
+	/** The plain box of the preset's half extents, with the same material */
+	box?: boolean;
+}
+
+/**
+ * Gives a chassis body its collision shapes, in place of a box: the car's nose, middle, tail and
+ * cabin as four hulls, in that order (see wheeledVehicleBodyShape), with the bodywork material.
+ * The nose and the tail are crush zones against the world (walls, buildings, the ground). Call it before b3CreateWheeledVehicle, on
+ * a body with no shapes yet. The body takes the mass data of the preset's box, so the car handles
+ * as it was tuned.
+ */
+export function createWheeledVehicleChassis(
+	b3: Box3DModule,
+	bodyId: b3BodyId,
+	preset: WheeledVehiclePreset | WheeledVehiclePresetName,
+	options?: WheeledVehicleChassisOptions,
+): { shapes: b3ShapeId[]; shape: WheeledVehicleBodyShape };
+
+/**
+ * Returns level(dt): call it for the vehicle before every world step. While every wheel is off
+ * the ground it turns the chassis toward the slope it is about to land on, or toward level when
+ * nothing is in reach, pitch and roll only. It returns whether it acted.
+ *
+ * `stiffness` is the pull toward the landing slope (1/s^2). By default it is `ratio` (12) times
+ * the vehicle's air control, so a car with no air control (100% realism) is left alone, and full
+ * throttle in the air tips the nose about 5 degrees. `delay` (0.1 s) is how long the car has to
+ * be in the air first, and `maxAngle` (0.35 rad) caps the angle the pull is taken from.
+ */
+export function createAirLeveling(
+	b3: Box3DModule,
+	vehicle: b3WheeledVehicleId,
+	options?: { stiffness?: number; ratio?: number; delay?: number; maxAngle?: number },
+): (dt: number) => boolean;

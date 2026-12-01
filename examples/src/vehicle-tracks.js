@@ -1015,9 +1015,14 @@ export function createRaceTrackBodies(b3, world, track) {
 	let road = null;
 	let mesh = null;
 	if (track.road) {
+		// With its edges identified: a car that bottoms out on the road slides on its floor, and
+		// an edge between two of the road's triangles that is not marked flat catches it. Landing
+		// the circuit's big hump, one such edge took the sports car from 120 to 61 km/h in a step
+		// and threw it end over end.
 		mesh = b3.b3CreateMesh(
 			new Float32Array(track.road.positions),
 			new Uint32Array(track.road.indices),
+			{ identifyEdges: true },
 		);
 		road = b3.b3CreateBody(world, b3.b3DefaultBodyDef());
 		// Flush on the surface, so the wheels sit where the road is drawn

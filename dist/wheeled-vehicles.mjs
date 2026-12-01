@@ -691,10 +691,14 @@ export const wheeledVehicleCars = {
 		// as on the other cars, and as low as theirs: the wheels reach 0.2 m past it.
 		halfExtents: [0.69, 0.28, 2.13],
 		mass: 1276,
-		// 0.67 m above the road. It was 0.74 m, the sports car's: at 1.5 g of side grip the car
-		// then tipped over on the mountain pass. The real car's is lower still (about 0.46 m), but
-		// the car's balance was tuned around a tall one and does not hold much below this.
-		comHeight: 0.06,
+		// Above the hubs: 0.40 m above the road (the real car's is about 0.46 m). It was 0.13,
+		// 0.44 m: at 1.5 g of side grip the car then tipped over on the mountain pass. The car's
+		// balance was tuned around that height and does not hold much below this one.
+		comHeight: 0.09,
+		// The most a realism level lowers it. The body's sides cannot start lower than the ground
+		// clearance allows, 0.26 m above the road: with the arcade level's 0.25 the center of mass
+		// was 0.12 m under them, and the car went over when another hit it in the side at 60 km/h.
+		comDropLimit: 0.17,
 		// 53% of the weight on the front axle
 		comForward: 0.062,
 		// The front axle is 860 mm behind the nose of a 4265 mm body, and the wheelbase 2575 mm.
@@ -834,8 +838,10 @@ export const wheeledVehicleCars = {
 		// outside it, as on the other cars.
 		halfExtents: [0.65, 0.28, 2.09],
 		mass: 1050,
-		// 0.67 m above the road, as on the GR86 and for the same reason
-		comHeight: 0.06,
+		// 0.40 m above the road, as the GR86's and for the same reason
+		comHeight: 0.1,
+		// As on the GR86; this lighter, narrower car needs a little less
+		comDropLimit: 0.15,
 		// The FWD layer moves the center of mass 0.15 m forward: together they put 61% of the
 		// weight on the front axle. As RWD or AWD the car has 55% there.
 		comForward: 0.083,
@@ -1312,9 +1318,18 @@ export function applyWheeledVehiclePreset(def, car, realism, drive, turbo = 'non
 	applyCar(def, wheeledVehicleCars[car]);
 	drivetrainLayers[drive].apply(def, wheeledVehicleCars[car]);
 	const level = realismLevels[realism];
+	const layer = wheeledVehicleCars[car];
 	// A car can set its own rear side grip at a level (see the sports car)
-	const rearGrip = wheeledVehicleCars[car].rearGrip?.[realism];
-	applyRealism(def, rearGrip === undefined ? level : { ...level, rearGrip });
+	const rearGrip = layer.rearGrip?.[realism] ?? level.rearGrip;
+	// And how far a level may lower its center of mass (see the GR86). What the level then does
+	// not lower, it makes up by raising the point the cornering forces act at, so they roll the
+	// car as little as with the whole drop: the center of mass stands on the hubs, a wheel
+	// radius above the road
+	const comDrop = Math.min(level.comDrop, layer.comDropLimit ?? level.comDrop);
+	const height = layer.wheelRadius + layer.comHeight;
+	const lever = ((1 - level.rollInfluence) * (height - level.comDrop)) / (height - comDrop);
+	const rollInfluence = comDrop < level.comDrop ? 1 - lever : level.rollInfluence;
+	applyRealism(def, { ...level, rearGrip, comDrop, rollInfluence });
 	if (turbo !== 'none') applyTurbo(def, turbo);
 	return def;
 }
@@ -1353,6 +1368,8 @@ export const wheeledVehiclePresets = {
 	offroad: {
 		title: 'AWD off-roader',
 		halfExtents: [0.78, 0.45, 2.3],
+		// A long, upright cabin set back over the rear axle
+		cabin: { length: 1.25, height: 1.5, center: -0.2 },
 		apply: offroad,
 	},
 	...matrixPresets,
@@ -1472,4 +1489,441 @@ export function createSteeringSmoother({ turnInTime = 0.25, releaseTime = 0.1 } 
 
 export function createPresetWheeledVehicleDef(b3, name) {
 	return wheeledVehiclePresets[name].apply(b3.b3DefaultWheeledVehicleDef());
+}
+
+// ---------------------------------------------------------------------------
+// Collision body. A car is more than a box when it hits something:
+//   - The wheels stand outside a box the size of the painted body, so a wall or another car
+//     reached into them. A wheel that overlaps something is taken by the engine to be standing
+//     on it, so a wall brushed at speed threw that side of the car into the air and rolled it,
+//     and a car hit in the rear quarter climbed the car that hit it. The body is as wide as the
+//     tires' outer faces.
+//   - A box has square corners that dig into a wall. The body's corners are cut at 45 degrees
+//     seen from above, and its lower edges are cut back, so a glancing hit turns the car along
+//     the wall and a nose down landing slides instead of tripping.
+//   - Where the hit lands against the center of mass decides whether the car rolls. The presets
+//     keep the center of mass low, under a box that sits at bonnet height, so a push from the
+//     side tipped the car. The body's sides reach from just under the center of mass up to the
+//     bonnet, as far down as the ground clearance allows, so a wall or another car can stop it
+//     without turning it over.
+//   - A box has no cabin, so a car on its roof lay flat on its bonnet. The cabin is a hull of
+//     its own.
+//   - A box stops against a wall within one step. The body's nose and tail, ahead of the front
+//     tires and behind the rear ones, are crush zones (b3ShapeCrush): against the world they
+//     give way, so the car is slowed over a distance. The middle is rigid, which keeps walls out
+//     of the wheels.
+//   - Bodywork slides on what it hits (friction 0.15, which makes 0.3 against a default wall and
+//     0.15 against another car).
+// The mass, the center of mass and the inertia stay those of the preset's box, which the presets
+// are tuned with, so the car drives the same.
+// ---------------------------------------------------------------------------
+
+const GRAVITY = 9.81;
+
+/** Length of a wheel's suspension standing still (m), as the engine computes it */
+function restLength(wheel) {
+	const s = wheel.suspension;
+	const omega = 2 * Math.PI * s.frequency;
+	const compression = omega > 0 ? GRAVITY / (omega * omega) : s.maxLength - s.minLength;
+	return Math.min(Math.max(s.maxLength + s.preload - compression, s.minLength), s.maxLength);
+}
+
+/**
+ * Bodywork against what it hits. Friction: at the default 0.6 a corner that touches a wall holds
+ * on to it and the car pivots into the wall (at 60 km/h and 45 degrees it ended facing the wall,
+ * stopped); from 0.1 to 0.25 it turns along the wall and slides. Restitution, for what the crush
+ * zones do not take (the middle of the body, other cars): with none the car stops dead. At 0.1
+ * the floor bouncing off rough ground upset the car more often, and from 0.15 up a hit at 30
+ * degrees throws the nose out so hard the car spins.
+ *
+ * About one car in 200 rolls over in the metrics' rough ground run whatever these are (0 to 3 of
+ * 465 perturbed runs for every friction from 0.1 to 0.25 and every crush zone tried): which car
+ * it is moves with any change to the body. 0.15 is where none of the checked ones does.
+ */
+export const wheeledVehicleBodyMaterial = { friction: 0.15, restitution: 0.05 };
+
+/**
+ * The crush zone of the body's nose and tail (b3ShapeCrush), with its force as a deceleration of
+ * the car in g. The depth is cut to what the car has ahead of its front tires and behind its rear
+ * ones, less 8 cm. 27 g takes 0.36 m to stop the car from 50 km/h, which is what a car's front
+ * end does; a faster hit uses the whole depth and loses the rest of its speed there. The car
+ * comes back at up to 1.2 m/s: 16% of its speed from 15 km/h, 10% from 50 and 4% from 160.
+ *
+ * Only against the world, which is the engine's rule: with a crush zone between two cars, their
+ * noses overlap and slide under each other (30 cm up, 15 degrees of pitch, nose to nose at
+ * 50 km/h each). And only the nose and the tail: a side that gives way lets the wall into the
+ * wheels.
+ */
+export const wheeledVehicleBodyCrush = { g: 27, depth: 0.4, reboundSpeed: 1.2 };
+
+/**
+ * The cabin of a car that does not give its own, in units of the body's half extents: as long as
+ * half the body and 87.5% as wide, 1.6 half heights tall, its center a little behind the middle.
+ */
+export const wheeledVehicleCabin = { length: 1, width: 0.875, height: 1.6, center: -0.12 };
+
+/** Convex hull of 2D points (monotone chain), counter clockwise */
+function hull2(points) {
+	const sorted = [...points].sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+	const cross = (o, a, b) => (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]);
+	const half = (list) => {
+		const out = [];
+		for (const p of list) {
+			while (out.length >= 2 && cross(out[out.length - 2], out[out.length - 1], p) <= 1e-12) out.pop();
+			out.push(p);
+		}
+		out.pop();
+		return out;
+	};
+	return [...half(sorted), ...half(sorted.reverse())];
+}
+
+/**
+ * The part of a convex body (the hull of `points`, x y z back to back) on one side of the plane
+ * z = `at`: its points on that side, and where the plane cuts it (the hull, in the plane, of
+ * every segment between two points that crosses it).
+ */
+function cutHull(points, at, front) {
+	const kept = [];
+	const before = [];
+	const after = [];
+	for (let i = 0; i < points.length; i += 3) {
+		const p = [points[i], points[i + 1], points[i + 2]];
+		if (Math.abs(p[2] - at) < 1e-9) kept.push(p[0], p[1], at);
+		else if (p[2] > at === front) kept.push(...p);
+		(p[2] >= at ? after : before).push(p);
+	}
+	const section = [];
+	for (const a of before) {
+		for (const b of after) {
+			const t = (at - a[2]) / (b[2] - a[2]);
+			section.push([a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t]);
+		}
+	}
+	for (const [x, y] of hull2(section)) kept.push(x, y, at);
+	return kept;
+}
+
+/**
+ * The shape of a car's collision body, from its definition and the half extents of its box
+ * (chassis space: +z forward, +y up, +x left). Every height is a y in chassis space.
+ *
+ * Options: `cabin` places the part above the bonnet line in units of the half extents (its
+ * `length` and `width`, its `height` above the box, and how far its `center` sits along z).
+ * `breakover` (20 degrees) is the crest the floor clears between the axles: a low floor takes
+ * hits from the side better, but under 18 degrees the hatchback sat on the crest of the
+ * showcase's 20 degree hill with its front wheels in the air. `approach` (15 degrees) is the
+ * least slope the bumpers clear from where the tires stand.
+ */
+export function wheeledVehicleBodyShape(def, halfExtents, options = {}) {
+	const [hx, hy, hz] = halfExtents;
+	const cabin = { ...wheeledVehicleCabin, ...options.cabin };
+	const { approach = 15, breakover = 20 } = options;
+	const wheels = def.wheels.slice(0, def.wheelCount);
+
+	// Where the wheels are: the outer faces of the tires, the axle height standing still, and
+	// the ground under them standing still and with the suspension on its bump stops
+	let halfWidth = hx;
+	let front = Number.NEGATIVE_INFINITY;
+	let rear = Number.POSITIVE_INFINITY;
+	let axleFront = Number.NEGATIVE_INFINITY;
+	let axleRear = Number.POSITIVE_INFINITY;
+	let axle = 0;
+	let ground = Number.NEGATIVE_INFINITY;
+	let groundAtBump = Number.NEGATIVE_INFINITY;
+	for (const wheel of wheels) {
+		const [x, y, z] = wheel.position;
+		halfWidth = Math.max(halfWidth, Math.abs(x) + wheel.width / 2 + 0.01);
+		front = Math.max(front, z + wheel.radius);
+		rear = Math.min(rear, z - wheel.radius);
+		axleFront = Math.max(axleFront, z);
+		axleRear = Math.min(axleRear, z);
+		const hub = y - restLength(wheel);
+		axle += hub / wheels.length;
+		ground = Math.max(ground, hub - wheel.radius);
+		groundAtBump = Math.max(groundAtBump, y - wheel.suspension.minLength - wheel.radius);
+	}
+
+	// The center of mass the engine will use: the axle height standing still, plus the offset
+	const offset = def.chassis.centerOfMassOffset;
+	const centerOfMass = [offset[0], (def.chassis.autoCenterOfMass ? axle : 0) + offset[1], offset[2]];
+
+	// Top of the lower body: the box's own top, the bonnet line
+	const belt = hy;
+	// The floor between the axles sits 15 cm under the center of mass, but no lower than the
+	// crest it has to clear, nor than flat ground with the suspension on its bump stops. The
+	// sides start just under the center of mass, above the cut along the lower edge.
+	const crest = ground + ((axleFront - axleRear) / 2) * Math.tan((breakover * Math.PI) / 360);
+	const floor = Math.min(Math.max(centerOfMass[1] - 0.15, groundAtBump + 0.02, crest), belt - 0.2);
+	const sill = Math.min(Math.max(centerOfMass[1] - 0.04, floor + 0.03), belt - 0.1);
+	// The bumpers start higher, so the nose clears the foot of a ramp: `approach` degrees from
+	// where the front tires stand, and the same at the back
+	const slope = Math.tan((approach * Math.PI) / 180);
+	const nose = Math.min(Math.max(sill, ground + (hz - axleFront) * slope), belt - 0.15);
+	const tail = Math.min(Math.max(sill, ground + (hz + axleRear) * slope), belt - 0.15);
+
+	// Seen from above: bumpers as wide as the box with their corners cut, widening to the tires
+	const corner = Math.min(0.2, hx * 0.3);
+	const shoulderFront = Math.min(Math.max(front, 0), hz - corner - 0.05);
+	const shoulderRear = Math.max(Math.min(rear, 0), -hz + corner + 0.05);
+	const lower = [];
+	for (const side of [1, -1]) {
+		for (const [x, z, bottom] of [
+			[side * (hx - corner), hz, nose],
+			[side * hx, hz - corner, nose],
+			[side * halfWidth, shoulderFront, sill],
+			[side * halfWidth, shoulderRear, sill],
+			[side * hx, -hz + corner, tail],
+			[side * (hx - corner), -hz, tail],
+		]) {
+			lower.push(x, bottom, z, x, belt, z);
+		}
+		// The floor, tucked in from the sides so a kerb meets a slope and not an edge. It also keeps
+		// each side one flat rectangle: with the floor's corners in the same plane, a wall met at
+		// an angle touched the side at its lower front corner only, and rolled the car.
+		const tuck = side * (halfWidth - Math.min(sill - floor, 0.08));
+		lower.push(tuck, floor, Math.min(axleFront, shoulderFront), tuck, floor, Math.max(axleRear, shoulderRear));
+	}
+
+	// The nose and the tail are bodies of their own: they are the crush zones. The middle, from
+	// the front of the front tires to the back of the rear ones, is rigid and keeps what the car
+	// hits out of its wheels.
+	const front3 = cutHull(lower, shoulderFront, true);
+	const rear3 = cutHull(lower, shoulderRear, false);
+	const middle = cutHull(cutHull(lower, shoulderFront, false), shoulderRear, true);
+
+	// The cabin: narrower and shorter than the body, and narrower again at the roof
+	const roof = belt + cabin.height * hy;
+	const cz = cabin.center * hz;
+	const cl = (cabin.length * hz) / 2;
+	const cw = cabin.width * hx;
+	const upper = [];
+	for (const sx of [1, -1]) {
+		for (const sz of [1, -1]) {
+			upper.push(sx * cw, belt - 0.02, cz + sz * cl);
+			upper.push(sx * cw * 0.85, roof, cz + sz * cl * 0.75);
+		}
+	}
+
+	return {
+		halfExtents: [hx, hy, hz],
+		/** Half the width over the tires (m) */
+		halfWidth,
+		centerOfMass,
+		/**
+		 * Heights in chassis space: the ground standing still, the body's floor, where its sides
+		 * start, the bottom of the front and rear bumpers, the bonnet line and the roof
+		 */
+		ground,
+		floor,
+		sill,
+		nose,
+		tail,
+		belt,
+		roof,
+		/** Length of the nose ahead of the front tires and of the tail behind the rear ones (m) */
+		overhangFront: hz - shoulderFront,
+		overhangRear: hz + shoulderRear,
+		/**
+		 * Hull points, x y z back to back: the body up to the bonnet line, its three parts (the
+		 * nose, the middle between the tires and the tail), and the cabin
+		 */
+		lower,
+		parts: { nose: front3, middle, tail: rear3 },
+		upper,
+	};
+}
+
+/**
+ * Gives a chassis body its collision shapes, in place of a box: the car's nose, middle, tail and
+ * cabin as four hulls, in that order (see above). Call it before b3CreateWheeledVehicle, on a
+ * body with no shapes yet. `preset` is a preset or its name. The body takes the mass data of the
+ * preset's box, so the car handles as it was tuned. Returns the shape ids and the shape's numbers.
+ *
+ * Options: `def` (the vehicle definition, when it differs from the preset's own), `material`
+ * (friction and restitution of the bodywork), `crush` (the crush zone of the nose and the tail,
+ * over wheeledVehicleBodyCrush; null for a rigid body), `shapeDef` (a b3ShapeDef to start from,
+ * for filters and events), `cabin`, `breakover` and `approach` (see wheeledVehicleBodyShape) and
+ * `box: true` for the plain box with the same material and no crush zone.
+ */
+export function createWheeledVehicleChassis(b3, bodyId, preset, options = {}) {
+	const source = typeof preset === 'string' ? wheeledVehiclePresets[preset] : preset;
+	if (!source) throw new Error(`createWheeledVehicleChassis: unknown preset ${preset}`);
+	const [hx, hy, hz] = source.halfExtents;
+	const def = options.def ?? source.apply(b3.b3DefaultWheeledVehicleDef());
+	const shape = wheeledVehicleBodyShape(def, source.halfExtents, {
+		cabin: options.cabin ?? source.cabin,
+		breakover: options.breakover,
+		approach: options.approach,
+	});
+
+	const shapeDef = options.shapeDef ?? b3.b3DefaultShapeDef();
+	shapeDef.baseMaterial = {
+		...shapeDef.baseMaterial,
+		...wheeledVehicleBodyMaterial,
+		...options.material,
+	};
+	const density = shapeDef.density;
+	shapeDef.updateBodyMass = false;
+	// The crush zone of the nose and the tail: a force that slows the car at `g`, over no more
+	// than the car has in front of and behind its tires
+	const crush = options.crush === undefined ? wheeledVehicleBodyCrush : options.crush;
+	const rigid = { force: 0, depth: 0, reboundSpeed: 0 };
+	const zone = (overhang) =>
+		crush && crush.g > 0
+			? {
+					force: crush.g * GRAVITY * def.chassis.mass,
+					depth: Math.max(Math.min(crush.depth, overhang - 0.08), 0),
+					reboundSpeed: crush.reboundSpeed,
+				}
+			: rigid;
+
+	const shapes = [];
+	if (options.box) {
+		// The plain box is rigid, also when the caller's shape definition came with a crush zone
+		shapeDef.crush = rigid;
+		shapes.push(b3.b3CreateBoxShape(bodyId, shapeDef, hx, hy, hz));
+	} else {
+		for (const [points, partCrush] of [
+			[shape.parts.nose, zone(shape.overhangFront)],
+			[shape.parts.middle, rigid],
+			[shape.parts.tail, zone(shape.overhangRear)],
+			[shape.upper, rigid],
+		]) {
+			const hull = b3.b3CreateHull(points);
+			if (!hull) throw new Error('createWheeledVehicleChassis: the body is not a valid hull');
+			shapeDef.crush = partCrush;
+			shapes.push(b3.b3CreateHullShape(bodyId, shapeDef, hull));
+			b3.b3DestroyHull(hull);
+		}
+	}
+
+	// The mass data of the box the presets are tuned with: the vehicle scales it to its mass, and
+	// puts the center of mass at the axle height
+	const mass = density * 8 * hx * hy * hz;
+	b3.b3Body_SetMassData(bodyId, {
+		mass,
+		center: [0, 0, 0],
+		inertia: {
+			cx: [(mass / 3) * (hy * hy + hz * hz), 0, 0],
+			cy: [0, (mass / 3) * (hx * hx + hz * hz), 0],
+			cz: [0, 0, (mass / 3) * (hx * hx + hy * hy)],
+		},
+	});
+	return { shapes, shape };
+}
+
+// ---------------------------------------------------------------------------
+// Air leveling. A car that leaves the ground keeps the pitch and roll rates it left with, and
+// the engine's air control adds to them from the driver's input: the throttle pitches the nose
+// down, so a jump taken flat out lands on the nose. Arcade racers turn the car in the air toward
+// the ground it will land on. This does that, as strongly as the car's own air control: with none
+// (100% realism) it does nothing, and the car flies as it left.
+// ---------------------------------------------------------------------------
+
+/** Seconds along the flight path at which the landing is looked for, one ray between each pair */
+const LANDING_LOOK = [0, 0.25, 0.6, 1.1, 1.8];
+
+/**
+ * Returns level(dt): call it for the vehicle before every world step. While every wheel is off
+ * the ground it turns the chassis toward the slope it is about to land on (found with rays along
+ * its flight path, through the vehicle's own cast filter), or toward level when nothing is in
+ * reach. Pitch and roll only: the heading is the driver's.
+ *
+ * `stiffness` is the pull toward the landing slope (1/s^2). By default it is `ratio` (12) times the
+ * vehicle's air control, read from the vehicle about twice a second, so full throttle in the air
+ * still tips the nose about 5 degrees and no more. `delay` (0.1 s) is how long the car has to be
+ * in the air first, so a wheel hop over a bump is left alone.
+ */
+export function createAirLeveling(b3, vehicle, options = {}) {
+	const { ratio = 12, delay = 0.1, maxAngle = 0.35 } = options;
+	const chassis = b3.b3WheeledVehicle_GetChassisBody(vehicle);
+	const world = b3.b3Body_GetWorld(chassis);
+	const filter = b3.b3WheeledVehicle_GetChassis(vehicle).castFilter;
+	const ignore = { ignoreBodies: new Int32Array([chassis.index1, chassis.world0, chassis.generation]), excludeSensors: true };
+	const gravity = [0, 0, 0];
+	const center = [0, 0, 0];
+	const velocity = [0, 0, 0];
+	const angular = [0, 0, 0];
+	const up = [0, 0, 0];
+	const from = [0, 0, 0];
+	const step = [0, 0, 0];
+	const target = [0, 0, 0];
+	let airTime = 0;
+	let stiffness = options.stiffness ?? 0;
+	let airDamping = 0;
+	let refresh = 0;
+
+	return function level(dt) {
+		// Read the car's own air control now and then: a settings panel may change it
+		if (refresh <= 0) {
+			const assists = b3.b3WheeledVehicle_GetAssists(vehicle);
+			if (options.stiffness === undefined) stiffness = ratio * assists.airControl;
+			airDamping = assists.airControl > 0 ? assists.airAngularDamping : 0;
+			refresh = 30;
+		}
+		refresh--;
+		if (stiffness <= 0) return false;
+
+		if (b3.b3WheeledVehicle_GetState(vehicle).wheelsInContact > 0) {
+			airTime = 0;
+			return false;
+		}
+		airTime += dt;
+		if (airTime < delay) return false;
+
+		b3.b3World_GetGravity(gravity, world);
+		const g = Math.hypot(gravity[0], gravity[1], gravity[2]);
+		if (g === 0) return false;
+		b3.b3Body_GetWorldCenter(center, chassis);
+		b3.b3Body_GetLinearVelocity(velocity, chassis);
+		b3.b3Body_GetAngularVelocity(angular, chassis);
+		b3.b3Body_GetWorldVector(up, chassis, [0, 1, 0]);
+
+		// Level, unless the flight path meets ground the car can stand on
+		target[0] = -gravity[0] / g;
+		target[1] = -gravity[1] / g;
+		target[2] = -gravity[2] / g;
+		for (let i = 0; i + 1 < LANDING_LOOK.length; i++) {
+			const a = LANDING_LOOK[i];
+			const b = LANDING_LOOK[i + 1];
+			for (let k = 0; k < 3; k++) {
+				from[k] = center[k] + velocity[k] * a + 0.5 * gravity[k] * a * a;
+				step[k] = center[k] + velocity[k] * b + 0.5 * gravity[k] * b * b - from[k];
+			}
+			const hit = b3.b3World_CastRayClosestFiltered(world, from, step, filter, ignore);
+			if (hit.length === 0) continue;
+			// The normal comes after the shape and body ids and the point
+			const n = hit.length - 5;
+			const slope = hit[n] * target[0] + hit[n + 1] * target[1] + hit[n + 2] * target[2];
+			if (slope > 0.6) {
+				target[0] = hit[n];
+				target[1] = hit[n + 1];
+				target[2] = hit[n + 2];
+			}
+			break;
+		}
+
+		// The turn from the car's up to the target: its axis has no part along the car's up, so
+		// the heading is untouched. A car far over is tumbling: leave it to the physics.
+		const ax = up[1] * target[2] - up[2] * target[1];
+		const ay = up[2] * target[0] - up[0] * target[2];
+		const az = up[0] * target[1] - up[1] * target[0];
+		const sine = Math.hypot(ax, ay, az);
+		const cosine = up[0] * target[0] + up[1] * target[1] + up[2] * target[2];
+		if (cosine < 0.5) return false;
+		const angle = Math.min(Math.atan2(sine, cosine), maxAngle);
+		const pull = sine > 1e-6 ? (stiffness * angle) / sine : 0;
+
+		// Critically damped, counting the damping the engine already applies in the air. The spin
+		// about the car's own up axis is not damped.
+		const fade = Math.min((airTime - delay) / 0.15, 1);
+		const damping = Math.max(2 * Math.sqrt(stiffness) - airDamping, 0);
+		const spin = angular[0] * up[0] + angular[1] * up[1] + angular[2] * up[2];
+		angular[0] += fade * dt * (pull * ax - damping * (angular[0] - spin * up[0]));
+		angular[1] += fade * dt * (pull * ay - damping * (angular[1] - spin * up[1]));
+		angular[2] += fade * dt * (pull * az - damping * (angular[2] - spin * up[2]));
+		b3.b3Body_SetAngularVelocity(chassis, angular);
+		return true;
+	};
 }
