@@ -619,6 +619,8 @@ export interface WheeledVehicleWheelRecord {
   steerAngle: number;
   driveTorque: number;
   brakeTorque: number;
+  /** Tire temperature (degrees Celsius) */
+  temperature: number;
 }
 export interface Box3DFacade {
   /** Recommended way to give a body a convex decomposition. Decomposes the mesh without

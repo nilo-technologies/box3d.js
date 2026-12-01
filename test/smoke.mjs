@@ -2566,6 +2566,67 @@ async function vehicleScenarios( b3 )
 		b3.b3DestroyWorld( world );
 	}
 
+	// Tire temperature: tracked by default without touching the grip, read through the struct and
+	// the state buffer, and with temperatureGrip a cold tire takes longer to stop than a warm one
+	{
+		const defaults = b3.b3DefaultWheeledVehicleDef().wheels[ 0 ].tire;
+		assert.equal( defaults.temperatureGrip, 0, 'grip does not depend on temperature by default' );
+		assert.equal( defaults.optimalTemperature, 85, 'default optimal temperature' );
+		assert.equal( defaults.temperatureRange, 40, 'default temperature range' );
+		assert.equal( defaults.heatCapacity, 6000, 'default heat capacity' );
+		assert.equal( defaults.ambientTemperature, 20, 'default ambient temperature' );
+		assert.ok( defaults.coolingRate > 0 && defaults.coolingSpeedRate > 0, 'tires cool by default' );
+
+		// A stop from 100 km/h with ABS, the tires set to a temperature as the brake goes on
+		function stop( temperatureGrip, temperature )
+		{
+			const world = createWorld();
+			const def = b3.b3DefaultWheeledVehicleDef();
+			def.assists.abs = true;
+			const wheels = def.wheels;
+			for ( const w of wheels ) w.tire.temperatureGrip = temperatureGrip;
+			def.wheels = wheels;
+			const { vehicle, chassis } = createCar( world, { def } );
+			assert.equal( b3.b3WheeledVehicle_GetWheelState( vehicle, 0 ).temperature, 20, 'a tire starts at the ambient temperature' );
+			step( world, 120 );
+			const settled = readState( vehicle ).wheels[ 0 ].temperature;
+			assert.ok( settled >= 20 && settled < 20.1, `settling on the ground barely warms it (${settled} C)` );
+			for ( let i = 0; i < 4; i++ ) b3.b3WheeledVehicle_SetTireTemperature( vehicle, i, 85 );
+			b3.b3WheeledVehicle_SetInput( vehicle, input( 1 ) );
+			for ( let t = 0; readState( vehicle ).speed < 100 / 3.6 && t < 15; t += dt ) step( world, 1 );
+			for ( let i = 0; i < 4; i++ ) b3.b3WheeledVehicle_SetTireTemperature( vehicle, i, temperature );
+			const fromBuffer = readState( vehicle ).wheels.map( ( w ) => w.temperature );
+			assert.deepEqual( fromBuffer, [ temperature, temperature, temperature, temperature ], 'the state buffer reads the set temperature' );
+			assert.equal( b3.b3WheeledVehicle_GetWheelState( vehicle, 2 ).temperature, temperature, 'and so does the wheel state' );
+
+			const start = position( chassis );
+			b3.b3WheeledVehicle_SetInput( vehicle, input( 0, 1 ) );
+			for ( let t = 0; readState( vehicle ).speed > 0.05 && t < 15; t += dt ) step( world, 1 );
+			const end = position( chassis );
+			const temperatures = readState( vehicle ).wheels.map( ( w ) => w.temperature );
+			assertFinite( vehicle, chassis, 'tire temperature stop' );
+
+			b3.b3WheeledVehicle_SetTireTemperature( vehicle, 0, 150 );
+			b3.b3WheeledVehicle_Reset( vehicle, [ 0, 1, 0 ], [ 0, 0, 0, 1 ] );
+			assert.equal( readState( vehicle ).wheels[ 0 ].temperature, 20, 'a reset returns the tire to ambient' );
+			b3.b3DestroyWorld( world );
+			return { distance: Math.hypot( end[ 0 ] - start[ 0 ], end[ 2 ] - start[ 2 ] ), temperatures };
+		}
+
+		const offCold = stop( 0, 20 );
+		const offHot = stop( 0, 200 );
+		assert.equal( offCold.distance, offHot.distance, 'with temperatureGrip 0 the temperature changes nothing' );
+		assert.ok( offCold.temperatures[ 0 ] > 21 && offCold.temperatures[ 0 ] < 40,
+			`braking from 100 km/h warms a front tire by a few degrees (${offCold.temperatures[ 0 ].toFixed( 1 )} C from 20)` );
+
+		const warm = stop( 0.3, 85 );
+		const cold = stop( 0.3, 20 );
+		const hot = stop( 0.3, 200 );
+		results.tireTemperature = { warm: warm.distance, cold: cold.distance, hot: hot.distance, frontAfterStop: offCold.temperatures[ 0 ] };
+		assert.ok( cold.distance > 1.1 * warm.distance && hot.distance > 1.1 * warm.distance,
+			`cold and overheated tires stop longer: ${warm.distance.toFixed( 1 )} m at 85 C, ${cold.distance.toFixed( 1 )} m at 20 C, ${hot.distance.toFixed( 1 )} m at 200 C` );
+	}
+
 	// Turbo: naturally aspirated by default, live settings round-trip, boost builds with lag and
 	// shows in both readouts. Every turbo type keeps the car's rated torque.
 	{

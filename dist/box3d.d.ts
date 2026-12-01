@@ -729,7 +729,14 @@ export type b3WheeledVehicleTire = {
   referenceLoad: number,
   slideSpeedGrip: number,
   slideSpeedReference: number,
-  curveRounding: number
+  curveRounding: number,
+  temperatureGrip: number,
+  optimalTemperature: number,
+  temperatureRange: number,
+  heatCapacity: number,
+  coolingRate: number,
+  coolingSpeedRate: number,
+  ambientTemperature: number
 };
 
 export type b3WheeledVehicleWheelDef = {
@@ -918,6 +925,7 @@ export type b3WheeledVehicleWheelState = {
   steerAngle: number,
   driveTorque: number,
   brakeTorque: number,
+  temperature: number,
   isSticky: boolean
 };
 
@@ -1494,6 +1502,7 @@ interface EmbindModule {
   b3WheeledVehicle_GetState(wheeledVehicleId: b3WheeledVehicleId): b3WheeledVehicleState;
   b3WheeledVehicle_GetWheelState(wheeledVehicleId: b3WheeledVehicleId, wheelIndex: number): b3WheeledVehicleWheelState;
   b3WheeledVehicle_GetSprungMass(wheeledVehicleId: b3WheeledVehicleId, wheelIndex: number): number;
+  b3WheeledVehicle_SetTireTemperature(wheeledVehicleId: b3WheeledVehicleId, wheelIndex: number, temperature: number): void;
   b3Body_SetName(bodyId: b3BodyId, name: EmbindString): void;
   b3Body_GetName(bodyId: b3BodyId): string;
   b3Body_GetTransformsPacked(ids: Int32Array): Float64Array;
@@ -1884,6 +1893,8 @@ export interface WheeledVehicleWheelRecord {
   steerAngle: number;
   driveTorque: number;
   brakeTorque: number;
+  /** Tire temperature (degrees Celsius) */
+  temperature: number;
 }
 export interface Box3DFacade {
   /** Recommended way to give a body a convex decomposition. Decomposes the mesh without

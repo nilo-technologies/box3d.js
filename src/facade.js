@@ -1290,7 +1290,7 @@ const WHEELED_VEHICLE_I32 = LAYOUT.wheeledVehicleI32; //            gear isShift
 //                                                                  isTractionControlActive isAbsActive
 const WHEELED_VEHICLE_F32 = LAYOUT.wheeledVehicleF32; //            speed engineRpm throttle brake steerAngle boost
 const WHEELED_VEHICLE_WHEEL_I32 = LAYOUT.wheeledVehicleWheelI32; // hasContact isSticky groundShapeId(3) userMaterialId(lo,hi)
-const WHEELED_VEHICLE_WHEEL_F32 = LAYOUT.wheeledVehicleWheelF32; // rotation(4) contactNormal(3) then 12 scalars
+const WHEELED_VEHICLE_WHEEL_F32 = LAYOUT.wheeledVehicleWheelF32; // rotation(4) contactNormal(3) then 13 scalars
 const WHEELED_VEHICLE_WHEEL_F64 = LAYOUT.wheeledVehicleWheelF64; // position(3) contactPoint(3)
 
 // Chassis-space wheel readout, b3WheeledVehicle_GetWheelLocalData(out, wheeledVehicleId) below: per wheel
@@ -1361,7 +1361,7 @@ function createWheeledVehicleWheelRecord()
 		groundShapeId: { index1: 0, world0: 0, generation: 0 }, userMaterialId: 0n,
 		suspensionLength: 0, compression: 0, load: 0, longitudinalForce: 0, lateralForce: 0,
 		slipRatio: 0, slipAngle: 0, angularVelocity: 0, rotationAngle: 0, steerAngle: 0,
-		driveTorque: 0, brakeTorque: 0,
+		driveTorque: 0, brakeTorque: 0, temperature: 0,
 	};
 }
 
@@ -1392,6 +1392,7 @@ function getWheeledVehicleWheelAt( out, buf, i )
 	out.steerAngle = f[ fs + 16 ];
 	out.driveTorque = f[ fs + 17 ];
 	out.brakeTorque = f[ fs + 18 ];
+	out.temperature = f[ fs + 19 ];
 	const p = out.position;
 	p[ 0 ] = d[ ds ]; p[ 1 ] = d[ ds + 1 ]; p[ 2 ] = d[ ds + 2 ];
 	const c = out.contactPoint;

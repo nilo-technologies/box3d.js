@@ -381,6 +381,14 @@ To place wheel meshes under the chassis mesh, read the wheels in chassis space i
 
 <Snippet source="./wheeled-vehicle.ts" select="turbo" />
 
+### Tire Temperature
+
+Every tire has a temperature, in degrees Celsius: `temperature` in the wheel state and in the state buffer's wheel records. The work the tire does heats it (its force times the speed the contact patch slides at, plus rolling resistance) and it cools toward `tire.ambientTemperature`, faster the faster the car moves. Braking from 100 km/h warms the front tires by about 3 °C, and a long slide or a burnout by far more. `tire.heatCapacity`, `tire.coolingRate` and `tire.coolingSpeedRate` set how fast it warms and cools.
+
+By default the grip does not depend on it. Set `tire.temperatureGrip` to the share of grip a tire loses far from `tire.optimalTemperature`, cold or overheated; `tire.temperatureRange` is how many degrees away half of that is lost. The car then has less grip until its tires warm up, and loses some again when they are overheated by sliding. `b3WheeledVehicle_SetTireTemperature` sets a tire's temperature, and `b3WheeledVehicle_Reset` returns it to ambient.
+
+<Snippet source="./wheeled-vehicle.ts" select="tire-temperature" />
+
 ### Presets
 
 `box3d.js/wheeled-vehicles` exports ready tuned cars: the four original presets (`fwd` hatchback, `rwd` sports car, `awd` road car, `offroad`) and 60 matrix presets: a sports car, a rally car, a supercar and a Toyota GR86 built from its published figures (`gr86`), each at five realism levels (100, 75, 50, 25 and 0 for arcade) and each as FWD, RWD or AWD, named `<car>-<realism>-<drive>`, for example `rally-50-awd`. They are built in layers: the car (`wheeledVehicleCars`), then the drivetrain (`drivetrainLayers`), then a realism table shared by every car (`realismLevels`), then an optional turbo type (`turboTypes`). It is plain JavaScript with no imports, so it also runs in Node. The presets are tuned for keyboard players driving through `createSteeringLimiter`, a driver aid applied to the steer input that caps the steer angle near the front tires' grip limit (tighter while braking); without it, full lock at speed can spin the less realistic cars.
