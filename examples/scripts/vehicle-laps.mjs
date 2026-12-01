@@ -8,7 +8,7 @@
 //   add --keys to drive with keys instead, --line to follow the racing line instead of the
 //   centreline, --pace 0.85 for the share of the grip it corners at, --json for machine readable
 //   output, --warm to start on tires at their best temperature instead of cold (it only matters
-//   to a car whose tire has temperatureGrip)
+//   to a car whose tire has temperatureGrip), --compound semiSlick for another tire compound
 //
 // The autopilot steers at a point ahead on the centreline and plans its speed from the corners
 // ahead: as fast as the tires grip and the speed sensitive steering can turn, allowing for the
@@ -42,6 +42,7 @@ const {
 	createWheeledVehicleChassis,
 	createAirLeveling,
 	warmWheeledVehicleTires,
+	applyTireCompound,
 } = await import(
 	new URL('src/wheeled-vehicles.js', root).href
 );
@@ -55,7 +56,7 @@ const b3 = await Box3D();
 const dt = 1 / 60;
 const tracks = {};
 
-export function driveLap(trackName, preset, options = {}) {
+export function driveLap(trackName, basePreset, options = {}) {
 	const {
 		pace = 0.85,
 		bumpKmh = bumpSpeeds[trackName],
@@ -66,9 +67,16 @@ export function driveLap(trackName, preset, options = {}) {
 		racingLine = false,
 		// Start on tires at their best temperature. By default they start cold, as after a reset.
 		warmTires = false,
+		// A tire compound from tireCompounds, fitted on top of the preset
+		compound = 'stock',
 		// Called every step with the car's progress and pose, for debugging
 		onStep,
 	} = options;
+	// The same car on another tire compound: everything below reads the preset through apply
+	const preset =
+		compound === 'stock'
+			? basePreset
+			: { ...basePreset, apply: (def) => applyTireCompound(basePreset.apply(def), compound) };
 	// The box3d module to drive with, so a test can run the lap on the build it is testing
 	const api = options.b3 ?? b3;
 	tracks[trackName] ??= buildRaceTrack(trackName);
@@ -394,6 +402,7 @@ if (isMain) {
 		}
 		else if (a === '--line') args.line = true;
 		else if (a === '--warm') args.warm = true;
+		else if (a === '--compound') args.compound = argv[++i];
 		else if (a === '--pace') {
 			args.pace = Number(argv[++i]);
 			// A fraction of the grip limit: 0 or less would never move the car
@@ -423,6 +432,7 @@ if (isMain) {
 				smooth: args.smooth,
 				racingLine: args.line,
 				warmTires: args.warm,
+				...(args.compound ? { compound: args.compound } : {}),
 				...(args.pace === undefined ? {} : { pace: args.pace }),
 			});
 			const pass = r.completed && r.minUp > 0.3;

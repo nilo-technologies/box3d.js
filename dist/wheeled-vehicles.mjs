@@ -1203,6 +1203,97 @@ function applyRealism(def, level) {
 }
 
 /**
+ * Tire compounds, an optional fifth layer: the same car on stickier tires. A compound is written
+ * as changes to the car's own tire, not as a tire of its own, so it fits any car: a whole tire
+ * taken from one car put another out of its class, and left its brakes and its steering sized
+ * for a grip it no longer had.
+ *
+ * `grip` multiplies the four friction values. Where the grip peaks does not move: a smaller
+ * peak angle read 22% more in the lateral test on top of the grip (the test only counts a car
+ * under 12 degrees of sideslip, and the car's own tire peaks at 12).
+ *
+ * The temperature fields only matter to a car whose tire has `temperatureGrip` (see the GR86):
+ * `optimalTemperature` is added to the car's own (degrees), `temperatureRange` and
+ * `temperatureGrip` multiply it, so a stickier compound wants more heat, works in a narrower
+ * window and loses more outside it. A stickier tire also runs hotter by itself, as it takes
+ * more force: on the mountain pass the 100% GR86's tires sit at about 85 degrees on sport
+ * tires, 90 on semi slicks and 97 on slicks, which is where each compound's best temperature is.
+ *
+ * With the grip go the things that are sized to it:
+ *   - every brake, so the brakes can use the grip and the balance stays the same share of it;
+ *   - the lock the steering leaves at speed (`speedReference`, by the square root of the grip),
+ *     so full lock at speed still asks for the same share of the grip;
+ *   - the height the cornering forces roll the car from (`rollInfluence`), which shortens as the
+ *     grip rises, as it does for a car lowered onto its track tires: with the grip alone, 15%
+ *     more put the 100% Civic on its roof in the step steer. Shortening it further (by the
+ *     grip to the power 1.5) spun the rally car braking into a turn on slicks;
+ *   - the anti-roll bars, for the roll the extra lock at speed adds: without them the arcade
+ *     GR86 on slicks rolled 1.3 degrees in the step steer where its level allows 1.2.
+ * Lowering the center of mass itself was tried and measured nothing on rough ground.
+ */
+export const tireCompounds = {
+	stock: {
+		title: "The car's own tires",
+		blurb: 'As the car comes.',
+		grip: 1,
+		optimalTemperature: 0,
+		temperatureRange: 1,
+		temperatureGrip: 1,
+	},
+	sport: {
+		title: 'Sport',
+		blurb: 'A little more grip, a little more heat to find it.',
+		grip: 1.07,
+		optimalTemperature: 10,
+		temperatureRange: 0.9,
+		temperatureGrip: 1.25,
+	},
+	semiSlick: {
+		title: 'Semi slick',
+		blurb: 'Track day tires: clearly more grip once warm, clearly less when cold.',
+		grip: 1.15,
+		optimalTemperature: 15,
+		temperatureRange: 0.8,
+		temperatureGrip: 1.5,
+	},
+	slick: {
+		title: 'Slick',
+		blurb: 'Racing tires: the most grip, in a narrow window, and little of it cold.',
+		grip: 1.3,
+		optimalTemperature: 25,
+		temperatureRange: 0.7,
+		temperatureGrip: 2,
+	},
+};
+
+/**
+ * Fits a compound from tireCompounds to a def that has its car, drivetrain and realism layers:
+ * the tires, and the brakes, steering, roll lever and anti-roll bars that are sized to their grip.
+ */
+export function applyTireCompound(def, name) {
+	const compound = tireCompounds[name];
+	if (!compound) throw new Error(`no tire compound ${name}, pick one of ${Object.keys(tireCompounds).join(', ')}`);
+	const wheels = def.wheels;
+	for (let i = 0; i < def.wheelCount; i++) {
+		const wheel = wheels[i];
+		const tire = wheel.tire;
+		for (const key of tireFrictionKeys) tire[key] *= compound.grip;
+		tire.optimalTemperature += compound.optimalTemperature;
+		tire.temperatureRange *= compound.temperatureRange;
+		// The engine caps it at 0.95
+		tire.temperatureGrip = Math.min(tire.temperatureGrip * compound.temperatureGrip, 0.95);
+		wheel.maxBrakeTorque *= compound.grip;
+	}
+	def.wheels = wheels;
+	def.steering.speedReference *= Math.sqrt(compound.grip);
+	def.assists.rollInfluence = 1 - (1 - def.assists.rollInfluence) / compound.grip;
+	const antiRoll = def.antiRoll;
+	for (let b = 0; b < antiRoll.barCount; b++) antiRoll.bars[b].stiffness *= compound.grip;
+	def.antiRoll = antiRoll;
+	return def;
+}
+
+/**
  * Forced induction, an optional fourth layer. Rpm points are fractions of the engine's max rpm,
  * so a type fits any car. applyTurbo lowers the engine torque so the fully boosted peak matches
  * the car's rated torque: a turbo changes how the torque arrives, not how much there is.
@@ -1345,8 +1436,11 @@ export function applyTurbo(def, type) {
 	return def;
 }
 
-/** Tunes a b3DefaultWheeledVehicleDef() in place: car, then drivetrain, then realism, then turbo */
-export function applyWheeledVehiclePreset(def, car, realism, drive, turbo = 'none') {
+/**
+ * Tunes a b3DefaultWheeledVehicleDef() in place: car, then drivetrain, then realism, then turbo,
+ * then tire compound
+ */
+export function applyWheeledVehiclePreset(def, car, realism, drive, turbo = 'none', compound = 'stock') {
 	applyCar(def, wheeledVehicleCars[car]);
 	drivetrainLayers[drive].apply(def, wheeledVehicleCars[car]);
 	const level = realismLevels[realism];
@@ -1364,16 +1458,18 @@ export function applyWheeledVehiclePreset(def, car, realism, drive, turbo = 'non
 	const rollInfluence = comDrop < level.comDrop ? Math.min(Math.max(1 - lever, level.rollInfluence), 1) : level.rollInfluence;
 	applyRealism(def, { ...level, rearGrip, comDrop, rollInfluence });
 	if (turbo !== 'none') applyTurbo(def, turbo);
+	if (compound !== 'stock') applyTireCompound(def, compound);
 	return def;
 }
 
-export function buildWheeledVehiclePreset(b3, car, realism, drive, turbo = 'none') {
+export function buildWheeledVehiclePreset(b3, car, realism, drive, turbo = 'none', compound = 'stock') {
 	return applyWheeledVehiclePreset(
 		b3.b3DefaultWheeledVehicleDef(),
 		car,
 		realism,
 		drive,
 		turbo,
+		compound,
 	);
 }
 

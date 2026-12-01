@@ -2401,7 +2401,8 @@ function bouncingBox( b3 )
 // the preset layers, and a 50 car perf check.
 async function vehicleScenarios( b3 )
 {
-	const { wheeledVehiclePresets, createPresetWheeledVehicleDef, realismLevels, wheeledVehicleCars, drivetrainLayers, buildWheeledVehiclePreset } =
+	const { wheeledVehiclePresets, createPresetWheeledVehicleDef, realismLevels, wheeledVehicleCars, drivetrainLayers, buildWheeledVehiclePreset,
+		tireCompounds, applyTireCompound, warmWheeledVehicleTires } =
 		await import( '../dist/wheeled-vehicles.mjs' );
 	const dt = 1 / 60;
 
@@ -2625,6 +2626,74 @@ async function vehicleScenarios( b3 )
 		results.tireTemperature = { warm: warm.distance, cold: cold.distance, hot: hot.distance, frontAfterStop: offCold.temperatures[ 0 ] };
 		assert.ok( cold.distance > 1.1 * warm.distance && hot.distance > 1.1 * warm.distance,
 			`cold and overheated tires stop longer: ${warm.distance.toFixed( 1 )} m at 85 C, ${cold.distance.toFixed( 1 )} m at 20 C, ${hot.distance.toFixed( 1 )} m at 200 C` );
+	}
+
+	// Tire compounds: the car's own tire is left alone, a compound scales the grip and what is
+	// sized to it, the preset builder takes one as its last layer, and a car on slicks stops
+	// shorter by about the grip
+	{
+		const json = ( def ) => JSON.stringify( def, ( _, v ) => typeof v === 'bigint' ? String( v ) : v );
+		const plain = buildWheeledVehiclePreset( b3, 'gr86', 100, 'rwd' );
+		assert.equal( json( applyTireCompound( buildWheeledVehiclePreset( b3, 'gr86', 100, 'rwd' ), 'stock' ) ), json( plain ), 'the stock compound changes nothing' );
+		assert.equal( json( buildWheeledVehiclePreset( b3, 'gr86', 100, 'rwd', 'none', 'stock' ) ), json( plain ), 'nor does naming it to the builder' );
+		assert.throws( () => applyTireCompound( buildWheeledVehiclePreset( b3, 'gr86', 100, 'rwd' ), 'wooden' ), /no tire compound wooden/, 'an unknown compound is refused' );
+
+		const close = ( a, b, label ) => assert.ok( Math.abs( a - b ) <= 1e-5 * Math.max( 1, Math.abs( b ) ), `${label}: ${a} against ${b}` );
+		for ( const [ name, compound ] of Object.entries( tireCompounds ) )
+		{
+			if ( name === 'stock' ) continue;
+			assert.ok( compound.grip > 1 && compound.optimalTemperature > 0 && compound.temperatureRange < 1 && compound.temperatureGrip > 1,
+				`${name}: more grip, in a hotter and narrower window, with more to lose outside it` );
+			for ( const [ car, realism ] of [ [ 'gr86', 100 ], [ 'sports', 50 ], [ 'super', 0 ] ] )
+			{
+				const base = buildWheeledVehiclePreset( b3, car, realism, 'awd' );
+				const fitted = buildWheeledVehiclePreset( b3, car, realism, 'awd', 'none', name );
+				assert.equal( json( applyTireCompound( buildWheeledVehiclePreset( b3, car, realism, 'awd' ), name ) ), json( fitted ), `${car} ${name}: the builder's last layer is applyTireCompound` );
+				for ( let i = 0; i < base.wheelCount; i++ )
+				{
+					const a = base.wheels[ i ]; const b = fitted.wheels[ i ];
+					for ( const key of [ 'longitudinalPeakFriction', 'longitudinalSlideFriction', 'lateralPeakFriction', 'lateralSlideFriction' ] )
+						close( b.tire[ key ], a.tire[ key ] * compound.grip, `${car} ${name} wheel ${i} ${key}` );
+					close( b.maxBrakeTorque, a.maxBrakeTorque * compound.grip, `${car} ${name} wheel ${i} brake` );
+					assert.equal( b.tire.lateralPeakAngle, a.tire.lateralPeakAngle, `${car} ${name}: the peak angle stays` );
+					close( b.tire.optimalTemperature, a.tire.optimalTemperature + compound.optimalTemperature, `${car} ${name} optimal temperature` );
+					close( b.tire.temperatureRange, a.tire.temperatureRange * compound.temperatureRange, `${car} ${name} temperature range` );
+					close( b.tire.temperatureGrip, Math.min( a.tire.temperatureGrip * compound.temperatureGrip, 0.95 ), `${car} ${name} temperature grip` );
+				}
+				close( fitted.steering.speedReference, base.steering.speedReference * Math.sqrt( compound.grip ), `${car} ${name} steering at speed` );
+				close( 1 - fitted.assists.rollInfluence, ( 1 - base.assists.rollInfluence ) / compound.grip, `${car} ${name} roll lever` );
+				for ( let i = 0; i < base.antiRoll.barCount; i++ )
+					close( fitted.antiRoll.bars[ i ].stiffness, base.antiRoll.bars[ i ].stiffness * compound.grip, `${car} ${name} bar ${i}` );
+			}
+		}
+		// Only a car whose tire has temperature grip gets any from a compound
+		assert.equal( buildWheeledVehiclePreset( b3, 'sports', 100, 'rwd', 'none', 'slick' ).wheels[ 0 ].tire.temperatureGrip, 0, 'a tire without temperature grip gets none from a compound' );
+		assert.ok( buildWheeledVehiclePreset( b3, 'gr86', 100, 'rwd', 'none', 'slick' ).wheels[ 0 ].tire.temperatureGrip > plain.wheels[ 0 ].tire.temperatureGrip, 'the GR86 loses more off its window on slicks' );
+
+		// A stop from 100 km/h on warm tires
+		function stop( compound )
+		{
+			const world = createWorld();
+			const def = buildWheeledVehiclePreset( b3, 'sports', 50, 'rwd', 'none', compound );
+			const { vehicle, chassis } = createCar( world, { def, halfExtents: wheeledVehiclePresets[ 'sports-50-rwd' ].halfExtents } );
+			step( world, 120 );
+			warmWheeledVehicleTires( b3, vehicle );
+			b3.b3WheeledVehicle_SetInput( vehicle, input( 1 ) );
+			for ( let t = 0; readState( vehicle ).speed < 100 / 3.6 && t < 15; t += dt ) step( world, 1 );
+			const start = position( chassis );
+			b3.b3WheeledVehicle_SetInput( vehicle, input( 0, 1 ) );
+			for ( let t = 0; readState( vehicle ).speed > 0.05 && t < 15; t += dt ) step( world, 1 );
+			const end = position( chassis );
+			assertFinite( vehicle, chassis, `stop on ${compound} tires` );
+			b3.b3DestroyWorld( world );
+			return Math.hypot( end[ 0 ] - start[ 0 ], end[ 2 ] - start[ 2 ] );
+		}
+		const stock = stop( 'stock' );
+		const slick = stop( 'slick' );
+		results.compounds = { stock, slick };
+		const ratio = stock / slick;
+		assert.ok( ratio > 0.9 * tireCompounds.slick.grip && ratio < 1.1 * tireCompounds.slick.grip,
+			`slicks stop the 50% sports car shorter by about their grip: ${stock.toFixed( 1 )} m to ${slick.toFixed( 1 )} m, ${ratio.toFixed( 2 )} against ${tireCompounds.slick.grip}` );
 	}
 
 	// Turbo: naturally aspirated by default, live settings round-trip, boost builds with lag and

@@ -28,6 +28,8 @@ Every field and what the engine really does with it is in [reference/parameters.
 9. **Crash it and land it** when the body, the wheels, the ride height or the center of mass changed: `node examples/scripts/vehicle-crash.mjs --preset <name>` or `--car <name>` (about 15 s a preset). The car's collision body is built from its wheels, suspension and center of mass by `createWheeledVehicleChassis`, so all four move it. See "Crashes and landings" below.
 10. **Done** when every check passes, perturbed runs included. For a set of cars (one car at several realism levels), also run them together so the realism ordering checks run: `--car <name>` for matrix cars, or check by hand that grip and braking improve and roll falls as realism drops.
 
+A fifth, optional layer is the tire compound (`tireCompounds`: `sport`, `semiSlick`, `slick`), the same car with more grip and what is sized to it. Add `--compound <name>` to run the cars on one: the targets that follow the grip move with it. A change to a car's tire, brakes, bars or steering should still pass on `--compound slick` (findings #85).
+
 To work on the committed matrix instead, use `--preset rally-50-awd`, `--car rally` (all 15 rally presets; the cars are `sports`, `rally`, `super`, `gr86` and `ek9`) or `--all` (75 presets, about a minute with the 120 mph lateral run). Add `--json` for machine readable output and `--quick` to skip the top speed run while iterating.
 
 ## Preset module for `--file`

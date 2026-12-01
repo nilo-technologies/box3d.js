@@ -8,11 +8,13 @@ import type { Box3DModule, b3WheeledVehicleId } from 'box3d.js';
 import {
 	drivetrainLayers,
 	realismLevels,
+	tireCompounds,
 	turboTypes,
 	type WheeledVehicleCarName,
 	type WheeledVehicleDrive,
 	type WheeledVehiclePresetName,
 	type WheeledVehicleRealism,
+	type WheeledVehicleTireCompoundName,
 	type WheeledVehicleTurboName,
 	wheeledVehicleCars,
 	wheeledVehiclePresetName,
@@ -27,11 +29,12 @@ export type ShowcaseHost = {
 	terrain: WheeledVehicleTerrain;
 	/** The car being driven */
 	current(): { name: WheeledVehiclePresetName; vehicle: b3WheeledVehicleId };
-	/** Replace the car with another preset or turbo where it stands */
+	/** Replace the car with another preset, turbo or tire compound where it stands */
 	swap(
 		name: WheeledVehiclePresetName,
 		color: number,
 		turbo: WheeledVehicleTurboName,
+		compound: WheeledVehicleTireCompoundName,
 	): void;
 	setInfo(title: string, blurb: string, extra?: string): void;
 	/** Key code to handler, for keys the demo does not use itself */
@@ -75,17 +78,19 @@ export function showcaseTurbo(
 }
 
 /**
- * Reads the start preset, terrain and turbo from the URL, e.g.
- * ?preset=rally-50-awd&terrain=stage&turbo=none
+ * Reads the start preset, terrain, turbo and tire compound from the URL, e.g.
+ * ?preset=rally-50-awd&terrain=stage&turbo=none&tires=semiSlick
  */
 export function showcaseStart(): {
 	preset: WheeledVehiclePresetName;
 	terrain: WheeledVehicleTerrain;
 	turbo: ShowcaseTurbo;
+	compound: WheeledVehicleTireCompoundName;
 } {
 	const params = new URLSearchParams(location.search);
 	const preset = params.get('preset') as WheeledVehiclePresetName | null;
 	const turbo = params.get('turbo') as WheeledVehicleTurboName | null;
+	const tires = params.get('tires') as WheeledVehicleTireCompoundName | null;
 	return {
 		preset:
 			preset && wheeledVehiclePresets[preset]?.matrix
@@ -93,6 +98,7 @@ export function showcaseStart(): {
 				: 'sports-50-rwd',
 		terrain: terrains.find((t) => t === params.get('terrain')) ?? 'track',
 		turbo: turbo && turbo in turboTypes ? turbo : 'car',
+		compound: tires && Object.hasOwn(tireCompounds, tires) ? tires : 'stock',
 	};
 }
 
@@ -203,6 +209,7 @@ export function addShowcase(host: ShowcaseHost): void {
 		realism: matrix.realism,
 		drive: matrix.drive,
 		turbo: showcaseStart().turbo,
+		compound: showcaseStart().compound,
 		terrain: host.terrain,
 		copy: async () => {
 			const { name, vehicle } = host.current();
@@ -260,6 +267,14 @@ export function addShowcase(host: ShowcaseHost): void {
 		.add(params, 'turbo', turboOptions)
 		.name('turbo (Y)')
 		.onChange(apply);
+	const compoundOptions: Record<string, WheeledVehicleTireCompoundName> = {};
+	for (const [key, compound] of Object.entries(tireCompounds)) {
+		compoundOptions[compound.title] = key as WheeledVehicleTireCompoundName;
+	}
+	const compoundController = folder
+		.add(params, 'compound', compoundOptions)
+		.name('tires')
+		.onChange(apply);
 	folder
 		.add(params, 'terrain', {
 			'Test track': 'track',
@@ -288,6 +303,8 @@ export function addShowcase(host: ShowcaseHost): void {
 		url.searchParams.set('terrain', params.terrain);
 		if (params.turbo === 'car') url.searchParams.delete('turbo');
 		else url.searchParams.set('turbo', params.turbo);
+		if (params.compound === 'stock') url.searchParams.delete('tires');
+		else url.searchParams.set('tires', params.compound);
 		history.replaceState(null, '', url);
 	}
 
@@ -296,7 +313,10 @@ export function addShowcase(host: ShowcaseHost): void {
 		host.setInfo(
 			wheeledVehiclePresets[presetName()].title,
 			`${car.blurb}<br>${realismLevels[params.realism].title}: ${describeRealism(params.car, params.realism)}.` +
-				`<br>${turboTypes[showcaseTurbo(params.turbo, params.car)].title}.`,
+				`<br>${turboTypes[showcaseTurbo(params.turbo, params.car)].title}.` +
+				(params.compound === 'stock'
+					? ''
+					: ` ${tireCompounds[params.compound].title} tires: ${tireCompounds[params.compound].blurb}`),
 			'<br>1/2/3/4/5 sports, rally, supercar, GR86, Civic Type R · [ ] less or more realistic · F/G/H front, rear, all wheel drive · Y turbo',
 		);
 	}
@@ -308,12 +328,14 @@ export function addShowcase(host: ShowcaseHost): void {
 			presetName(),
 			wheeledVehicleCars[params.car].color,
 			showcaseTurbo(params.turbo, params.car),
+			params.compound,
 		);
 		for (const c of [
 			carController,
 			realismController,
 			driveController,
 			turboController,
+			compoundController,
 		])
 			c.updateDisplay();
 		updateUrl();

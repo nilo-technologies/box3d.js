@@ -8,7 +8,9 @@
 //   node examples/scripts/vehicle-metrics.mjs --file my-car.mjs      a preset module (see below)
 //   add --json for machine readable output, --quick to skip the top speed run, --perturb
 //   to rerun each car with the mass 3% and the tire grip 2% off each way, and --turbo <type>
-//   to fit a turbo from turboTypes in src/wheeled-vehicles.js (the rated torque stays the same)
+//   to fit a turbo from turboTypes in src/wheeled-vehicles.js (the rated torque stays the same),
+//   and --compound <name> to fit a tire compound from tireCompounds (the targets that follow
+//   the grip move with it)
 //
 // A --file module exports `preset` ({ title, halfExtents, apply(def) }, the same shape as the
 // entries in src/wheeled-vehicles.js) and `target`
@@ -26,7 +28,16 @@ const { default: Box3D } = await import(new URL('dist/box3d.mjs', root).href);
 const presetsModule = await import(
 	new URL('src/wheeled-vehicles.js', root).href
 );
-const { wheeledVehiclePresets, realismLevels, turboTypes, applyTurbo, createSteeringLimiter, createSteeringSmoother } =
+const {
+	wheeledVehiclePresets,
+	realismLevels,
+	turboTypes,
+	applyTurbo,
+	tireCompounds,
+	applyTireCompound,
+	createSteeringLimiter,
+	createSteeringSmoother,
+} =
 	presetsModule;
 
 // ---------------------------------------------------------------------------
@@ -127,9 +138,12 @@ export const realismTargets = {
 // in the examples.
 export const forgivingSlip = 25;
 
-export function targetRanges({ archetype, realism, drive }) {
+export function targetRanges({ archetype, realism, drive, compound = 'stock' }) {
 	const a = archetypes[archetype];
-	const r = realismTargets[realism];
+	// A tire compound (--compound) multiplies the tire's grip as a realism level does, so the
+	// figures that follow the grip move with it: braking, lateral g, the launch
+	const level = realismTargets[realism];
+	const r = { ...level, grip: level.grip * tireCompounds[compound].grip };
 	const arcade = 1 - realism / 100;
 	const [z0, z1] = a.zeroTo100[drive];
 	return {
@@ -843,7 +857,10 @@ function parseArgs(argv) {
 		else if (a === '--json') args.json = true;
 		else if (a === '--quick') args.quick = true;
 		else if (a === '--perturb') args.perturb = true;
-		else if (a === '--turbo') {
+		else if (a === '--compound') {
+			args.compound = argv[++i];
+			if (!args.compound || args.compound.startsWith('--')) throw new Error('--compound needs a name');
+		} else if (a === '--turbo') {
 			args.turbo = argv[++i];
 			if (!args.turbo || args.turbo.startsWith('--')) throw new Error('--turbo needs a type');
 		}
@@ -891,6 +908,20 @@ if (isMain) {
 			const apply = job.preset.apply;
 			job.name = `${job.name} ${args.turbo}`;
 			job.preset = { ...job.preset, apply: (d) => applyTurbo(apply(d), args.turbo) };
+		}
+	}
+
+	// --compound: the same cars on another tire compound, as the fifth preset layer. The targets
+	// that follow the grip move with it.
+	if (args.compound) {
+		if (!tireCompounds[args.compound]) {
+			throw new Error(`no tire compound ${args.compound}, pick one of ${Object.keys(tireCompounds).join(', ')}`);
+		}
+		for (const job of jobs) {
+			const apply = job.preset.apply;
+			job.name = `${job.name} ${args.compound}`;
+			job.target = { ...job.target, compound: args.compound };
+			job.preset = { ...job.preset, apply: (d) => applyTireCompound(apply(d), args.compound) };
 		}
 	}
 

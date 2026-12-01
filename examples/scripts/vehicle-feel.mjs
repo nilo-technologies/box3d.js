@@ -8,7 +8,8 @@
 //   add --pace 0.85 (repeatable) for the paces, --track downhill (repeatable), --autopilot to
 //   drive with the autopilot instead of keys, --json for machine readable output, --warm to
 //   start on tires at their best temperature instead of cold (a car whose tire has
-//   temperatureGrip has less grip until its tires warm up)
+//   temperatureGrip has less grip until its tires warm up), --compound semiSlick for another
+//   tire compound
 //
 // --set changes a field of the preset's car layer (wheeledVehicleCars) for this run only, so a
 // candidate can be tried without editing the presets: a dotted path and a number or JSON value.
@@ -45,7 +46,7 @@ import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 
 const root = new URL('../../', import.meta.url);
-const { wheeledVehiclePresets, wheeledVehicleCars } = await import(
+const { wheeledVehiclePresets, wheeledVehicleCars, applyTireCompound } = await import(
 	new URL('src/wheeled-vehicles.js', root).href
 );
 const { raceTracks } = await import(new URL('examples/src/vehicle-tracks.js', root).href);
@@ -69,7 +70,12 @@ function setPath(target, dotted, value) {
 }
 
 /** One run with the feel readouts. `options` are driveLap's (pace, keys). */
-export function driveFeel(trackName, preset, options = {}) {
+export function driveFeel(trackName, basePreset, { compound = 'stock', ...options } = {}) {
+	// The same car on another tire compound: the readouts below take their grip from this def
+	const preset =
+		compound === 'stock'
+			? basePreset
+			: { ...basePreset, apply: (def) => applyTireCompound(basePreset.apply(def), compound) };
 	const halfWidth = raceTracks[trackName].width / 2;
 	const vel = [0, 0, 0];
 	const spin = [0, 0, 0];
@@ -248,6 +254,7 @@ if (isMain) {
 		else if (a === '--set') args.sets.push(argv[++i]);
 		else if (a === '--autopilot') args.keys = false;
 		else if (a === '--warm') args.warm = true;
+		else if (a === '--compound') args.compound = argv[++i];
 		else if (a === '--json') args.json = true;
 		else throw new Error(`unknown argument ${a}`);
 	}
@@ -288,7 +295,12 @@ if (isMain) {
 			);
 		for (const trackName of trackNames) {
 			for (const pace of paces) {
-				const row = driveFeel(trackName, preset, { pace, keys: args.keys, warmTires: args.warm });
+				const row = driveFeel(trackName, preset, {
+					pace,
+					keys: args.keys,
+					warmTires: args.warm,
+					...(args.compound ? { compound: args.compound } : {}),
+				});
 				rows.push({ track: trackName, pace, ...row });
 				if (!args.json) print(`${trackName} ${pace}`, row);
 			}

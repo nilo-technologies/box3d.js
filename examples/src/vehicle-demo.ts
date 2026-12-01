@@ -17,12 +17,14 @@ import type {
 } from 'box3d.js';
 import Box3D from 'box3d.js/inline';
 import {
+	applyTireCompound,
 	applyTurbo,
 	createAirLeveling,
 	createPresetWheeledVehicleDef,
 	createWheeledVehicleChassis,
 	turboGain,
 	type WheeledVehiclePresetName,
+	type WheeledVehicleTireCompoundName,
 	type WheeledVehicleTurboName,
 	wheeledVehicleCabin,
 	wheeledVehiclePresets,
@@ -101,6 +103,8 @@ export type WheeledVehicleDemoOptions = {
 	showcase?: boolean;
 	/** Fits a turbo type from box3d.js/wheeled-vehicles on top of the preset. 'none' by default. */
 	turbo?: WheeledVehicleTurboName;
+	/** Fits a tire compound from box3d.js/wheeled-vehicles on top of that. 'stock' by default. */
+	compound?: WheeledVehicleTireCompoundName;
 };
 
 const STEP = 1 / 60;
@@ -511,6 +515,7 @@ export async function runWheeledVehicleDemo(
 	type Car = {
 		name: WheeledVehiclePresetName;
 		turbo: WheeledVehicleTurboName;
+		compound: WheeledVehicleTireCompoundName;
 		chassis: b3BodyId;
 		vehicle: b3WheeledVehicleId;
 		halfExtents: b3Vec3;
@@ -703,10 +708,14 @@ export async function runWheeledVehicleDemo(
 		};
 	}
 
-	/** Builds a car from a preset and a turbo type at a pose, with its visuals and settings panel */
+	/**
+	 * Builds a car from a preset, a turbo type and a tire compound at a pose, with its visuals
+	 * and settings panel
+	 */
 	function spawnCar(
 		name: WheeledVehiclePresetName,
 		turbo: WheeledVehicleTurboName,
+		compound: WheeledVehicleTireCompoundName,
 		color: number,
 		position: b3Vec3,
 		rotation: b3Quat = [0, 0, 0, 1],
@@ -723,7 +732,8 @@ export async function runWheeledVehicleDemo(
 		const presetDef = () => {
 			// Wheels never stand on a guardrail; the chassis still hits it
 			const d = wheelsIgnoreRails(createPresetWheeledVehicleDef(b3, name));
-			return turbo === 'none' ? d : applyTurbo(d, turbo);
+			if (turbo !== 'none') applyTurbo(d, turbo);
+			return compound === 'stock' ? d : applyTireCompound(d, compound);
 		};
 		const defaults: b3WheeledVehicleDef = presetDef();
 		// The car's collision body: as wide as its tires, with cut corners and a cabin
@@ -782,6 +792,7 @@ export async function runWheeledVehicleDemo(
 		return {
 			name,
 			turbo,
+			compound,
 			chassis,
 			vehicle,
 			halfExtents,
@@ -873,6 +884,7 @@ export async function runWheeledVehicleDemo(
 	let car = spawnCar(
 		options.preset,
 		options.turbo ?? 'none',
+		options.compound ?? 'stock',
 		options.color,
 		spawn,
 		quatFromAxisAngle([0, 1, 0], spawnYaw),
@@ -1139,13 +1151,18 @@ export async function runWheeledVehicleDemo(
 	// Set once the whole panel is built, at the end of setup
 	let urlSettings: UrlSettings | undefined;
 
-	/** Replaces the car with another preset or turbo, upright and at rest where the old one was */
+	/**
+	 * Replaces the car with another preset, turbo or tire compound, upright and at rest where the
+	 * old one was
+	 */
 	function swapCar(
 		name: WheeledVehiclePresetName,
 		color: number,
 		turbo: WheeledVehicleTurboName = car.turbo,
+		compound: WheeledVehicleTireCompoundName = car.compound,
 	): void {
-		if (name === car.name && turbo === car.turbo) return;
+		if (name === car.name && turbo === car.turbo && compound === car.compound)
+			return;
 		const p = b3.b3Body_GetPosition([0, 0, 0], car.chassis);
 		const rotation = quatFromAxisAngle([0, 1, 0], carYaw());
 		car.destroy();
@@ -1161,6 +1178,7 @@ export async function runWheeledVehicleDemo(
 		car = spawnCar(
 			name,
 			turbo,
+			compound,
 			color,
 			[p[0], groundY + spawnClearance, p[2]],
 			rotation,
@@ -1468,7 +1486,8 @@ export async function runWheeledVehicleDemo(
 			b3,
 			terrain: options.terrain,
 			current: () => car,
-			swap: (name, color, turbo) => swapCar(name, color, turbo),
+			swap: (name, color, turbo, compound) =>
+				swapCar(name, color, turbo, compound),
 			setInfo,
 			onPress: pressHandlers,
 		});

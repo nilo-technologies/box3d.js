@@ -325,13 +325,46 @@ export function applyTurbo(
 	type: WheeledVehicleTurboName,
 ): b3WheeledVehicleDef;
 
-/** Tunes a b3DefaultWheeledVehicleDef() in place: car, then drivetrain, then realism, then turbo */
+export type WheeledVehicleTireCompoundName = 'stock' | 'sport' | 'semiSlick' | 'slick';
+
+/** A tire compound, as changes to the car's own tire */
+export interface WheeledVehicleTireCompound {
+	title: string;
+	blurb: string;
+	/** Multiplies the tire's four friction values, and what is sized to them: the brakes, the anti-roll bars, the steering's lock at speed (by its square root) and the height the cornering forces roll the car from (divided by it) */
+	grip: number;
+	/** Added to the tire's optimalTemperature (degrees) */
+	optimalTemperature: number;
+	/** Multiplies the tire's temperatureRange */
+	temperatureRange: number;
+	/** Multiplies the tire's temperatureGrip. Only a car whose tire has one is affected (the GR86). */
+	temperatureGrip: number;
+}
+
+/** Tire compounds, an optional fifth preset layer: 'stock' is the car's own tire */
+export const tireCompounds: Record<WheeledVehicleTireCompoundName, WheeledVehicleTireCompound>;
+
+/**
+ * Fits a tire compound to a def that has its car, drivetrain and realism layers: the tires, and
+ * the brakes, steering, roll lever and anti-roll bars that are sized to their grip. Throws on a
+ * name that is not in tireCompounds.
+ */
+export function applyTireCompound(
+	def: b3WheeledVehicleDef,
+	name: WheeledVehicleTireCompoundName,
+): b3WheeledVehicleDef;
+
+/**
+ * Tunes a b3DefaultWheeledVehicleDef() in place: car, then drivetrain, then realism, then turbo,
+ * then tire compound
+ */
 export function applyWheeledVehiclePreset(
 	def: b3WheeledVehicleDef,
 	car: WheeledVehicleCarName,
 	realism: WheeledVehicleRealism,
 	drive: WheeledVehicleDrive,
 	turbo?: WheeledVehicleTurboName,
+	compound?: WheeledVehicleTireCompoundName,
 ): b3WheeledVehicleDef;
 
 export function buildWheeledVehiclePreset(
@@ -340,6 +373,7 @@ export function buildWheeledVehiclePreset(
 	realism: WheeledVehicleRealism,
 	drive: WheeledVehicleDrive,
 	turbo?: WheeledVehicleTurboName,
+	compound?: WheeledVehicleTireCompoundName,
 ): b3WheeledVehicleDef;
 
 export function createPresetWheeledVehicleDef(
