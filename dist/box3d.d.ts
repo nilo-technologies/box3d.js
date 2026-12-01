@@ -727,8 +727,8 @@ export type b3WheeledVehicleTire = {
   longitudinalRelaxationLength: number,
   loadSensitivity: number,
   referenceLoad: number,
-  slideSpeedGrip: number,
-  slideSpeedReference: number,
+  slideSpeedGrip?: number,
+  slideSpeedReference?: number,
   curveRounding: number
 };
 

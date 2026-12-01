@@ -206,6 +206,18 @@ export function buildRaceTrack(name: RaceTrackName): RaceTrack;
  * for the corners after it. `pace` is the share of the grip to plan with (0.9 by default) and
  * must be above 0: anything else throws a RangeError.
  */
+/**
+ * The side grip the car's front tires have cornering at `speed` (m/s): `car.grip`, and more of
+ * it the slower the car goes when the tire has slide speed grip.
+ */
+export function tireGripAtSpeed(
+	car: Pick<
+		RacingLineCar,
+		'grip' | 'peakAngle' | 'slideSpeedGrip' | 'slideSpeedReference'
+	>,
+	speed: number,
+): number;
+
 export function racingLineSpeeds(
 	track: RaceTrack,
 	car: RacingLineCar,

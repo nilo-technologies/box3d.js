@@ -38,7 +38,7 @@ const { wheeledVehiclePresets, createSteeringLimiter, createSteeringSmoother, cr
 	await import(
 	new URL('src/wheeled-vehicles.js', root).href
 );
-const { buildRaceTrack, createRaceTrackBodies, racingLineSpeeds, wheelsIgnoreRails } = await import(
+const { buildRaceTrack, createRaceTrackBodies, racingLineSpeeds, tireGripAtSpeed, wheelsIgnoreRails } = await import(
 	new URL('examples/src/vehicle-tracks.js', root).href
 );
 
@@ -141,12 +141,13 @@ export function driveLap(trackName, preset, options = {}) {
 	// speed times the sine of that angle.
 	const frontTire = def.wheels[0].tire;
 	const slideSpeedGrip = frontTire.slideSpeedGrip ?? 0;
-	const sideGripAt = (speed) => {
-		if (!(slideSpeedGrip > 0)) return grip;
-		const slide = speed * Math.sin(frontTire.lateralPeakAngle);
-		const reference = frontTire.slideSpeedReference;
-		return grip * (1 + (slideSpeedGrip * reference * reference) / (reference * reference + slide * slide));
+	const gripCar = {
+		grip,
+		peakAngle: frontTire.lateralPeakAngle,
+		slideSpeedGrip,
+		slideSpeedReference: frontTire.slideSpeedReference,
 	};
+	const sideGripAt = (speed) => tireGripAtSpeed(gripCar, speed);
 	const cornerSpeed = line.map((_, i) => {
 		const radius = pathRadius(i);
 		const need = (1.4 * wheelbase) / radius;
@@ -374,6 +375,7 @@ if (isMain) {
 		else if (a === '--all') args.all = true;
 		else if (a === '--json') args.json = true;
 		else if (a === '--keys') args.keys = true;
+		// The steering smoother eases a key: these two are for --keys, the autopilot has no key
 		else if (a === '--nosmooth') args.smooth = false;
 		else if (a === '--smooth') {
 			// Turn-in and release times in seconds, for trying the steering smoother's settings
@@ -398,7 +400,7 @@ if (isMain) {
 	});
 	if (names.length === 0) {
 		console.error(
-			'usage: vehicle-laps.mjs [--track circuit|stage|downhill|uphill] --preset <name> | --car <sports|rally|super|gr86|ek9> | --all [--pace 0.85] [--keys] [--nosmooth | --smooth 0.25,0.1] [--line] [--json]',
+			'usage: vehicle-laps.mjs [--track circuit|stage|downhill|uphill] --preset <name> | --car <sports|rally|super|gr86|ek9> | --all [--pace 0.85] [--keys [--nosmooth | --smooth 0.25,0.1]] [--line] [--json]',
 		);
 		process.exit(2);
 	}

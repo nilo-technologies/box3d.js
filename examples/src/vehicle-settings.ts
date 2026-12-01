@@ -407,7 +407,8 @@ export function createWheeledVehicleSettings(
 		key: keyof b3WheeledVehicleWheelDef['tire'],
 		scale = 1,
 	): AxleField => ({
-		get: (w) => w.tire[key] * scale,
+		// A wheel read back from the vehicle has every field; only one going in may leave some out
+		get: (w) => (w.tire[key] ?? 0) * scale,
 		set: (w, v: number) => {
 			w.tire[key] = v / scale;
 		},

@@ -1600,12 +1600,28 @@ if ( typeof ENVIRONMENT_IS_PTHREAD === 'undefined' || !ENVIRONMENT_IS_PTHREAD )
 		assists.yawDamping ??= 0;
 		assists.yawDampingTime ??= 0.3;
 	};
+	// And for the slide speed grip fields of b3WheeledVehicleTire: left out it is off, with the
+	// tire's default reference speed (b3DefaultWheeledVehicleDef).
+	const fillTire = ( wheel ) =>
+	{
+		const tire = wheel?.tire;
+		if ( tire === null || typeof tire !== 'object' ) return;
+		tire.slideSpeedGrip ??= 0;
+		tire.slideSpeedReference ??= 3;
+	};
 	const rawCreateWheeledVehicle = Module.b3CreateWheeledVehicle;
 	Module.b3CreateWheeledVehicle = ( worldId, wheeledVehicleDef ) =>
 	{
 		fillDifferentials( wheeledVehicleDef?.drivetrain );
 		fillAssists( wheeledVehicleDef?.assists );
+		if ( Array.isArray( wheeledVehicleDef?.wheels ) ) wheeledVehicleDef.wheels.forEach( fillTire );
 		return rawCreateWheeledVehicle( worldId, wheeledVehicleDef );
+	};
+	const rawSetWheel = Module.b3WheeledVehicle_SetWheel;
+	Module.b3WheeledVehicle_SetWheel = ( wheeledVehicleId, wheelIndex, wheel ) =>
+	{
+		fillTire( wheel );
+		rawSetWheel( wheeledVehicleId, wheelIndex, wheel );
 	};
 	const rawSetAssists = Module.b3WheeledVehicle_SetAssists;
 	Module.b3WheeledVehicle_SetAssists = ( wheeledVehicleId, assists ) =>

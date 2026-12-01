@@ -10,7 +10,7 @@ One table, shared by every car. Apply the row for the brief's level after the ca
 | `counterSteer` | 0 | 0.15 | 0.2 | 0.2 | 0.2 | set |
 | `driftGripScale` | 1 | 0.85 | 0.7 | 0.55 | 0.4 | set |
 | downforce | ×1 | ×1.5 | ×2.5 | ×4 | ×6 | multiply the car's `downforce` |
-| center of mass drop | 0 | 0.05 | 0.1 | 0.17 | 0.25 | subtract from `centerOfMassOffset` y (m) |
+| center of mass drop | 0 | 0.05 | 0.1 | 0.17 | 0.25 | subtract from `centerOfMassOffset` y (m); no more than the car's `comDropLimit`, and then `rollInfluence` goes up to keep the cornering roll (findings #83) |
 | `selfRighting` | 0 | 1 | 6 | 8 | 10 | set |
 | `airControl` | 0 | 0.5 | 1.5 | 2.5 | 3.5 | set |
 | `airAngularDamping` | 0 | 0.5 | 2.5 | 3 | 3.5 | set |
@@ -18,6 +18,7 @@ One table, shared by every car. Apply the row for the brief's level after the ca
 | `tractionControl` | car's own | car's own | car's own | car's own | car's own | no level forces it (findings #60) |
 | `abs` | car's own | car's own | on | on | on | |
 | `brakeSteerGrip` | 0 | 0.05 | 0.1 | 0.1 | 0.1 | set: extra grip on all four tires while braking with the front wheels cornering (findings #61) |
+| `differentialLock` | 1 | 1 | 1 | 0.5 | 0 | multiply the car's clutch type lock (`preloadTorque`, `accelerationLock`, `decelerationLock` of each differential, from `frontLock` and `rearLock`; see drivetrains.md) |
 | `yawDamping` | 1.5 | 1.5 | 1.5 | 1.5 | 1.5 | set: a steering aid that stands for the driver, so on at 100% too; 0 is simulation steering (findings #81) |
 
 A car can carry its own rear grip for a level: `rearGrip: { 50: 0.99 }` in the car layer replaces the row's value for that car. The sports car does, so its tail moves at 50% (findings #52). Use it when the shared row is right for the other cars; do not change the row for one car.

@@ -1037,8 +1037,8 @@ export async function runWheeledVehicleDemo(
 		const rear = wheels[wheels.length - 1];
 		lineCar.grip = front.tire.lateralPeakFriction;
 		lineCar.peakAngle = front.tire.lateralPeakAngle;
-		lineCar.slideSpeedGrip = front.tire.slideSpeedGrip;
-		lineCar.slideSpeedReference = front.tire.slideSpeedReference;
+		lineCar.slideSpeedGrip = front.tire.slideSpeedGrip ?? 0;
+		lineCar.slideSpeedReference = front.tire.slideSpeedReference ?? 3;
 		lineCar.wheelbase = Math.abs(front.position[2] - rear.position[2]) || 2.5;
 		lineCar.maxAngle = steering.maxAngle;
 		lineCar.speedReference = steering.speedReference;
