@@ -3,9 +3,10 @@ import type { Box3DModule } from 'box3d.js';
 import {
 	applyTurbo,
 	buildWheeledVehiclePreset,
+	createAirLeveling,
 	createPresetWheeledVehicleDef,
 	createSteeringLimiter,
-	wheeledVehiclePresets,
+	createWheeledVehicleChassis,
 } from 'box3d.js/wheeled-vehicles';
 
 const b3: Box3DModule = await Box3D();
@@ -170,19 +171,26 @@ console.log(`boost +${(b3.b3WheeledVehicle_GetState(vehicle).boost * 100).toFixe
 
 /* SNIPPET_START: presets */
 // box3d.js/wheeled-vehicles has ready tuned cars. A preset tunes a b3DefaultWheeledVehicleDef() and gives the
-// size of the chassis box it was tuned for.
+// size of the chassis box it was tuned for (halfExtents, the painted body up to the bonnet line).
 const presetName = 'rally-50-awd'; // <car>-<realism>-<drive>, or 'fwd' | 'rwd' | 'awd' | 'offroad'
-const [hx, hy, hz] = wheeledVehiclePresets[presetName].halfExtents;
 
 const rallyBodyDef = b3.b3DefaultBodyDef();
 rallyBodyDef.type = b3.b3BodyType.b3_dynamicBody;
 rallyBodyDef.position = [5, 1, 0];
 const rallyChassis = b3.b3CreateBody(world, rallyBodyDef);
-b3.b3CreateBoxShape(rallyChassis, b3.b3DefaultShapeDef(), hx, hy, hz);
+// The car's collision body, in place of a box: as wide as its tires, with cut corners, sides
+// that start just under the center of mass, a cabin, and bodywork that slides on what it hits.
+// It keeps the mass data of the preset's box, so the car handles as it was tuned.
+createWheeledVehicleChassis(b3, rallyChassis, presetName);
 
 const rallyDef = createPresetWheeledVehicleDef(b3, presetName);
 rallyDef.chassisId = rallyChassis;
 const rally = b3.b3CreateWheeledVehicle(world, rallyDef);
+
+// In the air, turn the car toward the ground it will land on: call it right before each world step
+const levelRally = createAirLeveling(b3, rally);
+levelRally(1 / 60);
+b3.b3World_Step(world, 1 / 60, 4);
 
 // Or build one from its layers, with an optional turbo type, and change anything before creating it
 const superDef = buildWheeledVehiclePreset(b3, 'super', 25, 'rwd', 'parallel');
