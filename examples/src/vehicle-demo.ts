@@ -1412,7 +1412,7 @@ export async function runWheeledVehicleDemo(
 	const wheelLoads = new Float32Array(8);
 	// Every panel setting changed from the start goes into the URL, so the link can be shared.
 	// The Preset folder writes its own keys (preset, terrain, turbo).
-	urlSettings = syncSettingsWithUrl(app.gui, ['Preset', 'Stats', 'City']);
+	urlSettings = syncSettingsWithUrl(app.gui, ['Preset', 'Stats']);
 
 	function readPose(): void {
 		b3.b3Body_GetTransform(scratchPos, scratchQuat, car.chassis);

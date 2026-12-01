@@ -6,6 +6,9 @@
 //   node examples/scripts/vehicle-city.mjs --moving 20     more cars driving (12 by default)
 //   node examples/scripts/vehicle-city.mjs --block         a car left standing in a lane, to see
 //                                                          the traffic queue behind it
+//   node examples/scripts/vehicle-city.mjs --push          three drivers pushed through the
+//                                                          junction they were waiting at, to see
+//                                                          that the junction lets cars cross after
 //   node examples/scripts/vehicle-city.mjs --ram           a sports car driven into the side of
 //                                                          a parked car, then nothing else
 //   add --json for machine readable output
@@ -50,7 +53,10 @@ function overlap(a, b) {
 }
 
 export function driveCity(options = {}) {
-	const { time = 300, block = false, onStep, ...traffic } = options;
+	const { time = 300, block = false, push = false, onStep, ...traffic } = options;
+	// No time at all would report on a run that never took a step, and no end would never report
+	if (!(time > 0) || !Number.isFinite(time))
+		throw new RangeError(`driveCity: time must be a number of seconds above 0, got ${time}`);
 	const api = options.b3 ?? b3;
 	delete traffic.b3;
 	const city = buildCity();
@@ -74,11 +80,57 @@ export function driveCity(options = {}) {
 		const def = wheeledVehiclePresets.fwd.apply(api.b3DefaultWheeledVehicleDef());
 		def.chassisId = chassis;
 		const vehicle = api.b3CreateWheeledVehicle(world, def);
-		api.b3WheeledVehicle_SetInput(vehicle, { forward: 0, brake: 1, steer: 0, handbrake: 1 });
+		// On the handbrake alone: with the automatic gearbox the brake is also reverse
+		api.b3WheeledVehicle_SetInput(vehicle, { forward: 0, brake: 0, steer: 0, handbrake: 1 });
 		others.push(chassis);
 	}
 
+	// With `push`, from 20 s on, three drivers waiting at a stop line for a junction another car
+	// has are moved through it along their own path, 3 m a step, as a hit from behind would
+	// send them. The junction must go on letting cars cross: `reopened` counts those that, once
+	// the car that had them was through, took another.
+	const pushes = [];
+	let pushing = null;
+	const pushDrivers = (t) => {
+		const held = cityTraffic.holders();
+		for (const done of pushes) {
+			if (held[done.node] < 0) done.freed = true;
+			else if (done.freed) done.reopened = true;
+		}
+		if (pushing) {
+			const { car, until } = pushing;
+			const here = car.path[car.cursor];
+			const k = car.path.findIndex((p) => p.s > here.s + 3);
+			if (here.s > until || k < 1) {
+				pushing = null;
+				return;
+			}
+			const yaw = Math.atan2(car.path[k].x - car.path[k - 1].x, car.path[k].z - car.path[k - 1].z);
+			api.b3WheeledVehicle_Reset(
+				car.vehicle,
+				[car.path[k].x, car.home.position[1], car.path[k].z],
+				[0, Math.sin(yaw / 2), 0, Math.cos(yaw / 2)],
+			);
+			return;
+		}
+		if (t < 20 || pushes.length >= 3) return;
+		for (const car of drivers) {
+			const crossing = car.crossings[0];
+			if (!crossing || car.waiting < 1 || held[crossing.node] < 0 || held[crossing.node] === car.index) continue;
+			if (crossing.sEnter - car.path[car.cursor].s > 4) continue;
+			if (pushes.some((done) => done.node === crossing.node)) continue;
+			pushing = { car, until: crossing.sExit + 5 };
+			pushes.push({ node: crossing.node, freed: false, reopened: false });
+			return;
+		}
+	};
+
 	const distance = drivers.map(() => 0);
+	// Where each car is after the step just taken: the traffic's own car.x, car.z and car.yaw are
+	// read before it
+	const pose = cars.map((car) => ({ x: car.x, z: car.z, yaw: car.yaw, halfExtents: car.halfExtents }));
+	const pos = [0, 0, 0];
+	const rot = [0, 0, 0, 1];
 	const touching = new Set();
 	let touches = 0;
 	let minUp = 1;
@@ -96,19 +148,28 @@ export function driveCity(options = {}) {
 			minUp = Math.min(minUp, car.up);
 			longestWait = Math.max(longestWait, car.waiting);
 		});
-		// A touch counts once, from when two boxes meet until they part
-		if (steps % 3 === 0) {
-			for (const a of drivers) {
-				for (const b of cars) {
-					if (a === b || (!b.parked && b.index < a.index)) continue;
-					const key = a.index * 1000 + b.index;
-					const near = Math.hypot(a.x - b.x, a.z - b.z) < 6 && overlap(a, b);
-					if (near && !touching.has(key)) touches++;
-					if (near) touching.add(key);
-					else touching.delete(key);
-				}
+		// A touch counts once, from when two boxes meet until they part. Looked for after every
+		// step, so a brush that lasts one step counts too.
+		for (const car of cars) {
+			api.b3Body_GetTransform(pos, rot, car.chassis);
+			const p = pose[car.index];
+			p.x = pos[0];
+			p.z = pos[2];
+			p.yaw = Math.atan2(2 * (rot[0] * rot[2] + rot[3] * rot[1]), 1 - 2 * (rot[0] * rot[0] + rot[1] * rot[1]));
+		}
+		for (const driver of drivers) {
+			const a = pose[driver.index];
+			for (const other of cars) {
+				if (driver === other || (!other.parked && other.index < driver.index)) continue;
+				const b = pose[other.index];
+				const key = driver.index * 1000 + other.index;
+				const near = Math.hypot(a.x - b.x, a.z - b.z) < 6 && overlap(a, b);
+				if (near && !touching.has(key)) touches++;
+				if (near) touching.add(key);
+				else touching.delete(key);
 			}
 		}
+		if (push) pushDrivers(t);
 		onStep?.({ t, cars, drivers, traffic: cityTraffic });
 	}
 	// How far the parked cars are from where they were left
@@ -122,10 +183,14 @@ export function driveCity(options = {}) {
 		drivers: drivers.length,
 		parked: parked.length,
 		distance,
-		slowest: Math.min(...distance),
-		mean: distance.reduce((sum, d) => sum + d, 0) / drivers.length,
+		// With nobody driving, nobody went anywhere
+		slowest: drivers.length ? Math.min(...distance) : 0,
+		mean: drivers.length ? distance.reduce((sum, d) => sum + d, 0) / drivers.length : 0,
 		touches,
 		pushed,
+		/** With `push`: the junctions a waiting driver was pushed through, and those that took a car since */
+		pushes: pushes.length,
+		reopened: pushes.filter((done) => done.reopened).length,
 		minUp,
 		longestWait,
 		backedOut: drivers.reduce((sum, car) => sum + car.attempts, 0),
@@ -221,14 +286,26 @@ if (isMain) {
 	const options = {};
 	let json = false;
 	const argv = process.argv.slice(2);
+	// A count of cars or a seed: a whole number, `least` or more
+	const whole = (name, text, least) => {
+		const n = Number(text);
+		if (!Number.isInteger(n) || n < least) throw new Error(`${name} needs a whole number, ${least} or more, got ${text}`);
+		return n;
+	};
 	for (let i = 0; i < argv.length; i++) {
 		const a = argv[i];
-		if (a === '--time') options.time = Number(argv[++i]);
-		else if (a === '--moving') options.moving = Number(argv[++i]);
-		else if (a === '--street') options.street = Number(argv[++i]);
-		else if (a === '--lot') options.lot = Number(argv[++i]);
-		else if (a === '--seed') options.seed = Number(argv[++i]);
+		if (a === '--time') {
+			options.time = Number(argv[++i]);
+			// A run of no length passes without a step, and one without end never reports
+			if (!(options.time > 0) || !Number.isFinite(options.time)) throw new Error(`--time needs a number of seconds above 0, got ${argv[i]}`);
+		}
+		// The traffic check is about the drivers, so it needs at least one
+		else if (a === '--moving') options.moving = whole(a, argv[++i], 1);
+		else if (a === '--street') options.street = whole(a, argv[++i], 0);
+		else if (a === '--lot') options.lot = whole(a, argv[++i], 0);
+		else if (a === '--seed') options.seed = whole(a, argv[++i], 0);
 		else if (a === '--block') options.block = true;
+		else if (a === '--push') options.push = true;
 		else if (a === '--ram') options.ram = true;
 		else if (a === '--preset') options.preset = argv[++i];
 		else if (a === '--json') json = true;
@@ -246,12 +323,19 @@ if (isMain) {
 		process.exit(pass ? 0 : 1);
 	}
 	const r = driveCity(options);
-	// With a car left in a lane the traffic behind it is meant to wait, then go elsewhere
-	const pass = r.touches === 0 && r.minUp > 0.9 && r.pushed < 0.1 && (options.block || r.slowest > r.time * 2);
+	// Every driver has to get around, at 2 m/s or more over the run. With a car left in a lane
+	// the drivers behind it are meant to wait, so there it is the traffic as a whole that has to:
+	// 2 m/s on average.
+	const moving = r.drivers > 0 && (options.block ? r.mean : r.slowest) > r.time * 2;
+	// A driver put down in a junction can land on the car that has it, so with --push the cars may
+	// touch: there the check is that every junction a driver was pushed through took a car again
+	const pass = options.push
+		? r.pushes > 0 && r.reopened === r.pushes && r.minUp > 0.5 && moving
+		: r.touches === 0 && r.minUp > 0.9 && r.pushed < 0.05 && moving;
 	if (json) console.log(JSON.stringify({ pass, ...r }, null, 2));
 	else {
 		console.log(
-			`${pass ? 'pass' : 'FAIL'} ${r.drivers} driving, ${r.parked} parked, ${r.time} s | each driver went ${r.slowest.toFixed(0)} m or more (mean ${r.mean.toFixed(0)} m, ${((r.mean / r.time) * 3.6).toFixed(0)} km/h) | ${r.touches} touches | parked cars moved ${r.pushed.toFixed(2)} m at most | upright ${r.minUp.toFixed(2)} | longest wait ${r.longestWait.toFixed(0)} s | backed out ${r.backedOut}, moved ${r.relocations} | ${r.stepMs.toFixed(2)} ms a step`,
+			`${pass ? 'pass' : 'FAIL'} ${r.drivers} driving, ${r.parked} parked, ${r.time} s | each driver went ${r.slowest.toFixed(0)} m or more (mean ${r.mean.toFixed(0)} m, ${((r.mean / r.time) * 3.6).toFixed(0)} km/h) | ${r.touches} touches | parked cars moved ${r.pushed.toFixed(2)} m at most | upright ${r.minUp.toFixed(2)} | longest wait ${r.longestWait.toFixed(0)} s | backed out ${r.backedOut}, moved ${r.relocations}${options.push ? ` | ${r.reopened} of ${r.pushes} junctions a driver was pushed through took a car again` : ''} | ${r.stepMs.toFixed(2)} ms a step`,
 		);
 	}
 	process.exit(pass ? 0 : 1);

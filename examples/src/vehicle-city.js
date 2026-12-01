@@ -10,9 +10,10 @@
 // Traffic drives on the right: heading +z, +x is on the left, as for the presets. Each street
 // between two junctions has a lane each way, and a car picks at random where to go at the next
 // junction: straight on or a quarter circle left or right, never back. One car crosses a junction
-// at a time (it asks for the junction as it comes up to it, the cars that asked go in that order,
-// and the rest wait at their stop lines), and each car keeps its distance from whatever is on its path ahead: other traffic,
-// a parked car pushed into the road, or the cars of the caller (the player). A car that was hit
+// at a time: it asks for the junction as it comes up to it, the cars that asked go in that order
+// (one whose way across is not clear lets the next go first), and the rest wait at their stop
+// lines. Each car keeps its distance from whatever is on its path ahead: other traffic, a parked
+// car pushed into the road, or the cars of the caller (the player). A car that was hit
 // drives back to the nearest lane, reverses out when it is stuck against something, is put back
 // on its wheels when it lands on its roof, and as a last resort moves to a free stretch of road
 // away from the player.
@@ -867,10 +868,14 @@ export function createCityTraffic(b3, world, city, presets, options = {}) {
 		const reach = Math.min(Math.max((speed * speed) / (2 * 1.5) + 8, 10), 35);
 		stopFor(clearAhead(car, car.cursor, reach) - car.halfExtents[2] - 0.45);
 
-		// The junction ahead: one car at a time. Past it, give it up.
+		// The junction ahead: one car at a time. Past it, give it up, and its place in the queue
+		// too: a car pushed through while it waited would otherwise stay first in line for good,
+		// and nobody else would get the junction.
 		while (car.crossings.length && here.s > car.crossings[0].sExit + 3) {
 			const holder = holders[car.crossings[0].node];
 			if (holder.car === car) holder.car = null;
+			const queued = holder.queue.indexOf(car);
+			if (queued >= 0) holder.queue.splice(queued, 1);
 			car.crossings.shift();
 		}
 		const crossing = car.crossings[0];

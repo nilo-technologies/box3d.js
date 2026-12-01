@@ -2813,11 +2813,16 @@ async function vehicleScenarios( b3 )
 		assert.ok( city.bays.filter( ( bay ) => bay.kind === 'street' ).length >= 24 && city.bays.filter( ( bay ) => bay.kind === 'lot' ).length >= 10, 'city: bays for every parked car' );
 
 		const run = driveCity( { b3, time: 60 } );
-		assert.ok( run.drivers >= 10 && run.parked >= 30, `city: ${run.drivers} cars driving and ${run.parked} parked` );
+		assert.ok( run.drivers === 12 && run.parked === 34, `city: 12 cars driving and 34 parked (${run.drivers} and ${run.parked})` );
 		assert.equal( run.touches, 0, 'city: the traffic touches nothing' );
 		assert.ok( run.pushed < 0.05, `city: the parked cars stay where they are (${run.pushed.toFixed( 3 )} m)` );
 		assert.ok( run.slowest > 150, `city: every driver gets around (${run.slowest.toFixed( 0 )} m in a minute at least)` );
 		assert.ok( run.minUp > 0.9, `city: no driver tips (upright ${run.minUp.toFixed( 2 )})` );
+		// A driver pushed through the junction it was waiting at gives up its place in the queue:
+		// left first in line, it kept every other car out of the junction for good
+		const pushedThrough = driveCity( { b3, time: 90, moving: 24, push: true } );
+		assert.equal( pushedThrough.pushes, 3, 'city: three waiting drivers are pushed through their junctions' );
+		assert.equal( pushedThrough.reopened, 3, `city: each of those junctions takes a car again (${pushedThrough.reopened} of 3)` );
 		const ram = ramParkedCar( { b3 } );
 		assert.ok( ram.hit && ram.impactSpeed > 20, `city: the sports car reaches the parked car (${ram.impactSpeed.toFixed( 0 )} km/h)` );
 		assert.ok( ram.pushed > 0.5 && ram.targetSpeed < 0.5, `city: the hit pushes the parked car, which comes to rest (${ram.pushed.toFixed( 2 )} m, ${ram.targetSpeed.toFixed( 2 )} m/s)` );
