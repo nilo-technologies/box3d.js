@@ -245,7 +245,8 @@ function destroyContactsBuffer( buf )
 //   for ( let i = 0, n = b3.getNumContactHitEvents( eb ); i < n; i++ )
 //   {
 //     b3.getContactHitEventAt( hit, eb, i );       // fills `hit` in place (out-arg first)
-//     hit.shapeIdA; hit.point; hit.normal; hit.approachSpeed;
+//     hit.shapeIdA; hit.bodyIdA; hit.point; hit.normal; hit.approachSpeed;
+//     hit.impulse; hit.localPointA; hit.localPointB;  // for damage / deformation
 //   }
 //   b3.destroyEventsBuffer( eb );                   // free the wasm storage
 //
@@ -253,8 +254,8 @@ function destroyContactsBuffer( buf )
 // field READ order below must match the EventsBuffer packing order in src/bindings.cpp.
 
 const CONTACT_TOUCH_STRIDE = LAYOUT.contactTouch; // shapeIdA(3) shapeIdB(3) contactId(4)
-const CONTACT_HIT_STRIDE_I = LAYOUT.contactHitI32; // shapeIdA(3) shapeIdB(3) contactId(4) matA(lo,hi) matB(lo,hi)
-const CONTACT_HIT_STRIDE_F = LAYOUT.contactHitF64; //  point(3) normal(3) approachSpeed
+const CONTACT_HIT_STRIDE_I = LAYOUT.contactHitI32; // shapeIdA(3) shapeIdB(3) contactId(4) matA(lo,hi) matB(lo,hi) bodyIdA(3) bodyIdB(3)
+const CONTACT_HIT_STRIDE_F = LAYOUT.contactHitF64; //  point(3) normal(3) approachSpeed impulse localPointA(3) localPointB(3)
 const BODY_MOVE_STRIDE_I = LAYOUT.bodyMoveI32; //    bodyId(3) fellAsleep
 const BODY_MOVE_STRIDE_F = LAYOUT.bodyMoveF64; //    position(3) rotation(x,y,z,w)
 const SENSOR_TOUCH_STRIDE = LAYOUT.sensorTouch; //   sensorShapeId(3) visitorShapeId(3)
@@ -354,6 +355,11 @@ function createContactHitEvent()
 		approachSpeed: 0,
 		userMaterialIdA: 0n,
 		userMaterialIdB: 0n,
+		bodyIdA: { index1: 0, world0: 0, generation: 0 },
+		bodyIdB: { index1: 0, world0: 0, generation: 0 },
+		impulse: 0,
+		localPointA: [ 0, 0, 0 ],
+		localPointB: [ 0, 0, 0 ],
 	};
 }
 function getContactHitEventAt( out, eb, i )
@@ -365,11 +371,16 @@ function getContactHitEventAt( out, eb, i )
 	readContactId( out.contactId, a, s + 6 );
 	out.userMaterialIdA = readU64( a, s + 10 );
 	out.userMaterialIdB = readU64( a, s + 12 );
+	readShapeId( out.bodyIdA, a, s + 14 );
+	readShapeId( out.bodyIdB, a, s + 17 );
 	const f = eb.f64;
 	const fs = eb.contactHitF64Base + i * CONTACT_HIT_STRIDE_F;
 	out.point[ 0 ] = f[ fs ]; out.point[ 1 ] = f[ fs + 1 ]; out.point[ 2 ] = f[ fs + 2 ];
 	out.normal[ 0 ] = f[ fs + 3 ]; out.normal[ 1 ] = f[ fs + 4 ]; out.normal[ 2 ] = f[ fs + 5 ];
 	out.approachSpeed = f[ fs + 6 ];
+	out.impulse = f[ fs + 7 ];
+	out.localPointA[ 0 ] = f[ fs + 8 ]; out.localPointA[ 1 ] = f[ fs + 9 ]; out.localPointA[ 2 ] = f[ fs + 10 ];
+	out.localPointB[ 0 ] = f[ fs + 11 ]; out.localPointB[ 1 ] = f[ fs + 12 ]; out.localPointB[ 2 ] = f[ fs + 13 ];
 	return out;
 }
 
