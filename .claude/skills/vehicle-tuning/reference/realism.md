@@ -10,7 +10,7 @@ One table, shared by every car. Apply the row for the brief's level after the ca
 | `counterSteer` | 0 | 0.15 | 0.2 | 0.2 | 0.2 | set |
 | `driftGripScale` | 1 | 0.85 | 0.7 | 0.55 | 0.4 | set |
 | downforce | ×1 | ×1.5 | ×2.5 | ×4 | ×6 | multiply the car's `downforce` |
-| center of mass drop | 0 | 0.05 | 0.1 | 0.17 | 0.25 | subtract from `centerOfMassOffset` y (m); no more than the car's `comDropLimit`, and then `rollInfluence` goes up to keep the cornering roll (findings #83) |
+| center of mass drop | 0 | 0.05 | 0.1 | 0.17 | 0.25 | a standalone (`--file`) preset: subtract it from `chassis.centerOfMassOffset` y (m) for the level it is built for. A matrix car: the level's `comDrop` does it, below the car layer's `comHeight` and by no more than the car's `comDropLimit`; where the limit cuts it short the level raises `rollInfluence` to keep the cornering roll (findings #83) |
 | `selfRighting` | 0 | 1 | 6 | 8 | 10 | set |
 | `airControl` | 0 | 0.5 | 1.5 | 2.5 | 3.5 | set |
 | `airAngularDamping` | 0 | 0.5 | 2.5 | 3 | 3.5 | set |

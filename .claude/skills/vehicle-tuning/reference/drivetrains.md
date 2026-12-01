@@ -13,12 +13,13 @@ Apply after the car layer and before the realism row. Each car carries four numb
 ## RWD
 
 - One differential: wheels 2 and 3, `torqueRatio` 1, `limitedSlipRatio` = `rearLsd` (1.4 supercar with TC, 1.1 rally; 1.0 on the sports car and the GR86, which use `rearLock` instead).
-- On an asphalt car with no traction control, limit slip with `rearLock`, not `rearLsd`: `{ acceleration: 0.2 }` on the sports car, `{ acceleration: 0.3, deceleration: 0.1 }` on the GR86, `{ acceleration: 0.1 }` on the Civic's what-if RWD and AWD layouts. The ratio is all or nothing and loops the car; the lock has a middle (findings #69, #71). The rally car, which has no traction control either, keeps its ratio of 1.1 and no lock: it was not retuned.
+- On an asphalt car with no traction control, limit slip with `rearLock`, not `rearLsd`: `{ acceleration: 0.2 }` on the sports car, `{ acceleration: 0.3, deceleration: 0.1 }` on the GR86, `{ acceleration: 0.1 }` on the Civic's what-if RWD layout. The ratio is all or nothing and loops the car; the lock has a middle (findings #69, #71). The rally car, which has no traction control either, keeps its ratio of 1.1 and no lock: it was not retuned.
 - Bars as the car layer has them.
 
 ## AWD
 
 - Two differentials: wheels 0/1 with `torqueRatio` = `awdFront` and `limitedSlipRatio` = `frontLsd`; wheels 2/3 with `1 - awdFront` and `rearLsd`.
+- Each axle takes its own clutch lock: the front differential the car's `frontLock`, the rear its `rearLock`. A car that should lock both as AWD carries both (the Civic: `{ acceleration: 0.1 }` on each); the sports car and the GR86 carry only `rearLock`, so as AWD their front differential is open.
 - `centerLimitedSlipRatio` = `centerLsd` (1.25-1.4).
 - Anti-roll: front × 0.9, rear × 1.1.
 - Front shares by archetype: sports 0.4 (40/60), rally 0.5 (50/50), supercar 0.3 (30/70), hatch 0.4-0.5.
