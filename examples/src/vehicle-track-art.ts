@@ -49,10 +49,12 @@ export function applyTopoAtmosphere(
 
 /**
  * A matte material with contour lines at every `contourSpacing` metres of world height, drawn
- * in the fragment shader so they stay thin at any distance
+ * in the fragment shader so they stay thin at any distance. `hillshade` is how much darker a
+ * vertical face is than level ground: less for walls, which have no slope to show.
  */
 export function topoMaterial(
 	options: THREE.MeshStandardMaterialParameters = {},
+	hillshade = 0.35,
 ): THREE.MeshStandardMaterial {
 	const material = new THREE.MeshStandardMaterial({ roughness: 1, ...options });
 	material.onBeforeCompile = (shader) => {
@@ -82,11 +84,12 @@ export function topoMaterial(
 	float line = 1.0 - smoothstep(0.0, 1.5 * w, abs(fract(f - 0.5) - 0.5));
 	gl_FragColor.rgb = mix(gl_FragColor.rgb, contourColor, line * 0.8);
 	// Hillshade: steeper ground a little darker, so slopes read even in flat light
-	gl_FragColor.rgb *= 1.0 - 0.35 * smoothstep(0.02, 0.5, 1.0 - vUp);`,
+	gl_FragColor.rgb *= 1.0 - ${hillshade.toFixed(2)} * smoothstep(0.02, 0.5, 1.0 - vUp);`,
 			);
 	};
-	// The shader edit is the same for every topo material, so they can share one program
-	material.customProgramCacheKey = () => 'topo-contours';
+	// The shader edit is the same for every topo material with one hillshade, so they can share
+	// one program
+	material.customProgramCacheKey = () => `topo-contours-${hillshade}`;
 	return material;
 }
 

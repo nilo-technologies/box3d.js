@@ -1,5 +1,16 @@
 # Changelog
 
+## Unreleased
+
+- The vehicle showcase has a small city in its terrain menu ("Small city", `?terrain=city`), a place to test collisions between cars. Examples only: nothing in `dist/` changes.
+  - Four blocks by three of two lane streets with a parking lane along each kerb, crossings and stop lines at the 20 junctions, buildings on ten blocks, a park, a car park and a wall around it all.
+  - 46 city cars, each a wheeled vehicle on a dynamic chassis from the original presets: hatchbacks (`fwd`, 1150 kg), road cars (`awd`, 1500 kg) and, parked only, off-roaders (`offroad`, 1900 kg). 24 are parked in bays along the kerbs and 10 in the car park, on the handbrake, and 12 drive around. All of them can be hit, pushed and rolled: driven across the street into the side of a parked hatchback at 35 km/h, the 50% RWD sports car pushes it 3.1 m and both stay on their wheels.
+  - The traffic drives on the right and picks at random at each junction: straight on or a quarter circle left or right, never back. One car crosses a junction at a time, in the order the cars came up to it, and each keeps its distance from whatever is on its path ahead, your car included, with brake lights while it slows. A car that was hit drives back to the nearest lane, backs out when it is stuck against something, is put back on its wheels after 3 s on its roof, and moves to another street after 30 s behind something that will not move, but only while your car is over 60 m away. So a car left standing in a lane, or a wreck pushed into one, holds up the traffic behind it for as long as you stay near: the drivers do not overtake.
+  - B, or "put the cars back" in the new City folder, returns every city car to where it started; "traffic drives" stops the drivers where they are.
+  - `examples/scripts/vehicle-city.mjs` runs the traffic without a browser and checks that it keeps moving and touches nothing: over 15 minutes the 12 drivers cover 5.5 km or more each (23 km/h on average) with no car touching another, and the 34 parked cars end within 5 mm of where they were left. The 46 cars cost under 1 ms a step in Node. `--ram` drives a car into a parked one.
+  - With the automatic gearbox the `brake` input doubles as reverse once the car has stopped, so a car held on the brake backs away: the hatchback reaches 16 m/s backwards. The city's drivers brake down to a walking pace and stop on the handbrake, and the parked cars stand on the handbrake alone.
+  - The smoke test, in every build, checks the street grid (every junction leads on, each lane keeps right and has its opposite, no parking bay under a building), runs a minute of traffic that must touch nothing, and drives the sports car into a parked car.
+
 ## v0.8.0
 
 The mesh and landing release. A mesh can give each triangle its own material and mark its flat edges, so a box sliding over a floor of many triangles, or over the seam between two meshes, no longer catches an edge and trips; and a body dropped flat lands still instead of tipping and rocking.
