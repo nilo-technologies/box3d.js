@@ -2723,6 +2723,17 @@ async function vehicleScenarios( b3 )
 				const ratio = arcade.wheels[ 0 ].tire.lateralPeakFriction / real.wheels[ 0 ].tire.lateralPeakFriction;
 				assert.ok( Math.abs( ratio - realismLevels[ 0 ].tireGrip ) < 1e-5, `${car} ${drive}: arcade grip scale` );
 				assert.ok( arcade.chassis.centerOfMassOffset[ 1 ] < real.chassis.centerOfMassOffset[ 1 ], `${car} ${drive}: arcade center of mass is lower` );
+				// A car's comDropLimit caps how far a level lowers its center of mass, and the level
+				// makes up the cornering roll: the side forces act as far above the road (the hubs
+				// are a wheel radius above it) as they would with the whole drop
+				const layer = wheeledVehicleCars[ car ];
+				const level = realismLevels[ 0 ];
+				const drop = real.chassis.centerOfMassOffset[ 1 ] - arcade.chassis.centerOfMassOffset[ 1 ];
+				assert.ok( Math.abs( drop - Math.min( level.comDrop, layer.comDropLimit ?? Infinity ) ) < 1e-5, `${car} ${drive}: arcade center of mass drop (${drop.toFixed( 3 )} m)` );
+				const height = layer.wheelRadius + layer.comHeight;
+				const lever = ( 1 - arcade.assists.rollInfluence ) * ( height - drop );
+				assert.ok( Math.abs( lever - ( 1 - level.rollInfluence ) * ( height - level.comDrop ) ) < 1e-5, `${car} ${drive}: arcade cornering roll lever (${lever.toFixed( 3 )} m)` );
+				assert.ok( arcade.assists.rollInfluence >= level.rollInfluence && arcade.assists.rollInfluence < 1, `${car} ${drive}: arcade roll influence` );
 				// The braking assists reach the def: the car's ABS brake bias at every level, the
 				// brake and steer grip only below 100%
 				assert.equal( real.assists.brakeSteerGrip, 0, `${car} ${drive}: no brake and steer grip at 100%` );
