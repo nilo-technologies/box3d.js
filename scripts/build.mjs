@@ -871,6 +871,16 @@ for ( const re of [ /^\s*b3_getWheeledVehicleWheelLocalScratch\(\): number;\r?\n
 	tsd = tsd.replace( re, '' );
 }
 
+// The clutch type limited slip fields of a differential and the yaw damping fields of the
+// assists may be left out going in: the facade fills them with their defaults (see
+// fillDifferentials and fillAssists in src/facade.js).
+for ( const field of [ 'preloadTorque', 'accelerationLock', 'decelerationLock', 'yawDamping', 'yawDampingTime' ] )
+{
+	const re = new RegExp( `^(\\s*)${field}: number`, 'm' );
+	if ( !re.test( tsd ) ) throw new Error( `tsd: no \`${field}: number\` line to make optional: binding renamed/removed?` );
+	tsd = tsd.replace( re, `$1${field}?: number` );
+}
+
 writeFileSync( tsdPath, tsd );
 
 // Codegen the facade post-js. src/facade.js is a template: substitute the metadata

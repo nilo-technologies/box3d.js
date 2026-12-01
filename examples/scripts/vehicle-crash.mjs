@@ -232,12 +232,13 @@ function hold(car, target) {
 // Into a wall head on
 // ---------------------------------------------------------------------------
 
-export function wallHeadOn(name, kmh) {
+/** `offset` (m) starts the car that much further from the wall */
+export function wallHeadOn(name, kmh, offset = 0) {
 	const speed = kmh / 3.6;
 	const { world } = createWorld();
 	const hz = wheeledVehiclePresets[name].halfExtents[2];
 	const wall = staticBox(world, [0, 2, 0.5], [30, 2, 0.5]);
-	const car = createCar(world, name, [0, 0, -hz - 0.3 - speed * 1.2], 0, speed);
+	const car = createCar(world, name, [0, 0, -hz - 0.3 - speed * 1.2 - offset], 0, speed);
 	const track = follow(car);
 	let hit = -1;
 	let impact = 0;
@@ -289,6 +290,38 @@ export function wallHeadOn(name, kmh) {
 		/** How far from the wall the nose ends (m) */
 		rest: -end.position[2] - hz,
 		upright: track.peak.upright,
+	};
+}
+
+/**
+ * The slow hit, from four starts a quarter of a step's travel apart. 27 g stops a car from
+ * 15 km/h in 16 ms, less than a step, so how far the nose is in the wall when it has stopped goes
+ * with where in a step it met the wall (under 1 cm to 7 cm), and the crush zone pushes the car
+ * back out by how far in it is: from one start a car comes back at 1% of its speed and from 2 cm
+ * further at 28%, every car alike. One start measures that draw. The rebound here is the mean of
+ * the four, with the least and the most beside it, and the rest is the worst of them.
+ */
+export function wallHeadOnSlow(name, kmh) {
+	const travel = (kmh / 3.6) * dt;
+	const runs = [0, 0.25, 0.5, 0.75].map((part) => wallHeadOn(name, kmh, part * travel));
+	const mean = (key) => runs.reduce((sum, r) => sum + r[key], 0) / runs.length;
+	const most = (key) => runs.reduce((worst, r) => (Math.abs(r[key]) > Math.abs(worst) ? r[key] : worst), 0);
+	const shares = runs.map((r) => r.restitution);
+	return {
+		...runs[0],
+		impact: mean('impact'),
+		restitution: mean('restitution'),
+		restitutionRange: [Math.min(...shares), Math.max(...shares)],
+		rebound: mean('rebound'),
+		stopMs: most('stopMs'),
+		sunk: most('sunk'),
+		sunkTime: most('sunkTime'),
+		peakG: most('peakG'),
+		pitch: most('pitch'),
+		lift: most('lift'),
+		yaw: most('yaw'),
+		roll: most('roll'),
+		upright: Math.min(...runs.map((r) => r.upright)),
 	};
 }
 
@@ -673,8 +706,10 @@ export function judgeCrashTests(results, airControl) {
 		need(r, r.upright >= 0.9, 'tipped');
 		need(r, r.lift <= 0.3, 'left the ground');
 		// A crush zone gives back a speed, not a share: a large share of a small speed, and next
-		// to nothing of a large one
+		// to nothing of a large one. The slow hit's is a mean over where in a step it lands (see
+		// wallHeadOnSlow), and no start may come back faster than the most
 		need(r, r.restitution >= (r.impact < 60 ? 0.02 : 0.005) && r.restitution <= (r.impact < 25 ? 0.35 : 0.15), 'rebound');
+		if (r.restitutionRange) need(r, r.restitutionRange[1] <= 0.35, 'bounced');
 		need(r, Math.abs(r.yaw) <= 5, 'turned');
 	}
 	for (const r of results.glance) {
@@ -704,7 +739,7 @@ export function judgeCrashTests(results, airControl) {
 
 function printWall(r) {
 	console.log(
-		`${verdict(r)} ${r.test.padEnd(26)} | back at ${f(r.rebound)} km/h (${f(r.restitution * 100, 0)}%) | stop ${f(r.stopMs, 0)} ms, ${f(r.peakG, 0)} g, ${f(r.sunk * 100, 0)} cm in for ${f(r.sunkTime, 2)} s | pitch ${f(r.pitch)}° lift ${f(r.lift * 100, 0)} cm yaw ${f(r.yaw)}° roll ${f(r.roll)}° | rests ${f(r.rest, 2)} m off | upright ${f(r.upright, 2)}`,
+		`${verdict(r)} ${r.test.padEnd(26)} | back at ${f(r.rebound)} km/h (${f(r.restitution * 100, 0)}%${r.restitutionRange ? `, ${f(r.restitutionRange[0] * 100, 0)} to ${f(r.restitutionRange[1] * 100, 0)}% over a step` : ''}) | stop ${f(r.stopMs, 0)} ms, ${f(r.peakG, 0)} g, ${f(r.sunk * 100, 0)} cm in for ${f(r.sunkTime, 2)} s | pitch ${f(r.pitch)}° lift ${f(r.lift * 100, 0)} cm yaw ${f(r.yaw)}° roll ${f(r.roll)}° | rests ${f(r.rest, 2)} m off | upright ${f(r.upright, 2)}`,
 	);
 }
 
@@ -746,7 +781,8 @@ export function runCrashTests(name, only = null) {
 		results.hill.push(hill(name, 15, 12));
 	}
 	if (!only || only === 'wall') {
-		for (const kmh of [15, 50, 100, 160]) results.wall.push(wallHeadOn(name, kmh));
+		// Under 25 km/h the stop is shorter than a step
+		for (const kmh of [15, 50, 100, 160]) results.wall.push(kmh < 25 ? wallHeadOnSlow(name, kmh) : wallHeadOn(name, kmh));
 	}
 	if (!only || only === 'glance') {
 		for (const [kmh, angle] of [

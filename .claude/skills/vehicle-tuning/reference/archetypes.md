@@ -33,7 +33,7 @@ Starting ranges for the car layer at 100% realism, and the targets the metrics s
 | tire peak slip, lateral peak angle | 0.12, 16° (rear 12°) | 0.18, 14.5° (rear 11.5°) | 0.09, 8.5° (rear 7.5°) | 0.1, 7° |
 | tire slide slip, lateral slide angle | 0.4, 38° | 0.6, 30° (gravel: broad, late) | 0.35, 18° | 0.4, 18° |
 | tire μ (lat peak / lat slide); on the sports car, what is left at high sliding speed | 1.05 / 1.05, rear 1.05 / 1.155; AWD rear ×0.985; rear ×0.99 at 50% (`rearGrip`) | 1.00 / 1.00, rear 1.05 / 1.155 | 1.25 / 1.25, rear 1.25 / 1.375 | 1.02 / 0.90 |
-| longitudinal peak / slide; on the sports car, what is left at high sliding speed | 0.97 / 0.895 | 1.05 / 0.97 | 1.30 / 1.20 | 1.08 / 0.92 |
+| longitudinal peak / slide; on the sports car, what is left at high sliding speed | 0.92 / 0.849, rear 1.2 / 1.1 (findings #79) | 1.05 / 0.97 | 1.30 / 1.20 | 1.08 / 0.92 |
 | `slideSpeedGrip`, `slideSpeedReference` (grip that rises as the patch slides slower, findings #70) | 0.3, 5 m/s | 0 (failed `--perturb` with it) | 0 (changed the car at speed, failed `--perturb`) | 0 (not tuned) |
 | torque (N·m) at rpm | 400-490 at 5000 (the sports car: 486 at 5000, 370 hp at 6900) | 380-420 at 4000 | 650-770 at 6000 | 380-420 at 3000 (turbo) |
 | max rpm | 7000-7500 | 7500 | 8500 | 6500-7000 |
@@ -43,7 +43,7 @@ Starting ranges for the car layer at 100% realism, and the targets the metrics s
 | shift time, clutch take up (s), rev match | 0.3, 0.25, on | 0.3, 0.25, on | 0.3, 0.25, on | not tuned (0.08-0.12 s and off before these settings) |
 | top speed is set by | drag | gearing (6th at the limiter ≈ 210 km/h) | drag | drag |
 | engine inertia | 0.2 | 0.12 | 0.15 | 0.15-0.2 |
-| anti-roll F/R (N/m) | 20000 / 16000 | 18000 / 13500 | 30000 / 26000 | 20000 / 14000 |
+| anti-roll F/R (N/m) | 28000 / 6000 (most at the front, to keep load on the inside rear wheel: findings #72) | 18000 / 13500 | 30000 / 26000 | 20000 / 14000 |
 | brakes F/R (N·m) | 2400 / 783 | 2580 / 1680 | 2400 / 1500 | 1800 / 1200 |
 | handbrake (N·m) | 2175 | 4480 (hydraulic) | 2000-2200 | 2500 |
 | steering lock, speedReference, `counterSteerLock` | 40°, 14.5, 0.5 | 38°, 15, 0.5 | 32°, 15, 0.5 | 35°, 11, 0 |
