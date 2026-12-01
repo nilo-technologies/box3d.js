@@ -4,7 +4,7 @@
 // encodes a video. window.crashVideo.advance() draws the next frame and returns false at the end.
 
 import Box3D from 'box3d.js/inline';
-import { createWheeledVehicleChassis, wheeledVehiclePresets } from 'box3d.js/wheeled-vehicles';
+import { createWheeledVehicleChassis, wheeledVehicleCabin, wheeledVehiclePresets } from 'box3d.js/wheeled-vehicles';
 import * as THREE from 'three';
 
 const b3 = await Box3D();
@@ -53,6 +53,7 @@ function createSide(after) {
 	sun.shadow.camera.top = 30;
 	sun.shadow.camera.bottom = -30;
 	sun.shadow.camera.far = 120;
+	sun.shadow.camera.updateProjectionMatrix();
 	scene.add(sun, sun.target);
 
 	const groundDef = b3.b3DefaultBodyDef();
@@ -109,8 +110,11 @@ function createSide(after) {
 				group.add(mesh);
 			};
 			add(hx * 2, hy * 2, hz * 2, 0, 0, 0, body);
-			add(hx * 1.75, hy * 1.6, hz, 0, hy + hy * 0.8, -hz * 0.12, materials.glass);
-			add(hx * 1.6, 0.05, hz * 0.9, 0, hy + hy * 1.6 + 0.025, -hz * 0.12, body);
+			// The cabin the collision body has
+			const cabin = { ...wheeledVehicleCabin, ...preset.cabin };
+			const cabinHeight = hy * cabin.height;
+			add(hx * 2 * cabin.width, cabinHeight, hz * cabin.length, 0, hy + cabinHeight / 2, hz * cabin.center, materials.glass);
+			add(hx * 1.6, 0.05, hz * cabin.length * 0.9, 0, hy + cabinHeight + 0.025, hz * cabin.center, body);
 			add(hx * 2.02, hy * 0.5, 0.12, 0, -hy * 0.35, hz + 0.02, materials.trim);
 			add(hx * 2.02, hy * 0.5, 0.12, 0, -hy * 0.35, -hz - 0.02, materials.trim);
 			scene.add(group);
@@ -203,8 +207,8 @@ const RUN = 1.3;
 
 /**
  * The clips. `build(side)` places the wall or the other car and returns the car to watch.
- * The camera sits at `eye` from the point it looks at: the car plus `look` when `follow` (the
- * point between the side's cars with 'both'), else `look` itself.
+ * With `follow` the camera looks at the car plus `look` (the point between the side's cars with
+ * 'both') from `eye` away from that point. Without it, `eye` and `look` are places in the world.
  */
 const clips = [
 	{
@@ -321,8 +325,8 @@ function draw(frame) {
 		} else if (clip.follow) target.set(car.position.x + clip.look[0], clip.look[1], car.position.z + clip.look[2]);
 		else target.set(...clip.look);
 		if (clip.readHit) car = side.cars[0];
-		eye.set(target.x + clip.eye[0], clip.eye[1], target.z + clip.eye[2]);
-		if (!clip.follow) eye.set(...clip.eye);
+		if (clip.follow) eye.set(target.x + clip.eye[0], clip.eye[1], target.z + clip.eye[2]);
+		else eye.set(...clip.eye);
 		camera.position.copy(eye);
 		camera.lookAt(target);
 		side.sun.position.set(target.x - 14, 30, target.z - 10);

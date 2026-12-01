@@ -1137,6 +1137,12 @@ export const wheeledVehicleBodyMaterial = { friction: 0.15, restitution: 0.05 };
  */
 export const wheeledVehicleBodyCrush = { g: 27, depth: 0.4, reboundSpeed: 1.2 };
 
+/**
+ * The cabin of a car that does not give its own, in units of the body's half extents: as long as
+ * half the body and 87.5% as wide, 1.6 half heights tall, its center a little behind the middle.
+ */
+export const wheeledVehicleCabin = { length: 1, width: 0.875, height: 1.6, center: -0.12 };
+
 /** Convex hull of 2D points (monotone chain), counter clockwise */
 function hull2(points) {
 	const sorted = [...points].sort((a, b) => a[0] - b[0] || a[1] - b[1]);
@@ -1192,7 +1198,7 @@ function cutHull(points, at, front) {
  */
 export function wheeledVehicleBodyShape(def, halfExtents, options = {}) {
 	const [hx, hy, hz] = halfExtents;
-	const cabin = { length: 1, width: 0.875, height: 1.6, center: -0.12, ...options.cabin };
+	const cabin = { ...wheeledVehicleCabin, ...options.cabin };
 	const { approach = 15, breakover = 20 } = options;
 	const wheels = def.wheels.slice(0, def.wheelCount);
 
@@ -1355,6 +1361,8 @@ export function createWheeledVehicleChassis(b3, bodyId, preset, options = {}) {
 
 	const shapes = [];
 	if (options.box) {
+		// The plain box is rigid, also when the caller's shape definition came with a crush zone
+		shapeDef.crush = rigid;
 		shapes.push(b3.b3CreateBoxShape(bodyId, shapeDef, hx, hy, hz));
 	} else {
 		for (const [points, partCrush] of [

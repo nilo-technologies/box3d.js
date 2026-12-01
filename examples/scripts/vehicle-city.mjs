@@ -129,7 +129,9 @@ export function driveCity(options = {}) {
 
 	const distance = drivers.map(() => 0);
 	// Where each car is after the step just taken: the traffic's own car.x, car.z and car.yaw are
-	// read before it
+	// read before it. Each car counts as a box as wide as its tires over its whole length. The body
+	// is narrower than that at the nose and the tail, so this counts a touch a little early there
+	// and never misses one: the count is an upper bound.
 	const pose = cars.map((car) => {
 		const [, hy, hz] = car.halfExtents;
 		const body = wheeledVehicleBodyShape(wheeledVehiclePresets[car.name].apply(api.b3DefaultWheeledVehicleDef()), car.halfExtents);

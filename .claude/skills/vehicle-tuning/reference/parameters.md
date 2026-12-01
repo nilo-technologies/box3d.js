@@ -113,7 +113,7 @@ Traction control and the clutch launch floor both see the boosted torque. With t
 | `downforce` | 1.5 | Force = downforce × forward speed², applied at the center of mass (no aero balance). Real cars: 0.1-0.3 road, 0.5-1 supercar. |
 | `drag` | 0.6 | Force = drag × speed². Real cars: ½ρ·Cd·A ≈ 0.35-0.45. |
 | `rollInfluence` | 0.25 | Raises the point where lateral tire forces act toward the center of mass height. 0 is physical, 1 removes cornering roll. It does not add grip, and it takes load off the outside wheels, which under braking in a turn lets the outside rear lock and spins the car (0.35 and up on the sports car, findings #30). |
-| `airControl`, `airAngularDamping` | 1, 2 | Rotation from input and damping while all wheels are in the air. The throttle pitches the nose down, so a jump taken flat out lands on the nose unless `createAirLeveling` (in `box3d.js/wheeled-vehicles`) is called before each step; its pull is 12 times `airControl`. |
+| `airControl`, `airAngularDamping` | 1, 2 | Rotation from input and damping while all wheels are in the air. The throttle pitches the nose down, so a jump taken flat out lands on the nose unless `createAirLeveling` (in `box3d.js/wheeled-vehicles`) is called before each step. Its pull is 12 times `airControl`, so at `airControl` 0 (100% realism) it does nothing, and nor does the throttle. |
 | `selfRighting` | 3 | Roll-only righting while partly grounded and rolled past 0.3 rad, or 3x as strong once stuck (on the side or roof and slow for 0.5 s). 0 disables. |
 | `maxTiltAngle` | 0 | Stops angular velocity that tilts the car past this angle. 0 disables. |
 | `stickyTire`, `stickySpeed`, `stickyTime` | true, 0.25, 0 | Holds the car still at very low speed with no throttle; needed to park on slopes. |

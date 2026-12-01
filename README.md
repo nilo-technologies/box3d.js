@@ -1208,13 +1208,16 @@ A contact between rigid shapes stops what hits it within one step. `b3ShapeDef.c
 ```ts
 // A crush zone: against static bodies the shape pushes with at most `force` (N), so a hard
 // hit slows its body over up to `depth` (m) of overlap instead of stopping it within one
-// step, then pushes it back out at up to `reboundSpeed` (m/s). 200 m/s^2 here.
+// step, then pushes it back out at up to `reboundSpeed` (m/s).
 const bumperDef = b3.b3DefaultShapeDef();
-bumperDef.crush = { force: 200 * b3.b3Body_GetMass(body), depth: 0.3, reboundSpeed: 1 };
+bumperDef.crush = { force: 20000, depth: 0.3, reboundSpeed: 1 };
 const bumper = b3.b3CreateBoxShape(body, bumperDef, 0.5, 0.2, 0.2);
-// Or on a shape that exists; a force of 0 makes it rigid again
+// Or on a shape that exists. The force over the body's mass is how hard the zone slows it:
+// 200 m/s^2 here, with the mass read once every shape is on the body.
+b3.b3Shape_SetCrush(bumper, { force: 200 * b3.b3Body_GetMass(body), depth: 0.3, reboundSpeed: 1 });
+b3.b3Shape_GetCrush(bumper).depth; // 0.3
+// A force of 0 makes the shape rigid again
 b3.b3Shape_SetCrush(bumper, { force: 0, depth: 0, reboundSpeed: 0 });
-b3.b3Shape_GetCrush(bumper).force; // 0
 ```
 
 ## Joints
@@ -1558,7 +1561,7 @@ console.log(`boost +${(b3.b3WheeledVehicle_GetState(vehicle).boost * 100).toFixe
 
 `box3d.js/wheeled-vehicles` exports ready tuned cars: the four original presets (`fwd` hatchback, `rwd` sports car, `awd` road car, `offroad`) and 45 matrix presets: a sports car, a rally car and a supercar, each at five realism levels (100, 75, 50, 25 and 0 for arcade) and each as FWD, RWD or AWD, named `<car>-<realism>-<drive>`, for example `rally-50-awd`. They are built in layers: the car (`wheeledVehicleCars`), then the drivetrain (`drivetrainLayers`), then a realism table shared by every car (`realismLevels`), then an optional turbo type (`turboTypes`). It is plain JavaScript with no imports, so it also runs in Node. The presets are tuned for keyboard players driving through `createSteeringLimiter`, a driver aid applied to the steer input that caps the steer angle near the front tires' grip limit (tighter while braking); without it, full lock at speed can spin the less realistic cars.
 
-A preset's `halfExtents` is the box its inertia is tuned with, not what the car should collide as. `createWheeledVehicleChassis` gives the chassis body four hulls in its place: the nose, middle and tail of a body as wide as the tires' outer faces (a wheel that reaches into a wall or another car is taken to be standing on it, which throws the car into the air), with its corners and lower edges cut, sides that start just under the center of mass so a hit from the side does not tip the car and a floor that clears a 20° crest, and a cabin. The nose and the tail are crush zones (`b3ShapeDef.crush`, a `b3ShapeCrush`): against a wall or anything else static they push with a limited force, so the car is slowed over up to 0.4 m and comes back at about 1 m/s, instead of stopping within one step. Into a wall at 50 km/h that takes 67 ms at 26 g. Bodywork has a friction of 0.15, so the car slides along a wall. The body keeps the mass data of the box, so the car drives the same. `createAirLeveling` returns a function to call before each world step: while every wheel is off the ground it turns the car toward the slope it is about to land on, as strongly as the car's own air control (not at all at 100% realism). Without it the throttle held through a jump pitches the nose down and the car lands on it.
+A preset's `halfExtents` is the box its inertia is tuned with, not what the car should collide as. `createWheeledVehicleChassis` gives the chassis body four hulls in its place: the nose, middle and tail of a body as wide as the tires' outer faces (a wheel that reaches into a wall or another car is taken to be standing on it, which throws the car into the air), with its corners and lower edges cut, sides that start just under the center of mass so a hit from the side does not tip the car and a floor that clears a 20° crest, and a cabin. The nose and the tail are crush zones (`b3ShapeDef.crush`, a `b3ShapeCrush`): against a wall or anything else static they push with a limited force (27 g of the car's mass, `wheeledVehicleBodyCrush`), so the car is slowed over up to 0.4 m and comes back at up to 1.2 m/s, instead of stopping within one step. Into a wall at 50 km/h the sports car is stopped over 67 ms at 26 g, 0.34 m in; over the 49 presets that is 50 to 67 ms and 26 to 49 g. Bodywork has a friction of 0.15, so the car slides along a wall. The body keeps the mass data of the box, so the car drives the same. `createAirLeveling` returns a function to call before each world step: while every wheel is off the ground it turns the car toward the slope it is about to land on, with a pull of 12 times the car's own air control (so not at all at 100% realism, which has none). Without it the throttle held through a jump pitches the nose down and the car lands on it.
 
 ```ts
 // box3d.js/wheeled-vehicles has ready tuned cars. A preset tunes a b3DefaultWheeledVehicleDef() and gives the

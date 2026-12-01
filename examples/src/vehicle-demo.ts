@@ -24,6 +24,7 @@ import {
 	turboGain,
 	type WheeledVehiclePresetName,
 	type WheeledVehicleTurboName,
+	wheeledVehicleCabin,
 	wheeledVehiclePresets,
 } from 'box3d.js/wheeled-vehicles';
 import * as THREE from 'three';
@@ -582,10 +583,7 @@ export async function runWheeledVehicleDemo(
 		addBox(hx * 2, hy * 2, hz * 2, 0, 0, 0, paint);
 		// The cabin the collision body has (see createWheeledVehicleChassis)
 		const cabin = {
-			length: 1,
-			width: 0.875,
-			height: 1.6,
-			center: -0.12,
+			...wheeledVehicleCabin,
 			...wheeledVehiclePresets[name].cabin,
 		};
 		const cabinLength = hz * cabin.length;

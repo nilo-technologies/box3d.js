@@ -254,7 +254,7 @@ const controllerTips: Record<string, Record<string, string>> = {
 			'Rotation from driver input while all wheels are in the air (rad/s squared)',
 		airAngularDamping: 'Damps spinning while all wheels are in the air (1/s)',
 		airLeveling:
-			'Driver aid: turns the car in the air toward the ground it will land on, as strongly as its air control. Without it, the throttle held through a jump lands the car on its nose.',
+			'Driver aid: turns the car in the air toward the ground it will land on, with a pull of 12 times its air control (none without air control). Without it, the throttle held through a jump lands the car on its nose.',
 		selfRighting:
 			'Roll only torque that turns the car back onto its wheels while partly grounded, or when stuck on its side or roof',
 		maxTiltAngle:

@@ -35,6 +35,9 @@ export interface WheeledVehicleCabin {
 	center?: number;
 }
 
+/** The cabin of a car that does not give its own: length 1, width 0.875, height 1.6, center -0.12 */
+export const wheeledVehicleCabin: Required<WheeledVehicleCabin>;
+
 export interface WheeledVehiclePreset {
 	title: string;
 	/**
