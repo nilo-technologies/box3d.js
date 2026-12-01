@@ -6,7 +6,9 @@ import {
 	createAirLeveling,
 	createPresetWheeledVehicleDef,
 	createSteeringLimiter,
+	createSteeringSmoother,
 	createWheeledVehicleChassis,
+	wheeledVehiclePresets,
 } from 'box3d.js/wheeled-vehicles';
 
 const b3: Box3DModule = await Box3D();
@@ -33,9 +35,11 @@ vehicleDef.chassisId = chassis;
 vehicleDef.engine.maxTorque = 420;
 vehicleDef.assists.abs = true;
 
-// Make it all wheel drive: 40% of the torque to the front axle, 60% to the rear
+// Make it all wheel drive: 40% of the torque to the front axle, 60% to the rear. The front
+// differential is open. The rear is a limited slip: the wheel with grip gets up to 30% of the
+// drive more than the one that spins (preloadTorque, accelerationLock and decelerationLock are 0 when left out).
 vehicleDef.drivetrain.differentials[0] = { leftWheel: 0, rightWheel: 1, torqueRatio: 0.4, leftRightSplit: 0.5, limitedSlipRatio: 1 };
-vehicleDef.drivetrain.differentials[1] = { leftWheel: 2, rightWheel: 3, torqueRatio: 0.6, leftRightSplit: 0.5, limitedSlipRatio: 1.3 };
+vehicleDef.drivetrain.differentials[1] = { leftWheel: 2, rightWheel: 3, torqueRatio: 0.6, leftRightSplit: 0.5, limitedSlipRatio: 1, accelerationLock: 0.3 };
 vehicleDef.drivetrain.differentialCount = 2;
 
 const vehicle = b3.b3CreateWheeledVehicle(world, vehicleDef);
@@ -197,12 +201,15 @@ const superDef = buildWheeledVehiclePreset(b3, 'super', 25, 'rwd', 'parallel');
 superDef.assists.abs = true;
 applyTurbo(superDef, 'supercharger'); // swaps the forced induction, keeping the rated peak torque
 
-// The presets are tuned to be driven through the steering limiter, a driver aid for keyboard
-// input: it caps the steer angle near the front tires' grip limit, tighter while braking
+// The presets are tuned to be driven through two driver aids for keyboard input. The smoother
+// eases the steer input toward the key, so the car turns in gently instead of in one step; the
+// limiter caps the steer angle near the front tires' grip limit, tighter while braking.
+const smoothSteer = createSteeringSmoother();
 const limitSteer = createSteeringLimiter(b3);
 const rallySteering = b3.b3WheeledVehicle_GetSteering(rally);
 const keys = { forward: 1, brake: 0, steer: 1, handbrake: 0 }; // W and D held
 const rallyWheels = rallyDef.wheels.slice(0, rallyDef.wheelCount);
-const steer = limitSteer(rallyChassis, rallySteering, rallyWheels, keys.steer, keys.brake);
+const eased = smoothSteer(keys.steer, 1 / 60); // once per step, with the step's length
+const steer = limitSteer(rallyChassis, rallySteering, rallyWheels, eased, keys.brake);
 b3.b3WheeledVehicle_SetInput(rally, { ...keys, steer });
 /* SNIPPET_END: presets */

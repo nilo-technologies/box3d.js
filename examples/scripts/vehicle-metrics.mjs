@@ -4,7 +4,7 @@
 //
 //   node examples/scripts/vehicle-metrics.mjs --preset rally-50-awd
 //   node examples/scripts/vehicle-metrics.mjs --car super            all 15 supercar presets
-//   node examples/scripts/vehicle-metrics.mjs --all                  all 45 matrix presets
+//   node examples/scripts/vehicle-metrics.mjs --all                  all 75 matrix presets (sports, rally, super, gr86 and ek9)
 //   node examples/scripts/vehicle-metrics.mjs --file my-car.mjs      a preset module (see below)
 //   add --json for machine readable output, --quick to skip the top speed run, --perturb
 //   to rerun each car with the mass 3% and the tire grip 2% off each way, and --turbo <type>
@@ -12,7 +12,7 @@
 //
 // A --file module exports `preset` ({ title, halfExtents, apply(def) }, the same shape as the
 // entries in src/wheeled-vehicles.js) and `target`
-// ({ archetype: 'sports' | 'rally' | 'super' | 'hatch', realism: 100 | 75 | 50 | 25 | 0,
+// ({ archetype: 'sports' | 'rally' | 'super' | 'gr86' | 'ek9' | 'hatch', realism: 100 | 75 | 50 | 25 | 0,
 // drive: 'fwd' | 'rwd' | 'awd' }).
 //
 // Every test runs on flat ground with the default shape friction (0.6, the tire reference).
@@ -26,14 +26,15 @@ const { default: Box3D } = await import(new URL('dist/box3d.mjs', root).href);
 const presetsModule = await import(
 	new URL('src/wheeled-vehicles.js', root).href
 );
-const { wheeledVehiclePresets, realismLevels, turboTypes, applyTurbo, createSteeringLimiter } = presetsModule;
+const { wheeledVehiclePresets, realismLevels, turboTypes, applyTurbo, createSteeringLimiter, createSteeringSmoother } =
+	presetsModule;
 
 // ---------------------------------------------------------------------------
 // Targets
 // ---------------------------------------------------------------------------
 
 // Ranges at 100% realism, from published figures for real cars of each class.
-// zeroTo100 (s) per drivetrain, topSpeed (km/h), braking 100-0 (m), lateralG (g at 70 km/h).
+// zeroTo100 (s) per drivetrain, topSpeed (km/h), braking 100-0 (m), lateralG (g at 60 mph).
 export const archetypes = {
 	sports: {
 		title: 'front engine sports coupe (Cayman GTS, M2 class)',
@@ -64,6 +65,37 @@ export const archetypes = {
 		lateralG: [1.1, 1.4],
 		stepRoll: [0.7, 3],
 	},
+	// One car, not a class: Toyota's own figures for the six speed manual (6.3 s to 100 km/h,
+	// 226 km/h) and a road test's 156 ft from 70 mph, which is 37.5 m from 100 km/h (Car and
+	// Driver, 2022, on Michelin Pilot Sport 4 tires), each with a few percent either side. The
+	// braking range reaches 44 m for the AWD car, which stops 1.4 m longer. FWD and AWD are
+	// what-ifs with no figures to match: FWD loses its launch, AWD gains one.
+	// The lateral figure is not the real car's: that road test read 0.98 g on the skidpad, and
+	// the car is set to 1.5 g at 60 mph because that was asked for. The floor is 15% under it:
+	// the FWD car reads 1.39 g on the same tires and the AWD car 1.44 g.
+	gr86: {
+		title: 'Toyota GR86, six speed manual',
+		zeroTo100: { fwd: [6.2, 8.2], rwd: [5.9, 6.7], awd: [5.0, 6.5] },
+		topSpeed: [220, 232],
+		braking: [36, 44],
+		lateralG: [1.28, 1.55],
+		stepRoll: [1.4, 4],
+	},
+	// One car, and a front wheel drive one: the figures quoted for the EK9 are 6.6 s to 100 km/h
+	// and 225 km/h. RWD and AWD are what-ifs, with ranges around what the car reads as each
+	// (6.9 and 6.5 s): the engine, not the grip, sets most of its launch. No braking distance was found
+	// for it, so that range is the GR86's moved 1 to 2 m shorter, around the 33.2 m this lighter
+	// car stops in on a tire of the same kind. The lateral figure
+	// is not the real car's: it is set to 1.5 g at 60 mph because that was asked for, and the
+	// floor is low enough for the three layouts to read a few percent apart.
+	ek9: {
+		title: 'Honda Civic Type R (EK9), five speed manual',
+		zeroTo100: { fwd: [6.2, 7.2], rwd: [6.0, 7.1], awd: [5.8, 6.9] },
+		topSpeed: [219, 231],
+		braking: [34, 43],
+		lateralG: [1.28, 1.55],
+		stepRoll: [1.4, 4],
+	},
 	hatch: {
 		title: 'hot hatch (Golf GTI, Civic Type R class)',
 		zeroTo100: { fwd: [5.6, 7.2], rwd: [5.4, 7.0], awd: [4.8, 6.2] },
@@ -90,8 +122,9 @@ export const realismTargets = {
 };
 
 // Keyboard moves a forgiving car (50% realism and below) must survive: the peak sideslip in each
-// stays under this many degrees. The steer input goes through createSteeringLimiter, the driver aid
-// the presets ship with, as it does for a keyboard player in the examples.
+// stays under this many degrees. The steer input goes through createSteeringSmoother and
+// createSteeringLimiter, the driver aids the presets ship with, as it does for a keyboard player
+// in the examples.
 export const forgivingSlip = 25;
 
 export function targetRanges({ archetype, realism, drive }) {
@@ -385,10 +418,17 @@ function testShifts(preset) {
 	return { shiftRpm: median, shiftShare: median / car.def.engine.maxRpm, shiftCount: rpms.length };
 }
 
-// Steady speed, steering ramped from straight to half lock over 6 s. Lateral acceleration is
-// speed times yaw rate, averaged over 0.5 s, and only counts while the car is not sliding
-// sideways.
-function testLateral(preset, kmhTarget = 70) {
+// The lateral test, the way Forza Horizon rates a car: the speed is fixed and the turn tightens
+// until the tires are past their peak, where a skidpad fixes the circle and raises the speed.
+// Twice: at 60 mph, where the tires and the suspension are nearly all there is, and at 120 mph,
+// where downforce shows. The steering ramps from straight to half lock over 6 s while a speed
+// controller holds the speed. Lateral acceleration is the speed times the rate the car's path
+// turns at, averaged over 0.5 s, and only counts while the car is not sliding sideways: the
+// figure is the highest it reads.
+export const lateralSpeeds = { low: 60 * 1.609344, high: 120 * 1.609344 };
+
+// NaN when the car does not reach the speed within `timeout` seconds
+function testLateralAt(preset, kmhTarget, timeout = 20) {
 	const car = settled(preset);
 	// Speed sensitive steering would cap the angle below what the tires need at the limit, so
 	// this measures the tires with the full steering lock available
@@ -397,10 +437,16 @@ function testLateral(preset, kmhTarget = 70) {
 	b3.b3WheeledVehicle_SetSteering(car.vehicle, steering);
 	const target = kmhTarget / kmh;
 	let t = 0;
-	while (readState(car.vehicle).speed < target && t < 20) {
-		b3.b3WheeledVehicle_SetInput(car.vehicle, holdSpeed(car, target));
+	// Up to the speed aiming a little past it: the controller eases off as it nears its target,
+	// and a car with little power to spare would take the rest of the minute over the last km/h
+	while (readState(car.vehicle).speed < target && t < timeout) {
+		b3.b3WheeledVehicle_SetInput(car.vehicle, holdSpeed(car, target + 1.5));
 		step(car);
 		t += dt;
+	}
+	if (readState(car.vehicle).speed < target) {
+		b3.b3DestroyWorld(car.world);
+		return Number.NaN;
 	}
 	for (let i = 0; i < 60; i++) {
 		b3.b3WheeledVehicle_SetInput(car.vehicle, holdSpeed(car, target));
@@ -409,12 +455,20 @@ function testLateral(preset, kmhTarget = 70) {
 	const window = [];
 	let peak = 0;
 	const frames = 6 / dt;
+	b3.b3Body_GetLinearVelocity(vel, car.chassis);
+	let course = Math.atan2(vel[0], vel[2]);
 	for (let i = 0; i < frames; i++) {
 		b3.b3WheeledVehicle_SetInput(car.vehicle, holdSpeed(car, target, (0.5 * i) / frames));
 		step(car);
 		b3.b3Body_GetLinearVelocity(vel, car.chassis);
-		b3.b3Body_GetAngularVelocity(ang, car.chassis);
-		const g = (Math.hypot(vel[0], vel[2]) * Math.abs(ang[1])) / 9.81;
+		// How fast the path turns, not how fast the car does: as the tail starts to step out the
+		// car yaws faster than its path curves, and speed times yaw rate reads grip that is not there
+		const next = Math.atan2(vel[0], vel[2]);
+		let turned = next - course;
+		if (turned > Math.PI) turned -= 2 * Math.PI;
+		if (turned < -Math.PI) turned += 2 * Math.PI;
+		course = next;
+		const g = (Math.hypot(vel[0], vel[2]) * Math.abs(turned)) / dt / 9.81;
 		window.push(sideslip(car.chassis) < 12 ? g : 0);
 		if (window.length > 30) window.shift();
 		if (window.length === 30) {
@@ -422,7 +476,16 @@ function testLateral(preset, kmhTarget = 70) {
 		}
 	}
 	b3.b3DestroyWorld(car.world);
-	return { lateralG: peak };
+	return peak;
+}
+
+// `lateralG` is the 60 mph figure, the one the targets are for. `lateralGHigh` is the 120 mph
+// one: NaN for a car that does not get there in a minute, and when `quick` skips it.
+function testLateral(preset, quick = false) {
+	return {
+		lateralG: testLateralAt(preset, lateralSpeeds.low),
+		lateralGHigh: quick ? Number.NaN : testLateralAt(preset, lateralSpeeds.high, 60),
+	};
 }
 
 // 120 km/h, then the keyboard player's move: full steer with the throttle held for 3 s
@@ -495,6 +558,7 @@ const keyboardMoves = {
 };
 
 const limitSteer = createSteeringLimiter(b3);
+const smoothSteer = createSteeringSmoother();
 
 function testKeyboard(preset) {
 	const out = {};
@@ -512,11 +576,12 @@ function testKeyboard(preset) {
 			step(car);
 		}
 		let slip = 0;
+		smoothSteer.reset();
 		const steering = b3.b3WheeledVehicle_GetSteering(car.vehicle);
 		const wheels = car.def.wheels.slice(0, car.def.wheelCount);
 		for (let i = 0; i < seconds / dt; i++) {
 			const keys = script(i * dt);
-			keys.steer = limitSteer(car.chassis, steering, wheels, keys.steer, keys.brake);
+			keys.steer = limitSteer(car.chassis, steering, wheels, smoothSteer(keys.steer, dt), keys.brake);
 			b3.b3WheeledVehicle_SetInput(car.vehicle, keys);
 			step(car);
 			// Stopped: held brake selects reverse, and a car reversing reads as 180 degrees of
@@ -642,7 +707,7 @@ export function measure(preset, { quick = false } = {}) {
 		...launch,
 		...(quick ? { topSpeed: Number.NaN, topSpeedUpright: 1 } : testTopSpeed(preset)),
 		...testShifts(preset),
-		...testLateral(preset),
+		...testLateral(preset, quick),
 		...testStepSteer(preset),
 		...testKeyboard(preset),
 		...testHandbrake(preset),
@@ -810,7 +875,7 @@ if (isMain) {
 		jobs.push({ name: path.basename(args.file), preset: mod.preset, target });
 	}
 	if (jobs.length === 0) {
-		console.error('usage: vehicle-metrics.mjs --preset <name> | --car <sports|rally|super> | --all | --file <module> [--json] [--quick] [--perturb] [--turbo <type>]');
+		console.error('usage: vehicle-metrics.mjs --preset <name> | --car <sports|rally|super|gr86|ek9> | --all | --file <module> [--json] [--quick] [--perturb] [--turbo <type>]');
 		process.exit(2);
 	}
 
@@ -857,7 +922,7 @@ if (isMain) {
 			const failed = checks.filter((c) => !c.pass);
 			const m = metrics;
 			console.log(
-				`${failed.length ? 'FAIL' : 'pass'} ${job.name.padEnd(24)} 0-100 ${m.zeroTo100.toFixed(2)} s | top ${args.quick ? 'skipped' : `${m.topSpeed.toFixed(0)} (gear ${m.topGear}, ${m.topRpm.toFixed(0)} rpm)`} | brake ${m.braking.toFixed(1)} m | lat ${m.lateralG.toFixed(2)} g | step roll ${m.stepRoll.toFixed(1)} slip ${m.stepSideslip.toFixed(0)} turn ${m.stepTurnG.toFixed(2)} g${m.flipped ? ' FLIP' : ''} | keys ${Object.keys(keyboardMoves).map((k) => m[`${k}Slip`].toFixed(0)).join('/')} deg | hb ${m.handbrakeYaw.toFixed(0)} deg ${m.handbrakeRate.toFixed(0)} deg/s | side ${m.sideRighted ? 'rights' : 'stays'} roof ${m.roofRighted ? 'rights' : 'stays'} | rough ${m.roughUpright.toFixed(2)} | ride ${m.rideHeight.toFixed(2)}`,
+				`${failed.length ? 'FAIL' : 'pass'} ${job.name.padEnd(24)} 0-100 ${m.zeroTo100.toFixed(2)} s | top ${args.quick ? 'skipped' : `${m.topSpeed.toFixed(0)} (gear ${m.topGear}, ${m.topRpm.toFixed(0)} rpm)`} | brake ${m.braking.toFixed(1)} m | lat ${m.lateralG.toFixed(2)} g${args.quick ? '' : ` (${Number.isFinite(m.lateralGHigh) ? m.lateralGHigh.toFixed(2) : 'n/a'} at 120 mph)`} | step roll ${m.stepRoll.toFixed(1)} slip ${m.stepSideslip.toFixed(0)} turn ${m.stepTurnG.toFixed(2)} g${m.flipped ? ' FLIP' : ''} | keys ${Object.keys(keyboardMoves).map((k) => m[`${k}Slip`].toFixed(0)).join('/')} deg | hb ${m.handbrakeYaw.toFixed(0)} deg ${m.handbrakeRate.toFixed(0)} deg/s | side ${m.sideRighted ? 'rights' : 'stays'} roof ${m.roofRighted ? 'rights' : 'stays'} | rough ${m.roughUpright.toFixed(2)} | ride ${m.rideHeight.toFixed(2)}`,
 			);
 			for (const c of failed) console.log(`       x ${c.name}: ${c.detail}`);
 		}

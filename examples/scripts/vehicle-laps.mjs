@@ -11,7 +11,7 @@
 //
 // The autopilot steers at a point ahead on the centreline and plans its speed from the corners
 // ahead: as fast as the tires grip and the speed sensitive steering can turn, allowing for the
-// braking distance. It eases off the throttle when the driven wheels spin, as a player would
+// braking distance, with braking and cornering sharing the tires. It eases off the throttle when the driven wheels spin, as a player would
 // without traction control. Each track has an advisory speed for its bump section: the circuit's
 // bumps are taken flat out, the stage's whoops and jump at 60 km/h. A point to point track (the
 // downhill and uphill runs) is one run from its start line to its finish line.
@@ -19,6 +19,10 @@
 // With --keys it drives as a keyboard player does, with the same plan: full lock (A or D) while
 // the heading to the point ahead is off by more than 2 degrees, through createSteeringLimiter as
 // in the examples, and full throttle (W) or full brake (S), nothing in between.
+//
+// A tire with slide speed grip (b3WheeledVehicleTire slideSpeedGrip) grips harder the slower its
+// contact patch slides, so the corner speeds are planned with the side grip the car has at
+// that speed.
 //
 // With --line it follows the track's racing line (track.racingLine) and holds its speed plan
 // (racingLineSpeeds) as well. There is no spare road beside that line, so it steers as a path
@@ -30,10 +34,11 @@ import { pathToFileURL } from 'node:url';
 
 const root = new URL('../../', import.meta.url);
 const { default: Box3D } = await import(new URL('dist/box3d.mjs', root).href);
-const { wheeledVehiclePresets, createSteeringLimiter, createWheeledVehicleChassis, createAirLeveling } = await import(
+const { wheeledVehiclePresets, createSteeringLimiter, createSteeringSmoother, createWheeledVehicleChassis, createAirLeveling } =
+	await import(
 	new URL('src/wheeled-vehicles.js', root).href
 );
-const { buildRaceTrack, createRaceTrackBodies, racingLineSpeeds, wheelsIgnoreRails } = await import(
+const { buildRaceTrack, createRaceTrackBodies, racingLineSpeeds, tireGripAtSpeed, wheelsIgnoreRails } = await import(
 	new URL('examples/src/vehicle-tracks.js', root).href
 );
 
@@ -75,6 +80,10 @@ export function driveLap(trackName, preset, options = {}) {
 	def.chassisId = chassis;
 	const vehicle = api.b3CreateWheeledVehicle(world, def);
 	const limitSteer = createSteeringLimiter(api);
+	// The key eased in, as in the examples. `smooth: false` drives on the bare key, and an
+	// object is createSteeringSmoother's options.
+	const smoothSteer =
+		options.smooth === false ? (steer) => steer : createSteeringSmoother(options.smooth ?? undefined);
 	// In the air the car is turned toward the ground it will land on, as in the examples
 	const level = createAirLeveling(api, vehicle);
 	const steering = api.b3WheeledVehicle_GetSteering(vehicle);
@@ -127,6 +136,18 @@ export function driveLap(trackName, preset, options = {}) {
 		}
 		return distance / Math.max(turn, 1e-6);
 	};
+	// The side grip at a corner speed. A tire with slide speed grip grips harder the slower its
+	// contact patch slides, and cornering at its peak slip angle it slides sideways at the car's
+	// speed times the sine of that angle.
+	const frontTire = def.wheels[0].tire;
+	const slideSpeedGrip = frontTire.slideSpeedGrip ?? 0;
+	const gripCar = {
+		grip,
+		peakAngle: frontTire.lateralPeakAngle,
+		slideSpeedGrip,
+		slideSpeedReference: frontTire.slideSpeedReference,
+	};
+	const sideGripAt = (speed) => tireGripAtSpeed(gripCar, speed);
 	const cornerSpeed = line.map((_, i) => {
 		const radius = pathRadius(i);
 		const need = (1.4 * wheelbase) / radius;
@@ -136,7 +157,14 @@ export function driveLap(trackName, preset, options = {}) {
 				: speedReference > 0
 					? speedReference * Math.sqrt(maxAngle / need - 1)
 					: Number.POSITIVE_INFINITY;
-		return Math.min(Math.sqrt(pace * grip * 9.81 * radius), steer);
+		let tire = Math.sqrt(pace * grip * 9.81 * radius);
+		// Slide speed grip adds grip at this speed, which raises the speed: a few rounds settle it
+		if (slideSpeedGrip > 0) {
+			for (let k = 0; k < 6; k++) {
+				tire = Math.sqrt(pace * sideGripAt(tire) * 9.81 * radius);
+			}
+		}
+		return Math.min(tire, steer);
 	});
 	const lineSpeeds = racingLine
 		? racingLineSpeeds(
@@ -144,6 +172,8 @@ export function driveLap(trackName, preset, options = {}) {
 				{
 					grip,
 					peakAngle: def.wheels[0].tire.lateralPeakAngle,
+					slideSpeedGrip: def.wheels[0].tire.slideSpeedGrip,
+					slideSpeedReference: def.wheels[0].tire.slideSpeedReference,
 					wheelbase,
 					maxAngle,
 					speedReference,
@@ -155,6 +185,32 @@ export function driveLap(trackName, preset, options = {}) {
 		for (let i = track.bumpSection.from; i <= track.bumpSection.to; i++) {
 			cornerSpeed[i % n] = Math.min(cornerSpeed[i % n], bumpKmh / 3.6);
 		}
+	}
+
+	// The speed plan: backward from each corner, how fast the car may be a sample earlier and
+	// still get down to the speed of the next one. Braking and cornering share the tires, so the
+	// share of the side grip the path already takes is not there to brake with (a friction
+	// circle, as in racingLineSpeeds). A fixed braking rate all the way to the tightest point
+	// overruns a corner that tightens: 300 m into the downhill the road goes from a 200 m
+	// radius to 19 m within 50 m, and cars arrived there 5 km/h too fast at full lock. Braking
+	// is planned with the tire's forward grip, not its side grip: the two need not be the same.
+	const brakeGrip = def.wheels[0].tire.longitudinalPeakFriction;
+	const planSpeed = Float64Array.from(cornerSpeed);
+	const radii = line.map((_, i) => pathRadius(i));
+	for (let k = track.closed ? 2 * n - 1 : n - 2; k >= 0; k--) {
+		const i = k % n;
+		const j = (k + 1) % n;
+		const ds = Math.hypot(path[j].x - path[i].x, path[j].z - path[i].z);
+		const v = planSpeed[j];
+		const lateral = pace * sideGripAt(v) * 9.81;
+		const used = Math.min((v * v) / (radii[j] * lateral), 1);
+		// Less to brake with downhill
+		const grade = ds > 0 ? (line[j].y - line[i].y) / ds : 0;
+		const braking = Math.max(
+			9.81 * (0.8 * pace * brakeGrip * Math.sqrt(1 - used * used) + Math.min(grade, 0)),
+			1,
+		);
+		planSpeed[i] = Math.min(planSpeed[i], Math.sqrt(v * v + 2 * braking * ds));
 	}
 
 	const pos = [0, 0, 0];
@@ -222,14 +278,8 @@ export function driveLap(trackName, preset, options = {}) {
 			steerGain = (1 + x * x) / maxAngle;
 		}
 		err = Math.atan2(Math.sin(err), Math.cos(err));
-		// Braking distance to each corner ahead, with less deceleration downhill
-		let target = Number.POSITIVE_INFINITY;
-		const grade = (line[wrap(index + 20)].y - line[index].y) / 20;
-		const decel = Math.max(2, 9.81 * (0.8 * pace * grip + Math.min(grade, 0)));
-		for (let k = 0; k < 150; k += 3) {
-			const v = cornerSpeed[wrap(index + k)];
-			target = Math.min(target, Math.sqrt(v * v + 2 * decel * k));
-		}
+		// The plan already allows for the braking distance to every corner ahead
+		let target = planSpeed[index];
 		// On the racing line there is no spare road to run wide on, so its own speed plan, which
 		// shares the grip between braking and cornering, caps the target too
 		if (lineSpeeds) target = Math.min(target, lineSpeeds[index]);
@@ -249,7 +299,7 @@ export function driveLap(trackName, preset, options = {}) {
 			api.b3WheeledVehicle_SetInput(vehicle, {
 				forward: (e > 0.5 ? 1 : 0) - brakeKey,
 				brake: 0,
-				steer: limitSteer(chassis, steering, wheels, steerKey, brakeKey),
+				steer: limitSteer(chassis, steering, wheels, smoothSteer(steerKey, dt), brakeKey),
 				handbrake: 0,
 			});
 		} else {
@@ -325,6 +375,13 @@ if (isMain) {
 		else if (a === '--all') args.all = true;
 		else if (a === '--json') args.json = true;
 		else if (a === '--keys') args.keys = true;
+		// The steering smoother eases a key: these two are for --keys, the autopilot has no key
+		else if (a === '--nosmooth') args.smooth = false;
+		else if (a === '--smooth') {
+			// Turn-in and release times in seconds, for trying the steering smoother's settings
+			const [turnInTime, releaseTime] = argv[++i].split(',').map(Number);
+			args.smooth = { turnInTime, releaseTime };
+		}
 		else if (a === '--line') args.line = true;
 		else if (a === '--pace') {
 			args.pace = Number(argv[++i]);
@@ -343,7 +400,7 @@ if (isMain) {
 	});
 	if (names.length === 0) {
 		console.error(
-			'usage: vehicle-laps.mjs [--track circuit|stage|downhill|uphill] --preset <name> | --car <sports|rally|super> | --all [--pace 0.85] [--keys] [--line] [--json]',
+			'usage: vehicle-laps.mjs [--track circuit|stage|downhill|uphill] --preset <name> | --car <sports|rally|super|gr86|ek9> | --all [--pace 0.85] [--keys [--nosmooth | --smooth 0.25,0.1]] [--line] [--json]',
 		);
 		process.exit(2);
 	}
@@ -352,6 +409,7 @@ if (isMain) {
 		for (const name of names) {
 			const r = driveLap(trackName, wheeledVehiclePresets[name], {
 				keys: args.keys,
+				smooth: args.smooth,
 				racingLine: args.line,
 				...(args.pace === undefined ? {} : { pace: args.pace }),
 			});

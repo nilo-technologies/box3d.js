@@ -25,6 +25,8 @@ export const carEngines: Record<
 	sports: { cylinders: 6, voice: 'inline6' },
 	rally: { cylinders: 4, voice: 'boxer4' },
 	super: { cylinders: 8, voice: 'flatplaneV8' },
+	gr86: { cylinders: 4, voice: 'boxer4' },
+	ek9: { cylinders: 4, voice: 'inline4' },
 };
 
 const voiceOptions: Record<string, EngineVoiceChoice> = {

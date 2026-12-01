@@ -727,6 +727,8 @@ export type b3WheeledVehicleTire = {
   longitudinalRelaxationLength: number,
   loadSensitivity: number,
   referenceLoad: number,
+  slideSpeedGrip?: number,
+  slideSpeedReference?: number,
   curveRounding: number
 };
 
@@ -806,7 +808,10 @@ export type b3WheeledVehicleDifferential = {
   rightWheel: number,
   torqueRatio: number,
   leftRightSplit: number,
-  limitedSlipRatio: number
+  limitedSlipRatio: number,
+  preloadTorque?: number,
+  accelerationLock?: number,
+  decelerationLock?: number
 };
 
 export type b3WheeledVehicleDifferentials = [ b3WheeledVehicleDifferential, b3WheeledVehicleDifferential, b3WheeledVehicleDifferential, b3WheeledVehicleDifferential ];
@@ -853,6 +858,8 @@ export type b3WheeledVehicleAssists = {
   airAngularDamping: number,
   selfRighting: number,
   maxTiltAngle: number,
+  yawDamping?: number,
+  yawDampingTime?: number,
   stickyTire: boolean,
   stickySpeed: number,
   stickyTime: number,

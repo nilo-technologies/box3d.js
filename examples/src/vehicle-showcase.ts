@@ -1,7 +1,8 @@
 // Preset picker for the vehicle showcase: car, realism, drivetrain and turbo dropdowns that swap
 // the car in place, hotkeys for the same, a terrain switch, and a button that copies the live
-// settings as JSON (including anything changed in the Vehicle folder). Each car has a turbo by
-// default (carTurbos), so the showcase plays the turbo whistle, blow-off and stutter.
+// settings as JSON (including anything changed in the Vehicle folder). The turbo is set per car
+// (carTurbos): the sports car, the rally car and the supercar each have one by default, so the
+// showcase plays the turbo whistle, blow-off and stutter, and the GR86 has none.
 
 import type { Box3DModule, b3WheeledVehicleId } from 'box3d.js';
 import {
@@ -50,14 +51,17 @@ const terrains: WheeledVehicleTerrain[] = [
 ];
 
 /**
- * The turbo each car gets unless another is picked, so the showcase plays the turbo sound. All
- * 45 presets pass vehicle-metrics.mjs with these (--car <car> --turbo <type>).
+ * The turbo each car gets unless another is picked, so the showcase plays the turbo sound. The
+ * presets pass vehicle-metrics.mjs with these (--car <car> --turbo <type>). The engines of the
+ * GR86 and the Civic Type R have no turbo, so they get none.
  */
 export const carTurbos: Record<WheeledVehicleCarName, WheeledVehicleTurboName> =
 	{
 		sports: 'twinScroll',
 		rally: 'antiLag',
 		super: 'parallel',
+		gr86: 'none',
+		ek9: 'none',
 	};
 
 /** 'car' follows the car (carTurbos), anything else is that turbo type on every car */
@@ -238,7 +242,7 @@ export function addShowcase(host: ShowcaseHost): void {
 
 	const carController = folder
 		.add(params, 'car', carOptions)
-		.name('car (1/2/3)')
+		.name('car (1/2/3/4/5)')
 		.onChange(apply);
 	const realismController = folder
 		.add(params, 'realism', realismOptions)
@@ -293,7 +297,7 @@ export function addShowcase(host: ShowcaseHost): void {
 			wheeledVehiclePresets[presetName()].title,
 			`${car.blurb}<br>${realismLevels[params.realism].title}: ${describeRealism(params.car, params.realism)}.` +
 				`<br>${turboTypes[showcaseTurbo(params.turbo, params.car)].title}.`,
-			'<br>1/2/3 sports, rally, supercar · [ ] less or more realistic · F/G/H front, rear, all wheel drive · Y turbo',
+			'<br>1/2/3/4/5 sports, rally, supercar, GR86, Civic Type R · [ ] less or more realistic · F/G/H front, rear, all wheel drive · Y turbo',
 		);
 	}
 
@@ -334,6 +338,8 @@ export function addShowcase(host: ShowcaseHost): void {
 	host.onPress.set('Digit1', setCar('sports'));
 	host.onPress.set('Digit2', setCar('rally'));
 	host.onPress.set('Digit3', setCar('super'));
+	host.onPress.set('Digit4', setCar('gr86'));
+	host.onPress.set('Digit5', setCar('ek9'));
 	// [ moves toward arcade, ] toward realistic
 	host.onPress.set('BracketLeft', stepRealism(1));
 	host.onPress.set('BracketRight', stepRealism(-1));

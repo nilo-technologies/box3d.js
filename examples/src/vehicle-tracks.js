@@ -907,6 +907,23 @@ export function buildRaceTrack(name) {
 }
 
 /**
+ * The side grip a car's front tires have cornering at `speed` (m/s): `car.grip`, and more of it
+ * the slower the car goes when the tire has slide speed grip (`car.slideSpeedGrip` and
+ * `car.slideSpeedReference`, as on b3WheeledVehicleTire; left out, none, and the tire's default
+ * reference of 3 m/s). Cornering at its peak slip angle (`car.peakAngle`) a tire slides sideways
+ * at the car's speed times the sine of that angle.
+ */
+export function tireGripAtSpeed(car, speed) {
+	const slideGrip = car.slideSpeedGrip > 0 ? car.slideSpeedGrip : 0;
+	if (slideGrip === 0) return car.grip;
+	// Left out, the tire's own default (b3DefaultWheeledVehicleDef): 3 m/s
+	const reference = car.slideSpeedReference > 0 ? car.slideSpeedReference : 3;
+	const slide = speed * Math.sin(car.peakAngle);
+	const r2 = reference * reference;
+	return car.grip * (1 + (slideGrip * r2) / (r2 + slide * slide));
+}
+
+/**
  * The fastest a car may be at each racing line sample and still make every corner ahead (m/s):
  * the speed its tires can hold round the line there, and the speed it can still brake from for
  * the corners after it. Braking shares the tires with cornering (a friction circle), so a corner
@@ -916,6 +933,10 @@ export function buildRaceTrack(name) {
  * `car` has the front tires' `grip` (lateral peak friction) and `peakAngle` (the slip angle of
  * that peak, radians), the `wheelbase` (m) and the steering's `maxAngle` (radians) and
  * `speedReference` (m/s). `pace` is the share of the grip to plan with: 0.9 leaves a tenth in hand.
+ * A tire with slide speed grip (`slideSpeedGrip` and `slideSpeedReference`, as on
+ * b3WheeledVehicleTire; left out, none) grips harder the slower its contact patch slides, so the
+ * plan uses the grip the tire has at each speed: cornering at its peak slip angle it slides
+ * sideways at the car's speed times the sine of that angle.
  */
 export function racingLineSpeeds(track, car, pace = 0.9) {
 	// With no grip to plan with, the braking pass below would divide by zero and return NaN
@@ -924,7 +945,8 @@ export function racingLineSpeeds(track, car, pace = 0.9) {
 	const line = track.racingLine;
 	const n = line.length;
 	const g = 9.81;
-	const lateral = pace * car.grip * g;
+	const gripAt = (v) => tireGripAtSpeed(car, v);
+	const lateralAt = (v) => pace * gripAt(v) * g;
 	const speeds = new Float32Array(n);
 	// The lock the steering has at a speed, less the lock the corner takes there: the wheelbase
 	// over the radius to follow it, plus the front tires' slip angle, which grows with the
@@ -932,12 +954,18 @@ export function racingLineSpeeds(track, car, pace = 0.9) {
 	// fast bend it runs out of lock before the tires run out of grip.
 	const lockLeft = (v, kappa) => {
 		const x = car.speedReference > 0 ? v / car.speedReference : 0;
-		const slip = car.peakAngle * Math.min((v * v * kappa) / (car.grip * g), 1);
+		const slip = car.peakAngle * Math.min((v * v * kappa) / (gripAt(v) * g), 1);
 		return car.maxAngle / (1 + x * x) - car.wheelbase * kappa - slip;
 	};
 	for (let i = 0; i < n; i++) {
 		const kappa = Math.max(Math.abs(line[i].curvature), 1e-6);
-		let v = Math.min(Math.sqrt(lateral / kappa), 120);
+		let v = Math.min(Math.sqrt(lateralAt(0) / kappa), 120);
+		// The grip depends on the speed, which depends on the grip: a few rounds settle it
+		if (car.slideSpeedGrip > 0) {
+			for (let round = 0; round < 6; round++) {
+				v = Math.min(Math.sqrt(lateralAt(v) / kappa), 120);
+			}
+		}
 		if (lockLeft(v, kappa) < 0) {
 			// The fastest speed that still has the lock, never under a walking pace round a
 			// hairpin tighter than full lock can turn
@@ -963,6 +991,7 @@ export function racingLineSpeeds(track, car, pace = 0.9) {
 		const ds = Math.hypot(b.x - a.x, b.z - a.z);
 		const v = speeds[j];
 		// The share of the grip the corner at the next sample already takes
+		const lateral = lateralAt(v);
 		const used = Math.min((v * v * Math.abs(b.curvature)) / lateral, 1);
 		const grade = ds > 0 ? (b.y - a.y) / ds : 0;
 		const braking = Math.max(

@@ -508,6 +508,8 @@ export function addRacingLineArt(
 				!planned ||
 				planned.grip !== car.grip ||
 				planned.peakAngle !== car.peakAngle ||
+				planned.slideSpeedGrip !== car.slideSpeedGrip ||
+				planned.slideSpeedReference !== car.slideSpeedReference ||
 				planned.wheelbase !== car.wheelbase ||
 				planned.maxAngle !== car.maxAngle ||
 				planned.speedReference !== car.speedReference
