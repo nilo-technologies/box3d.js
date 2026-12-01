@@ -41,7 +41,7 @@ for (let i = 0, n = b3.getNumContactHitEvents(eventsBuffer); i < n; i++) {
     // For damage: how hard (N*s, mass included), and where in each body's own frame
     console.log('impulse:', hit.impulse, 'on', hit.bodyIdA, 'at', hit.localPointA);
 }
-// Hit events are opt-in per shape (shapeDef.enableHitEvents, or b3Body_EnableHitEvents),
+// Hit events are opt-in per shape (shapeDef.enableHitEvents) or per body (b3Body_EnableHitEvents),
 // above a world speed threshold (b3World_SetHitEventThreshold, m/s).
 
 // The buffer owns wasm memory -- free it when you're done with it.
