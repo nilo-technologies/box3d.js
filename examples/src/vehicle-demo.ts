@@ -37,7 +37,10 @@ import {
 	type WheeledVehicleSettings,
 } from './vehicle-settings';
 import { addShowcase } from './vehicle-showcase';
-import { createSteeringLimiter } from './vehicle-steering';
+import {
+	createSteeringLimiter,
+	createSteeringSmoother,
+} from './vehicle-steering';
 import { createTouchControls, touchCodes } from './vehicle-touch';
 import {
 	addRaceTrackArt,
@@ -93,6 +96,9 @@ export async function runWheeledVehicleDemo(
 	const b3: Box3DModule = await Box3D();
 	const app = createHarness({ camera: [0, 4, -9], target: [0, 1, 0] });
 	app.controls.enabled = false;
+	// A longer lens than the other examples' 75 degrees, with the chase camera closer to the car
+	// (see the frame loop): the car fills more of the view and the road ahead is less stretched
+	app.camera.fov = 49;
 	app.camera.far = 600;
 	app.camera.updateProjectionMatrix();
 
@@ -865,6 +871,7 @@ export async function runWheeledVehicleDemo(
 	// ---------------------------------------------------------------------------
 
 	const keys = new Set<string>();
+	// Keys the page must not scroll with: the arrows turn the camera, space is the handbrake
 	const driveKeys = new Set([
 		'ArrowUp',
 		'ArrowDown',
@@ -999,9 +1006,9 @@ export async function runWheeledVehicleDemo(
 	function readInput() {
 		const down = (...codes: string[]) =>
 			codes.some((c) => keys.has(c)) ? 1 : 0;
-		let throttle = down('KeyW', 'ArrowUp', touchCodes.gas);
-		let reverse = down('KeyS', 'ArrowDown', touchCodes.brake);
-		let steer = down('KeyD', 'ArrowRight') - down('KeyA', 'ArrowLeft');
+		let throttle = down('KeyW', touchCodes.gas);
+		let reverse = down('KeyS', touchCodes.brake);
+		let steer = down('KeyD') - down('KeyA');
 		let handbrake = down('Space', touchCodes.handbrake);
 		if (touch.steering) steer = touch.steer;
 
@@ -1031,12 +1038,39 @@ export async function runWheeledVehicleDemo(
 		return { forward: throttle - reverse, brake: 0, steer, handbrake };
 	}
 
+	/**
+	 * Looking around: the arrow keys and the gamepad's right stick turn the camera about the
+	 * car, -1 to 1 each way. `yaw` turns the view to the right, `pitch` raises the camera.
+	 * Pressing the right stick puts it back behind the car.
+	 */
+	function readLook(): { yaw: number; pitch: number; recenter: boolean } {
+		let yaw =
+			(keys.has('ArrowRight') ? 1 : 0) - (keys.has('ArrowLeft') ? 1 : 0);
+		let pitch = (keys.has('ArrowUp') ? 1 : 0) - (keys.has('ArrowDown') ? 1 : 0);
+		let recenter = false;
+		const pad = (navigator.getGamepads?.() ?? []).find((p) => p !== null);
+		if (pad) {
+			const stick = (value: number) =>
+				Math.abs(value) > 0.12
+					? Math.sign(value) * ((Math.abs(value) - 0.12) / 0.88)
+					: 0;
+			yaw += stick(pad.axes[2] ?? 0);
+			pitch -= stick(pad.axes[3] ?? 0);
+			recenter = pad.buttons[11]?.pressed ?? false;
+		}
+		return {
+			yaw: Math.max(-1, Math.min(1, yaw)),
+			pitch: Math.max(-1, Math.min(1, pitch)),
+			recenter,
+		};
+	}
+
 	// ---------------------------------------------------------------------------
 	// HUD
 	// ---------------------------------------------------------------------------
 
 	const controlsHelp =
-		'W/S or ↑/↓ drive and brake · A/D steer · space handbrake<br>' +
+		'W/S drive and brake · A/D steer · space handbrake · arrow keys or the right stick look around<br>' +
 		'Q/E shift (manual) · M auto/manual · R flip upright · T back to start · N sound on/off · V/C blow-off/stutter · gamepad works too' +
 		(lineArt
 			? '<br>L racing line: blue flat out, yellow ease off, red brake'
@@ -1295,6 +1329,11 @@ export async function runWheeledVehicleDemo(
 		spawn[2] - 9 * Math.cos(spawnYaw),
 	);
 	const camTarget = new THREE.Vector3();
+	// The camera's turn about the car from straight behind it (to the right is positive) and its
+	// rise above the chase height, both in radians, and how long since they were last moved
+	let orbitYaw = 0;
+	let orbitPitch = 0;
+	let lookIdle = 0;
 	const forward = new THREE.Vector3();
 	const slipColor = new THREE.Color();
 	const tireBase = new THREE.Color(0x1c1c1c);
@@ -1303,6 +1342,7 @@ export async function runWheeledVehicleDemo(
 	let accumulator = 0;
 	let telemetryTimer = 0;
 	const limitSteer = createSteeringLimiter(b3);
+	const smoothSteer = createSteeringSmoother();
 
 	app.onFrame((dt) => {
 		accumulator += dt;
@@ -1314,15 +1354,19 @@ export async function runWheeledVehicleDemo(
 				prevQuat.copy(currQuat);
 				// The brake pedal, or S in the automatic mode where it brakes while moving forward
 				const braking = Math.max(input.brake, -input.forward, 0);
+				// The key or stick eased in first, then capped at the front tires' grip
+				const eased = car.settings.aids.steeringSmooth
+					? smoothSteer(input.steer, STEP)
+					: input.steer;
 				const steer = car.settings.aids.steeringLimit
 					? limitSteer(
 							car.chassis,
 							car.live.steering,
 							car.live.wheels,
-							input.steer,
+							eased,
 							braking,
 						)
-					: input.steer;
+					: eased;
 				b3.b3WheeledVehicle_SetInput(car.vehicle, { ...input, steer });
 				b3.b3World_Step(world, STEP, SUBSTEPS);
 				simTime += STEP;
@@ -1412,21 +1456,57 @@ export async function runWheeledVehicleDemo(
 
 		// Chase camera behind the car, flattened to the horizon
 		const [, hy, hz] = car.halfExtents;
-		const camDistance = hz * 2 + 4.5;
-		const camHeight = hy + (car.name === 'offroad' ? 2.6 : 2.0);
+		const camDistance = hz * 2 + 2.2;
+		const camHeight = hy + (car.name === 'offroad' ? 2.1 : 1.5);
 		forward.set(0, 0, 1).applyQuaternion(renderQuat);
 		forward.y = 0;
 		if (forward.lengthSq() < 1e-4) forward.set(0, 0, 1);
 		forward.normalize();
+
+		// Looking around turns the camera about the car. Left alone for a moment with the car
+		// moving, it swings back behind it; standing still it stays, to look the car over.
+		const look = readLook();
+		if (look.recenter) {
+			orbitYaw = 0;
+			orbitPitch = 0;
+		} else if (look.yaw !== 0 || look.pitch !== 0) {
+			lookIdle = 0;
+			orbitYaw += look.yaw * 2.2 * dt;
+			orbitPitch += look.pitch * 1.2 * dt;
+		} else {
+			lookIdle += dt;
+			if (lookIdle > 1.5 && Math.abs(state.speed) > 3) {
+				const back = 1 - Math.exp(-dt * 3);
+				orbitYaw -= orbitYaw * back;
+				orbitPitch -= orbitPitch * back;
+			}
+		}
+		// Keep the turn within half a circle either way, so it swings back the short way round
+		if (orbitYaw > Math.PI) orbitYaw -= 2 * Math.PI;
+		if (orbitYaw < -Math.PI) orbitYaw += 2 * Math.PI;
+		const lookHeight = 0.8;
+		const reach = Math.hypot(camDistance, camHeight - lookHeight);
+		const chaseRise = Math.atan2(camHeight - lookHeight, camDistance);
+		// From just above the road to nearly overhead
+		orbitPitch =
+			Math.max(0.03, Math.min(1.45, chaseRise + orbitPitch)) - chaseRise;
+		const rise = chaseRise + orbitPitch;
+		// The way the camera faces, level: the car's heading turned by the orbit (left is +x)
+		const cos = Math.cos(orbitYaw);
+		const sin = Math.sin(orbitYaw);
+		const faceX = forward.x * cos - forward.z * sin;
+		const faceZ = forward.x * sin + forward.z * cos;
+		forward.set(faceX, 0, faceZ);
+
 		const desired = new THREE.Vector3()
 			.copy(renderPos)
-			.addScaledVector(forward, -camDistance)
-			.add(new THREE.Vector3(0, camHeight, 0));
+			.addScaledVector(forward, -reach * Math.cos(rise))
+			.add(new THREE.Vector3(0, lookHeight + reach * Math.sin(rise), 0));
 		camPos.lerp(desired, 1 - Math.exp(-dt * 6));
 		camTarget
 			.copy(renderPos)
-			.add(new THREE.Vector3(0, 0.8, 0))
-			.addScaledVector(forward, 2);
+			.add(new THREE.Vector3(0, lookHeight, 0))
+			.addScaledVector(forward, 2 * Math.cos(rise));
 		app.camera.position.copy(camPos);
 		app.controls.target.copy(camTarget);
 		app.camera.lookAt(camTarget);

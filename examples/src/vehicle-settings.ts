@@ -40,8 +40,9 @@ export type WheeledVehicleSettings = {
 	/**
 	 * Driver aids that act on the input rather than the vehicle, so the caller applies them.
 	 * steeringLimit caps the steer angle at the front tires' peak grip (see vehicle-steering.ts).
+	 * steeringSmooth eases the steer input toward the key or stick, so the car turns in gently.
 	 */
-	aids: { steeringLimit: boolean };
+	aids: { steeringLimit: boolean; steeringSmooth: boolean };
 };
 
 const toDeg = 180 / Math.PI;
@@ -217,6 +218,12 @@ const controllerTips: Record<string, Record<string, string>> = {
 			'Wheel speed ratio this differential allows before torque moves to the slower wheel. 1 or less is an open differential.',
 		centerLimitedSlipRatio:
 			'Limited slip between the differentials, for example front and rear. 1 or less is open.',
+		preloadTorque:
+			'Clutch type limited slip: the torque that holds the two wheels together with no torque going through the differential, in N·m. The locking torque is the most the torques on the two wheels can differ by.',
+		acceleration:
+			'Limited slip under power (accelerationLock), in percent: the locking torque as a share of the drive torque. 30% lets the wheel with grip have up to 65% of the drive, 50% up to 75%, 100% locks the wheels together under power.',
+		deceleration:
+			'Limited slip off the throttle (decelerationLock), in percent: the locking torque as a share of the engine braking. Steadies the car when the throttle is lifted in a corner.',
 	},
 	Steering: {
 		maxAngle: 'Steer angle at full lock, when stopped',
@@ -230,6 +237,8 @@ const controllerTips: Record<string, Record<string, string>> = {
 			'0 turns both front wheels by the same angle. 1 is full Ackermann geometry, where the inside wheel turns more to follow a tighter circle.',
 		steeringLimit:
 			'Driver aid: caps the steer angle where the front tires grip best, so full lock at speed corners at the limit instead of sliding the tires',
+		steeringSmooth:
+			'Driver aid: eases the steer input toward the key or stick over about 0.25 s (0.1 s letting go), so a key press turns the car in gently instead of throwing it into the corner. Off, the wheels follow the key at once.',
 	},
 	Assists: {
 		tractionControl:
@@ -257,6 +266,10 @@ const controllerTips: Record<string, Record<string, string>> = {
 		airAngularDamping: 'Damps spinning while all wheels are in the air (1/s)',
 		selfRighting:
 			'Roll only torque that turns the car back onto its wheels while partly grounded, or when stuck on its side or roof',
+		yawDamping:
+			'Steering aid: resists sudden changes of the yaw rate and leaves a steady turn alone (1/s). The car turns in a little later and swings less when the steering is thrown from lock to lock. 0 is off, as a simulation steering setting would have it.',
+		yawDampingTime:
+			'How long a yaw rate takes to count as the car\'s own, so that yaw damping stops resisting it (s)',
 		maxTiltAngle:
 			'Stops the car tilting further than this from upright. 0 turns it off.',
 		stickySpeed: 'Speed below which the sticky tire engages (m/s)',
@@ -763,6 +776,25 @@ export function createWheeledVehicleSettings(
 			set limitedSlipRatio(v: number) {
 				drivetrain.differentials[i].limitedSlipRatio = v;
 			},
+			get preloadTorque() {
+				return drivetrain.differentials[i].preloadTorque ?? 0;
+			},
+			set preloadTorque(v: number) {
+				drivetrain.differentials[i].preloadTorque = v;
+			},
+			// In percent, as a tuning menu shows them
+			get acceleration() {
+				return Math.round((drivetrain.differentials[i].accelerationLock ?? 0) * 100);
+			},
+			set acceleration(v: number) {
+				drivetrain.differentials[i].accelerationLock = v / 100;
+			},
+			get deceleration() {
+				return Math.round((drivetrain.differentials[i].decelerationLock ?? 0) * 100);
+			},
+			set deceleration(v: number) {
+				drivetrain.differentials[i].decelerationLock = v / 100;
+			},
 		};
 		const f = drivetrainFolder.addFolder(
 			`diff ${wheelNames[d.leftWheel] ?? '-'}/${wheelNames[d.rightWheel] ?? '-'}`,
@@ -775,6 +807,15 @@ export function createWheeledVehicleSettings(
 			.onChange(applyDrivetrain);
 		f.add(diff, 'limitedSlipRatio', 1, 4, 0.05)
 			.name('limited slip')
+			.onChange(applyDrivetrain);
+		f.add(diff, 'preloadTorque', 0, 400, 5)
+			.name('lock preload')
+			.onChange(applyDrivetrain);
+		f.add(diff, 'acceleration', 0, 100, 1)
+			.name('acceleration (%)')
+			.onChange(applyDrivetrain);
+		f.add(diff, 'deceleration', 0, 100, 1)
+			.name('deceleration (%)')
 			.onChange(applyDrivetrain);
 	}
 	if (drivetrain.differentialCount > 1) {
@@ -808,8 +849,9 @@ export function createWheeledVehicleSettings(
 		.add(steering, 'counterSteerLock', 0, 1, 0.05)
 		.name('counter steer lock')
 		.onChange(applySteering);
-	const aids = { steeringLimit: true };
+	const aids = { steeringLimit: true, steeringSmooth: true };
 	steeringFolder.add(aids, 'steeringLimit').name('grip limit');
+	steeringFolder.add(aids, 'steeringSmooth').name('smooth turn-in');
 
 	// ---- Assists
 	const assistsFolder = root.addFolder('Assists').close();
@@ -859,6 +901,14 @@ export function createWheeledVehicleSettings(
 	assistsFolder
 		.add(assists, 'selfRighting', 0, 20, 0.1)
 		.name('self righting')
+		.onChange(applyAssists);
+	assistsFolder
+		.add(assists, 'yawDamping', 0, 20, 0.5)
+		.name('yaw damping')
+		.onChange(applyAssists);
+	assistsFolder
+		.add(assists, 'yawDampingTime', 0.05, 1, 0.05)
+		.name('yaw damping time')
 		.onChange(applyAssists);
 	const assistsDeg = degreeProxy(assists, ['maxTiltAngle']);
 	assistsFolder
@@ -1011,6 +1061,7 @@ export function createWheeledVehicleSettings(
 		copyAll(defaults);
 		turboChoice.type = turboTypeOf();
 		aids.steeringLimit = true;
+		aids.steeringSmooth = true;
 		for (let i = 0; i < wheelCount; i++) {
 			copyInto(
 				wheels[i] as unknown as Record<string, unknown>,

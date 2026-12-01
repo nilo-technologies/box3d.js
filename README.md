@@ -1373,7 +1373,7 @@ b3.b3CreateWheelJoint(world, wheelDef);
 
 ## WheeledVehicles
 
-`b3CreateWheeledVehicle` turns a dynamic body into a drivable car. Each wheel casts against the world once per step (a rounded cylinder by default; set the wheel's `castType` to `b3_wheeledVehicleCastSphere` or `b3_wheeledVehicleCastRay` for a sphere or a ray), and is solved as a soft suspension plus a tire with a slip curve in every substep. The engine, clutch, gearbox and differentials are solved together once per step, so wheelspin, engine braking and limited slip fall out of the same model. Driving assists (traction control, launch control, ABS, a sticky tire that holds the car on slopes, counter steer, air control, self righting) are on top and can each be turned off. WheeledVehicles are not supported in recorded worlds.
+`b3CreateWheeledVehicle` turns a dynamic body into a drivable car. Each wheel casts against the world once per step (a rounded cylinder by default; set the wheel's `castType` to `b3_wheeledVehicleCastSphere` or `b3_wheeledVehicleCastRay` for a sphere or a ray), and is solved as a soft suspension plus a tire with a slip curve in every substep. The engine, clutch, gearbox and differentials are solved together once per step, so wheelspin, engine braking and limited slip fall out of the same model. A differential can limit slip in two ways: `limitedSlipRatio` moves torque to the slower wheel once the wheel speeds are that far apart, up to all of it, and `preloadTorque`, `accelerationLock` and `decelerationLock` model the clutches of a plate differential (or the gears of a Torsen), which pass a limited torque to the slower wheel: a fixed preload plus a share of the torque going through the differential, under power and off it. Driving assists (traction control, launch control, ABS, a sticky tire that holds the car on slopes, counter steer, air control, self righting) are on top and can each be turned off. WheeledVehicles are not supported in recorded worlds.
 
 ```ts
 // The vehicle drives an existing dynamic body. Create the chassis shapes first.
@@ -1390,9 +1390,11 @@ vehicleDef.chassisId = chassis;
 vehicleDef.engine.maxTorque = 420;
 vehicleDef.assists.abs = true;
 
-// Make it all wheel drive: 40% of the torque to the front axle, 60% to the rear
+// Make it all wheel drive: 40% of the torque to the front axle, 60% to the rear. The front
+// differential is open. The rear is a limited slip: the wheel with grip gets up to 30% of the
+// drive more than the one that spins (preloadTorque, accelerationLock and decelerationLock are 0 when left out).
 vehicleDef.drivetrain.differentials[0] = { leftWheel: 0, rightWheel: 1, torqueRatio: 0.4, leftRightSplit: 0.5, limitedSlipRatio: 1 };
-vehicleDef.drivetrain.differentials[1] = { leftWheel: 2, rightWheel: 3, torqueRatio: 0.6, leftRightSplit: 0.5, limitedSlipRatio: 1.3 };
+vehicleDef.drivetrain.differentials[1] = { leftWheel: 2, rightWheel: 3, torqueRatio: 0.6, leftRightSplit: 0.5, limitedSlipRatio: 1, accelerationLock: 0.3 };
 vehicleDef.drivetrain.differentialCount = 2;
 
 const vehicle = b3.b3CreateWheeledVehicle(world, vehicleDef);
@@ -1540,7 +1542,7 @@ console.log(`boost +${(b3.b3WheeledVehicle_GetState(vehicle).boost * 100).toFixe
 
 ### Presets
 
-`box3d.js/wheeled-vehicles` exports ready tuned cars: the four original presets (`fwd` hatchback, `rwd` sports car, `awd` road car, `offroad`) and 60 matrix presets: a sports car, a rally car, a supercar and a Toyota GR86 built from its published figures (`gr86`), each at five realism levels (100, 75, 50, 25 and 0 for arcade) and each as FWD, RWD or AWD, named `<car>-<realism>-<drive>`, for example `rally-50-awd`. They are built in layers: the car (`wheeledVehicleCars`), then the drivetrain (`drivetrainLayers`), then a realism table shared by every car (`realismLevels`), then an optional turbo type (`turboTypes`). It is plain JavaScript with no imports, so it also runs in Node. The presets are tuned for keyboard players driving through `createSteeringLimiter`, a driver aid applied to the steer input that caps the steer angle near the front tires' grip limit (tighter while braking); without it, full lock at speed can spin the less realistic cars.
+`box3d.js/wheeled-vehicles` exports ready tuned cars: the four original presets (`fwd` hatchback, `rwd` sports car, `awd` road car, `offroad`) and 75 matrix presets: a sports car, a rally car, a supercar, a Toyota GR86 (`gr86`) and a Honda Civic Type R of 1997 (`ek9`), the last two built from their published figures, each at five realism levels (100, 75, 50, 25 and 0 for arcade) and each as FWD, RWD or AWD, named `<car>-<realism>-<drive>`, for example `rally-50-awd`. They are built in layers: the car (`wheeledVehicleCars`), then the drivetrain (`drivetrainLayers`), then a realism table shared by every car (`realismLevels`), then an optional turbo type (`turboTypes`). It is plain JavaScript with no imports, so it also runs in Node. The presets are tuned for keyboard players driving through two driver aids applied to the steer input: `createSteeringSmoother`, which eases the input toward the key so the car turns in gently instead of in one step, and `createSteeringLimiter`, which caps the steer angle near the front tires' grip limit (tighter while braking); without the limiter, full lock at speed can spin the less realistic cars.
 
 ```ts
 // box3d.js/wheeled-vehicles has ready tuned cars. A preset tunes a b3DefaultWheeledVehicleDef() and gives the
@@ -1563,19 +1565,22 @@ const superDef = buildWheeledVehiclePreset(b3, 'super', 25, 'rwd', 'parallel');
 superDef.assists.abs = true;
 applyTurbo(superDef, 'supercharger'); // swaps the forced induction, keeping the rated peak torque
 
-// The presets are tuned to be driven through the steering limiter, a driver aid for keyboard
-// input: it caps the steer angle near the front tires' grip limit, tighter while braking
+// The presets are tuned to be driven through two driver aids for keyboard input. The smoother
+// eases the steer input toward the key, so the car turns in gently instead of in one step; the
+// limiter caps the steer angle near the front tires' grip limit, tighter while braking.
+const smoothSteer = createSteeringSmoother();
 const limitSteer = createSteeringLimiter(b3);
 const rallySteering = b3.b3WheeledVehicle_GetSteering(rally);
 const keys = { forward: 1, brake: 0, steer: 1, handbrake: 0 }; // W and D held
 const rallyWheels = rallyDef.wheels.slice(0, rallyDef.wheelCount);
-const steer = limitSteer(rallyChassis, rallySteering, rallyWheels, keys.steer, keys.brake);
+const eased = smoothSteer(keys.steer, 1 / 60); // once per step, with the step's length
+const steer = limitSteer(rallyChassis, rallySteering, rallyWheels, eased, keys.brake);
 b3.b3WheeledVehicle_SetInput(rally, { ...keys, steer });
 ```
 
 The vehicle example has a tuning panel, `examples/src/vehicle-settings.ts`, which live-edits the chassis mass and center of mass, suspension, wheels, tires, anti-roll bars, engine, turbo, transmission, drivetrain, steering and assists of any vehicle. Wheel positions, the chassis axes and the cast filter are not in the panel; change them with the `b3WheeledVehicle_Set*` setters. The presets it drives come from `box3d.js/wheeled-vehicles`.
 
-The example, a preset showcase, swaps between 60 presets while you drive: a sports car, a rally car, a supercar and a Toyota GR86, each at five realism levels from 100% realistic to arcade, and each as FWD, RWD or AWD. They are built in layers (the car, then the drivetrain, then a realism table shared by every car), and `examples/scripts/vehicle-metrics.mjs` measures any preset (0-100, top speed, braking, lateral g, a step steer, a handbrake turn, self righting and rough ground) against targets taken from real cars of each class. Its terrain menu also has two race tracks, a paved circuit and an off-road stage, each with corners, climbs and descents, a section of bumps of different sizes and a lap timer, and a mountain pass, run downhill or uphill against the clock: 5.5 km and 323 m of climb with five hairpins in a row and guardrails along the drops, traced from the road of a low poly map by Unprofessional Modeler (CC-BY-4.0). Every track has a racing line drawn on the road (L hides it): the smoothest path inside the road, blue where the car can stay flat out at the speed it is doing, yellow where it should ease off and red where it must brake. `examples/scripts/vehicle-laps.mjs` drives presets around the tracks, with an autopilot or as a keyboard player (`--keys`), on the centreline or on the racing line (`--line`). The paved roads are triangle meshes over the height field, with edges that ease down to the ground. Every setting changed in the panel goes into the URL, so a tuned car can be shared as a link.
+The example, a preset showcase, swaps between 75 presets while you drive: a sports car, a rally car, a supercar, a Toyota GR86 and a Honda Civic Type R (EK9), each at five realism levels from 100% realistic to arcade, and each as FWD, RWD or AWD. They are built in layers (the car, then the drivetrain, then a realism table shared by every car), and `examples/scripts/vehicle-metrics.mjs` measures any preset (0-100, top speed, braking, lateral g, a step steer, a handbrake turn, self righting and rough ground) against targets taken from real cars of each class. Its terrain menu also has two race tracks, a paved circuit and an off-road stage, each with corners, climbs and descents, a section of bumps of different sizes and a lap timer, and a mountain pass, run downhill or uphill against the clock: 5.5 km and 323 m of climb with five hairpins in a row and guardrails along the drops, traced from the road of a low poly map by Unprofessional Modeler (CC-BY-4.0). Every track has a racing line drawn on the road (L hides it): the smoothest path inside the road, blue where the car can stay flat out at the speed it is doing, yellow where it should ease off and red where it must brake. `examples/scripts/vehicle-laps.mjs` drives presets around the tracks, with an autopilot or as a keyboard player (`--keys`), on the centreline or on the racing line (`--line`). The paved roads are triangle meshes over the height field, with edges that ease down to the ground. Every setting changed in the panel goes into the URL, so a tuned car can be shared as a link.
 
 <table>
   <tr>

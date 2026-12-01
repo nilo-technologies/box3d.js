@@ -1576,6 +1576,50 @@ if ( typeof ENVIRONMENT_IS_PTHREAD === 'undefined' || !ENVIRONMENT_IS_PTHREAD )
 		return count;
 	};
 
+	// The clutch type limited slip fields (preloadTorque, accelerationLock, decelerationLock) joined
+	// b3WheeledVehicleDifferential after the five it had, and embind refuses an object with a field
+	// missing. Left out they are 0, which is off, so a differential written with the five fields
+	// still works. The fields are added to the object passed in.
+	const fillDifferentials = ( drivetrain ) =>
+	{
+		const differentials = drivetrain?.differentials;
+		if ( !Array.isArray( differentials ) ) return;
+		for ( const d of differentials )
+		{
+			if ( d === null || typeof d !== 'object' ) continue;
+			d.preloadTorque ??= 0;
+			d.accelerationLock ??= 0;
+			d.decelerationLock ??= 0;
+		}
+	};
+	// The same for the yaw damping fields of b3WheeledVehicleAssists, which joined it later: left
+	// out they are off, with the default time.
+	const fillAssists = ( assists ) =>
+	{
+		if ( assists === null || typeof assists !== 'object' ) return;
+		assists.yawDamping ??= 0;
+		assists.yawDampingTime ??= 0.3;
+	};
+	const rawCreateWheeledVehicle = Module.b3CreateWheeledVehicle;
+	Module.b3CreateWheeledVehicle = ( worldId, wheeledVehicleDef ) =>
+	{
+		fillDifferentials( wheeledVehicleDef?.drivetrain );
+		fillAssists( wheeledVehicleDef?.assists );
+		return rawCreateWheeledVehicle( worldId, wheeledVehicleDef );
+	};
+	const rawSetAssists = Module.b3WheeledVehicle_SetAssists;
+	Module.b3WheeledVehicle_SetAssists = ( wheeledVehicleId, assists ) =>
+	{
+		fillAssists( assists );
+		rawSetAssists( wheeledVehicleId, assists );
+	};
+	const rawSetDrivetrain = Module.b3WheeledVehicle_SetDrivetrain;
+	Module.b3WheeledVehicle_SetDrivetrain = ( wheeledVehicleId, drivetrain ) =>
+	{
+		fillDifferentials( drivetrain );
+		rawSetDrivetrain( wheeledVehicleId, drivetrain );
+	};
+
 	// Attach onto the Emscripten module object (in scope here as `Module`).
 	Object.assign( Module, {
 		getNumShapeIds, createShapeId, getShapeIdAt,

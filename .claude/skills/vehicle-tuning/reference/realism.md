@@ -18,6 +18,7 @@ One table, shared by every car. Apply the row for the brief's level after the ca
 | `tractionControl` | car's own | car's own | car's own | car's own | car's own | no level forces it (findings #60) |
 | `abs` | car's own | car's own | on | on | on | |
 | `brakeSteerGrip` | 0 | 0.05 | 0.1 | 0.1 | 0.1 | set: extra grip on all four tires while braking with the front wheels cornering (findings #61) |
+| `yawDamping` | 1.5 | 1.5 | 1.5 | 1.5 | 1.5 | set: a steering aid that stands for the driver, so on at 100% too; 0 is simulation steering (findings #77) |
 
 A car can carry its own rear grip for a level: `rearGrip: { 50: 0.99 }` in the car layer replaces the row's value for that car. The sports car does, so its tail moves at 50% (findings #52). Use it when the shared row is right for the other cars; do not change the row for one car.
 

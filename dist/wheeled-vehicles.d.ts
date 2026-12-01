@@ -8,7 +8,7 @@ import type {
 	b3WheeledVehicleWheelDef,
 } from 'box3d.js';
 
-export type WheeledVehicleCarName = 'sports' | 'rally' | 'super' | 'gr86';
+export type WheeledVehicleCarName = 'sports' | 'rally' | 'super' | 'gr86' | 'ek9';
 export type WheeledVehicleRealism = 100 | 75 | 50 | 25 | 0;
 export type WheeledVehicleDrive = 'fwd' | 'rwd' | 'awd';
 export type WheeledVehicleMatrixPresetName =
@@ -138,9 +138,15 @@ export interface WheeledVehicleCar {
 	absBrakeBias?: number;
 	/** Read by the drivetrain layers */
 	drive: {
+		/** `limitedSlipRatio` of the front differential: the wheel speed ratio past which torque moves to the slower wheel. 1 is open. */
 		frontLsd: number;
+		/** `limitedSlipRatio` of the rear differential */
 		rearLsd: number;
 		centerLsd: number;
+		/** Clutch type limited slip of the front differential (default: none) */
+		frontLock?: WheeledVehicleDifferentialLock;
+		/** Clutch type limited slip of the rear differential (default: none) */
+		rearLock?: WheeledVehicleDifferentialLock;
 		/** Share of the torque sent to the front axle in AWD */
 		awdFront: number;
 		/** Multiplies the rear tires' side grip in AWD (default 1) */
@@ -151,6 +157,21 @@ export interface WheeledVehicleCar {
 	 * car whose balance at one level wants a looser or tighter rear than the shared table gives.
 	 */
 	rearGrip?: Partial<Record<WheeledVehicleRealism, number>>;
+}
+
+/**
+ * Clutch type limited slip of one differential, with the names a racing game's tuning menu
+ * gives it. The most the torques on its two wheels can differ by is `preload + acceleration *
+ * drive torque` with the engine driving and `preload + deceleration * engine braking` with it
+ * braking. Each is 0 when left out.
+ */
+export interface WheeledVehicleDifferentialLock {
+	/** `preloadTorque` (N·m) */
+	preload?: number;
+	/** `accelerationLock`, 0 to 1 (0.3 is 30%) */
+	acceleration?: number;
+	/** `decelerationLock`, 0 to 1 */
+	deceleration?: number;
 }
 
 /** The second preset layer */
@@ -183,6 +204,10 @@ export interface WheeledVehicleRealismLevel {
 	abs: boolean | null;
 	/** Extra grip on every tire while braking with the front wheels cornering, as a fraction (0.1 is 10% more) */
 	brakeSteerGrip: number;
+	/** Multiplies the clutch type limited slip (`preloadTorque`, `accelerationLock`, `decelerationLock`) of every differential (default 1) */
+	differentialLock?: number;
+	/** `assists.yawDamping` at this level: resists sudden changes of the yaw rate (1/s, default 0) */
+	yawDamping?: number;
 }
 
 export type WheeledVehicleTurboName =
@@ -299,3 +324,21 @@ export function createSteeringLimiter(
 	b3: Box3DModule,
 	options?: { peakScale?: number; brakingPeakScale?: number },
 ): WheeledVehicleSteeringLimiter;
+
+/** The steer input eased toward `steer` over the step `dt` (s). `reset` returns it to straight. */
+export interface WheeledVehicleSteeringSmoother {
+	(steer: number, dt: number): number;
+	reset(): void;
+}
+
+/**
+ * A driver aid applied to the input before createSteeringLimiter's function: eases the steer
+ * input toward the key or stick, so a key press turns the wheels in gently instead of in one
+ * step. The input is within 9% of its target after `turnInTime` (default 0.25 s) when turning
+ * further in, and after `releaseTime` (default 0.1 s) when letting go or steering back. It
+ * starts with no kink and arrives without overshoot.
+ */
+export function createSteeringSmoother(options?: {
+	turnInTime?: number;
+	releaseTime?: number;
+}): WheeledVehicleSteeringSmoother;

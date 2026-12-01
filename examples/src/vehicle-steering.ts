@@ -3,4 +3,7 @@
 // ploughing or spinning. It ships with the presets in box3d.js/wheeled-vehicles, which are tuned to be
 // driven with it; see createSteeringLimiter there.
 
-export { createSteeringLimiter } from 'box3d.js/wheeled-vehicles';
+export {
+	createSteeringLimiter,
+	createSteeringSmoother,
+} from 'box3d.js/wheeled-vehicles';

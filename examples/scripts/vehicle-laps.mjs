@@ -34,7 +34,7 @@ import { pathToFileURL } from 'node:url';
 
 const root = new URL('../../', import.meta.url);
 const { default: Box3D } = await import(new URL('dist/box3d.mjs', root).href);
-const { wheeledVehiclePresets, createSteeringLimiter } = await import(
+const { wheeledVehiclePresets, createSteeringLimiter, createSteeringSmoother } = await import(
 	new URL('src/wheeled-vehicles.js', root).href
 );
 const { buildRaceTrack, createRaceTrackBodies, racingLineSpeeds, wheelsIgnoreRails } = await import(
@@ -79,6 +79,10 @@ export function driveLap(trackName, preset, options = {}) {
 	def.chassisId = chassis;
 	const vehicle = api.b3CreateWheeledVehicle(world, def);
 	const limitSteer = createSteeringLimiter(api);
+	// The key eased in, as in the examples. `smooth: false` drives on the bare key, and an
+	// object is createSteeringSmoother's options.
+	const smoothSteer =
+		options.smooth === false ? (steer) => steer : createSteeringSmoother(options.smooth ?? undefined);
 	const steering = api.b3WheeledVehicle_GetSteering(vehicle);
 	const wheels = def.wheels.slice(0, def.wheelCount);
 
@@ -291,7 +295,7 @@ export function driveLap(trackName, preset, options = {}) {
 			api.b3WheeledVehicle_SetInput(vehicle, {
 				forward: (e > 0.5 ? 1 : 0) - brakeKey,
 				brake: 0,
-				steer: limitSteer(chassis, steering, wheels, steerKey, brakeKey),
+				steer: limitSteer(chassis, steering, wheels, smoothSteer(steerKey, dt), brakeKey),
 				handbrake: 0,
 			});
 		} else {
@@ -366,6 +370,12 @@ if (isMain) {
 		else if (a === '--all') args.all = true;
 		else if (a === '--json') args.json = true;
 		else if (a === '--keys') args.keys = true;
+		else if (a === '--nosmooth') args.smooth = false;
+		else if (a === '--smooth') {
+			// Turn-in and release times in seconds, for trying the steering smoother's settings
+			const [turnInTime, releaseTime] = argv[++i].split(',').map(Number);
+			args.smooth = { turnInTime, releaseTime };
+		}
 		else if (a === '--line') args.line = true;
 		else if (a === '--pace') {
 			args.pace = Number(argv[++i]);
@@ -384,7 +394,7 @@ if (isMain) {
 	});
 	if (names.length === 0) {
 		console.error(
-			'usage: vehicle-laps.mjs [--track circuit|stage|downhill|uphill] --preset <name> | --car <sports|rally|super|gr86> | --all [--pace 0.85] [--keys] [--line] [--json]',
+			'usage: vehicle-laps.mjs [--track circuit|stage|downhill|uphill] --preset <name> | --car <sports|rally|super|gr86|ek9> | --all [--pace 0.85] [--keys] [--nosmooth | --smooth 0.25,0.1] [--line] [--json]',
 		);
 		process.exit(2);
 	}
@@ -393,6 +403,7 @@ if (isMain) {
 		for (const name of names) {
 			const r = driveLap(trackName, wheeledVehiclePresets[name], {
 				keys: args.keys,
+				smooth: args.smooth,
 				racingLine: args.line,
 				...(args.pace === undefined ? {} : { pace: args.pace }),
 			});

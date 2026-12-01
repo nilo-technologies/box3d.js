@@ -4327,7 +4327,10 @@ EMSCRIPTEN_BINDINGS( box3d )
 		.field( "rightWheel", &b3WheeledVehicleDifferential::rightWheel )
 		.field( "torqueRatio", &b3WheeledVehicleDifferential::torqueRatio )
 		.field( "leftRightSplit", &b3WheeledVehicleDifferential::leftRightSplit )
-		.field( "limitedSlipRatio", &b3WheeledVehicleDifferential::limitedSlipRatio );
+		.field( "limitedSlipRatio", &b3WheeledVehicleDifferential::limitedSlipRatio )
+		.field( "preloadTorque", &b3WheeledVehicleDifferential::preloadTorque )
+		.field( "accelerationLock", &b3WheeledVehicleDifferential::accelerationLock )
+		.field( "decelerationLock", &b3WheeledVehicleDifferential::decelerationLock );
 
 	registerFixedArray<std::array<b3WheeledVehicleDifferential, B3_MAX_VEHICLE_DIFFERENTIALS>>( "b3WheeledVehicleDifferentials", std::make_index_sequence<B3_MAX_VEHICLE_DIFFERENTIALS>{} );
 
@@ -4369,6 +4372,8 @@ EMSCRIPTEN_BINDINGS( box3d )
 		.field( "airAngularDamping", &b3WheeledVehicleAssists::airAngularDamping )
 		.field( "selfRighting", &b3WheeledVehicleAssists::selfRighting )
 		.field( "maxTiltAngle", &b3WheeledVehicleAssists::maxTiltAngle )
+		.field( "yawDamping", &b3WheeledVehicleAssists::yawDamping )
+		.field( "yawDampingTime", &b3WheeledVehicleAssists::yawDampingTime )
 		.field( "stickyTire", &b3WheeledVehicleAssists::stickyTire )
 		.field( "stickySpeed", &b3WheeledVehicleAssists::stickySpeed )
 		.field( "stickyTime", &b3WheeledVehicleAssists::stickyTime )

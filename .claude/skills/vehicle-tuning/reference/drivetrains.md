@@ -1,6 +1,6 @@
 # Drivetrain layers
 
-Apply after the car layer and before the realism row. Each car carries four numbers for these layers: `frontLsd`, `rearLsd`, `centerLsd` and `awdFront` (the AWD front torque share).
+Apply after the car layer and before the realism row. Each car carries four numbers for these layers: `frontLsd`, `rearLsd`, `centerLsd` and `awdFront` (the AWD front torque share). `frontLsd` and `rearLsd` are the speed ratio limited slip (`limitedSlipRatio`). A car may also carry `frontLock` and `rearLock`, the clutch type limited slip of each axle: `{ preload, acceleration, deceleration }` for `preloadTorque`, `accelerationLock` and `decelerationLock`, each 0 when left out. The realism row multiplies all three by its `differentialLock` (1 down to 50%, 0.5 at 25%, 0 at the arcade level).
 
 ## FWD
 
@@ -11,7 +11,8 @@ Apply after the car layer and before the realism row. Each car carries four numb
 
 ## RWD
 
-- One differential: wheels 2 and 3, `torqueRatio` 1, `limitedSlipRatio` = `rearLsd` (1.4 supercar with TC, 1.5 sports, 1.6 rally).
+- One differential: wheels 2 and 3, `torqueRatio` 1, `limitedSlipRatio` = `rearLsd` (1.4 supercar with TC, 1.1 rally; 1.0 on the sports car and the GR86, which use `rearLock` instead).
+- With no traction control, limit slip with `rearLock`, not `rearLsd`: `{ acceleration: 0.2 }` on the sports car, `{ acceleration: 0.3, deceleration: 0.1 }` on the GR86, `{ acceleration: 0.1 }` on the Civic (front axle, `frontLock`, for its helical differential, and the rear for its what-if layouts). The ratio is all or nothing and loops the car; the lock has a middle (findings #65, #67).
 - Bars as the car layer has them.
 
 ## AWD
@@ -24,4 +25,4 @@ Apply after the car layer and before the realism row. Each car carries four numb
 
 ## Torque shares and wheel order
 
-Wheels: 0 front left, 1 front right, 2 rear left, 3 rear right. Shares must add to 1; the smoke test checks the matrix. Leave unused differential slots as `{ leftWheel: -1, rightWheel: -1, torqueRatio: 0, leftRightSplit: 0.5, limitedSlipRatio: 1 }` and set `differentialCount`.
+Wheels: 0 front left, 1 front right, 2 rear left, 3 rear right. Shares must add to 1; the smoke test checks the matrix. Leave unused differential slots as `{ leftWheel: -1, rightWheel: -1, torqueRatio: 0, leftRightSplit: 0.5, limitedSlipRatio: 1 }` and set `differentialCount`. `preloadTorque`, `accelerationLock` and `decelerationLock` may be left out of a differential: `b3CreateWheeledVehicle` and `b3WheeledVehicle_SetDrivetrain` fill them with 0.
