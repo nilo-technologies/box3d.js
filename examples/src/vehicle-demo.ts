@@ -18,10 +18,13 @@ import type {
 import Box3D from 'box3d.js/inline';
 import {
 	applyTurbo,
+	createAirLeveling,
 	createPresetWheeledVehicleDef,
+	createWheeledVehicleChassis,
 	turboGain,
 	type WheeledVehiclePresetName,
 	type WheeledVehicleTurboName,
+	wheeledVehicleCabin,
 	wheeledVehiclePresets,
 } from 'box3d.js/wheeled-vehicles';
 import * as THREE from 'three';
@@ -423,7 +426,9 @@ export async function runWheeledVehicleDemo(
 		for (const body of createCityBodies(b3, world, city).bodies)
 			hidden.add(body.index1);
 		addCityArt(app.scene, city);
-		cityTraffic = createCityTraffic(b3, world, city, wheeledVehiclePresets);
+		cityTraffic = createCityTraffic(b3, world, city, wheeledVehiclePresets, {
+			createChassis: createWheeledVehicleChassis,
+		});
 		for (const cityCar of cityTraffic.cars) hidden.add(cityCar.chassis.index1);
 		spawn = [
 			city.start.position[0],
@@ -531,6 +536,8 @@ export async function runWheeledVehicleDemo(
 			wheels: b3WheeledVehicleWheelDef[];
 		};
 		refreshLive(): void;
+		/** Turns the car toward the ground it will land on while it is in the air; before each step */
+		level(dt: number): boolean;
 		destroy(): void;
 	};
 
@@ -589,16 +596,20 @@ export async function runWheeledVehicleDemo(
 			tires.push(...built.materials);
 		} else {
 			addBox(hx * 2, hy * 2, hz * 2, 0, 0, 0, paint);
-			const offroad = name === 'offroad';
-			const cabinLength = hz * (offroad ? 1.25 : 1.0);
-			const cabinHeight = offroad ? hy * 1.5 : hy * 1.6;
+			// The cabin the collision body has (see createWheeledVehicleChassis)
+			const cabin = {
+				...wheeledVehicleCabin,
+				...wheeledVehiclePresets[name].cabin,
+			};
+			const cabinLength = hz * cabin.length;
+			const cabinHeight = hy * cabin.height;
 			addBox(
-				hx * 1.75,
+				hx * 2 * cabin.width,
 				cabinHeight,
 				cabinLength,
 				0,
 				hy + cabinHeight / 2,
-				offroad ? -hz * 0.2 : -hz * 0.12,
+				hz * cabin.center,
 				glass,
 			);
 			addBox(
@@ -607,7 +618,7 @@ export async function runWheeledVehicleDemo(
 				cabinLength * 0.9,
 				0,
 				hy + cabinHeight + 0.025,
-				offroad ? -hz * 0.2 : -hz * 0.12,
+				hz * cabin.center,
 				paint,
 			);
 			addBox(hx * 2.02, hy * 0.5, 0.12, 0, -hy * 0.35, hz + 0.02, trim);
@@ -696,13 +707,11 @@ export async function runWheeledVehicleDemo(
 	): Car {
 		const preset = wheeledVehiclePresets[name];
 		const halfExtents = preset.halfExtents;
-		const [hx, hy, hz] = halfExtents;
 		const bodyDef = b3.b3DefaultBodyDef();
 		bodyDef.type = b3.b3BodyType.b3_dynamicBody;
 		bodyDef.position = position;
 		bodyDef.rotation = rotation;
 		const chassis = b3.b3CreateBody(world, bodyDef);
-		b3.b3CreateBoxShape(chassis, b3.b3DefaultShapeDef(), hx, hy, hz);
 		hidden.add(chassis.index1);
 
 		const presetDef = () => {
@@ -711,6 +720,8 @@ export async function runWheeledVehicleDemo(
 			return turbo === 'none' ? d : applyTurbo(d, turbo);
 		};
 		const defaults: b3WheeledVehicleDef = presetDef();
+		// The car's collision body: as wide as its tires, with cut corners and a cabin
+		createWheeledVehicleChassis(b3, chassis, preset, { def: defaults });
 		const def = presetDef();
 		def.chassisId = chassis;
 		const vehicle = b3.b3CreateWheeledVehicle(world, def);
@@ -777,6 +788,7 @@ export async function runWheeledVehicleDemo(
 			lastMark: new Array(wheelCount).fill(null),
 			live,
 			refreshLive,
+			level: createAirLeveling(b3, vehicle),
 			destroy() {
 				settings.destroy();
 				// Destroying the chassis destroys the vehicle with it
@@ -1499,6 +1511,7 @@ export async function runWheeledVehicleDemo(
 						)
 					: input.steer;
 				b3.b3WheeledVehicle_SetInput(car.vehicle, { ...input, steer });
+				if (car.settings.aids.airLeveling) car.level(STEP);
 				if (traffic) {
 					trafficOthers[0] = car.chassis;
 					traffic.step(STEP, trafficOthers);
@@ -1625,8 +1638,8 @@ export async function runWheeledVehicleDemo(
 		audio.update(sound, dt);
 
 		// Opt-in readout for scripted test drives: a page script that sets
-		// window.vehicleTelemetry = {} gets the car's sound inputs, pose, visual body sway
-		// (degrees) and wheel loads (N) every frame
+		// window.vehicleTelemetry = {} gets the car's sound inputs, pose (position, rotation
+		// as a quaternion and yaw), visual body sway (degrees) and wheel loads (N) every frame
 		const telemetry = (window as { vehicleTelemetry?: object })
 			.vehicleTelemetry;
 		if (telemetry) {
@@ -1634,6 +1647,7 @@ export async function runWheeledVehicleDemo(
 				preset: car.name,
 				cylinders: cylindersFor(car.name),
 				position: [currPos.x, currPos.y, currPos.z],
+				rotation: [currQuat.x, currQuat.y, currQuat.z, currQuat.w],
 				yaw: carYaw(),
 				bodyRoll: (car.sway.roll * 180) / Math.PI,
 				bodyPitch: (car.sway.pitch * 180) / Math.PI,

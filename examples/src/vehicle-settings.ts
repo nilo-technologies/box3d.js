@@ -40,8 +40,10 @@ export type WheeledVehicleSettings = {
 	/**
 	 * Driver aids that act on the input rather than the vehicle, so the caller applies them.
 	 * steeringLimit caps the steer angle at the front tires' peak grip (see vehicle-steering.ts).
+	 * airLeveling turns the car in the air toward the ground it will land on (createAirLeveling
+	 * in box3d.js/wheeled-vehicles), which acts on the chassis from outside the vehicle.
 	 */
-	aids: { steeringLimit: boolean };
+	aids: { steeringLimit: boolean; airLeveling: boolean };
 };
 
 const toDeg = 180 / Math.PI;
@@ -255,6 +257,8 @@ const controllerTips: Record<string, Record<string, string>> = {
 		airControl:
 			'Rotation from driver input while all wheels are in the air (rad/s squared)',
 		airAngularDamping: 'Damps spinning while all wheels are in the air (1/s)',
+		airLeveling:
+			'Driver aid: turns the car in the air toward the ground it will land on, with a pull of 12 times its air control (none without air control). Without it, the throttle held through a jump lands the car on its nose.',
 		selfRighting:
 			'Roll only torque that turns the car back onto its wheels while partly grounded, or when stuck on its side or roof',
 		maxTiltAngle:
@@ -808,7 +812,7 @@ export function createWheeledVehicleSettings(
 		.add(steering, 'counterSteerLock', 0, 1, 0.05)
 		.name('counter steer lock')
 		.onChange(applySteering);
-	const aids = { steeringLimit: true };
+	const aids = { steeringLimit: true, airLeveling: true };
 	steeringFolder.add(aids, 'steeringLimit').name('grip limit');
 
 	// ---- Assists
@@ -856,6 +860,7 @@ export function createWheeledVehicleSettings(
 		.add(assists, 'airAngularDamping', 0, 10, 0.1)
 		.name('air damping')
 		.onChange(applyAssists);
+	assistsFolder.add(aids, 'airLeveling').name('air leveling');
 	assistsFolder
 		.add(assists, 'selfRighting', 0, 20, 0.1)
 		.name('self righting')
@@ -1011,6 +1016,7 @@ export function createWheeledVehicleSettings(
 		copyAll(defaults);
 		turboChoice.type = turboTypeOf();
 		aids.steeringLimit = true;
+		aids.airLeveling = true;
 		for (let i = 0; i < wheelCount; i++) {
 			copyInto(
 				wheels[i] as unknown as Record<string, unknown>,

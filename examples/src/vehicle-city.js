@@ -398,9 +398,16 @@ const turnSpeed = { right: 4.2, left: 5.2 };
  */
 const parkedInput = { forward: 0, brake: 0, steer: 0, handbrake: 1 };
 
+/** A chassis body's shapes: the caller's `createChassis`, or a plain box without one */
+function addChassisShapes(b3, chassis, preset, createChassis) {
+	if (createChassis) createChassis(b3, chassis, preset);
+	else
+		b3.b3CreateBoxShape(chassis, b3.b3DefaultShapeDef(), ...preset.halfExtents);
+}
+
 /** Chassis height of a preset standing on flat ground (m), measured once per module */
 const rideHeights = new WeakMap();
-function rideHeight(b3, presets, name) {
+function rideHeight(b3, presets, name, createChassis) {
 	if (!rideHeights.has(b3)) rideHeights.set(b3, new Map());
 	const known = rideHeights.get(b3);
 	if (known.has(name)) return known.get(name);
@@ -420,11 +427,7 @@ function rideHeight(b3, presets, name) {
 	bodyDef.type = b3.b3BodyType.b3_dynamicBody;
 	bodyDef.position = [0, 1, 0];
 	const chassis = b3.b3CreateBody(world, bodyDef);
-	b3.b3CreateBoxShape(
-		chassis,
-		b3.b3DefaultShapeDef(),
-		...presets[name].halfExtents,
-	);
+	addChassisShapes(b3, chassis, presets[name], createChassis);
 	const def = presets[name].apply(b3.b3DefaultWheeledVehicleDef());
 	def.chassisId = chassis;
 	const vehicle = b3.b3CreateWheeledVehicle(world, def);
@@ -441,10 +444,17 @@ function rideHeight(b3, presets, name) {
  * and `moving` driving around. `presets` is wheeledVehiclePresets from box3d.js/wheeled-vehicles.
  * Call `step(dt, others)` before each world step with the chassis bodies of any other cars (the
  * player's): the traffic keeps its distance from them, and never moves a car to where they would
- * see it appear.
+ * see it appear. Pass createWheeledVehicleChassis from box3d.js/wheeled-vehicles as
+ * `createChassis`, so the cars collide as cars and not as boxes.
  */
 export function createCityTraffic(b3, world, city, presets, options = {}) {
-	const { moving = 12, street = 24, lot = 10, seed = 11 } = options;
+	const {
+		moving = 12,
+		street = 24,
+		lot = 10,
+		seed = 11,
+		createChassis,
+	} = options;
 	const L = cityLayout;
 	const random = mulberry32(seed);
 	const pick = (list) => list[Math.floor(random() * list.length)];
@@ -459,13 +469,13 @@ export function createCityTraffic(b3, world, city, presets, options = {}) {
 	const cars = [];
 	function addCar(name, x, z, yaw, parked) {
 		const preset = presets[name];
-		const height = rideHeight(b3, presets, name) + 0.02;
+		const height = rideHeight(b3, presets, name, createChassis) + 0.02;
 		const bodyDef = b3.b3DefaultBodyDef();
 		bodyDef.type = b3.b3BodyType.b3_dynamicBody;
 		bodyDef.position = [x, height, z];
 		bodyDef.rotation = yawQuat(yaw);
 		const chassis = b3.b3CreateBody(world, bodyDef);
-		b3.b3CreateBoxShape(chassis, b3.b3DefaultShapeDef(), ...preset.halfExtents);
+		addChassisShapes(b3, chassis, preset, createChassis);
 		const def = preset.apply(b3.b3DefaultWheeledVehicleDef());
 		def.chassisId = chassis;
 		const vehicle = b3.b3CreateWheeledVehicle(world, def);
