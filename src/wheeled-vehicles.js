@@ -1,5 +1,5 @@
-// Vehicle presets for box3d.js: the four original cars and a 60 car matrix (sports, rally,
-// super, gr86 x realism 100/75/50/25/0 x fwd/rwd/awd), built in layers: car, then drivetrain, then
+// Vehicle presets for box3d.js: the four original cars and a 75 car matrix (sports, rally,
+// super, gr86, ek9 x realism 100/75/50/25/0 x fwd/rwd/awd), built in layers: car, then drivetrain, then
 // realism level, then an optional turbo. Each preset tunes a b3DefaultWheeledVehicleDef() in place.
 //
 //   import { createPresetWheeledVehicleDef, wheeledVehiclePresets } from 'box3d.js/wheeled-vehicles';
@@ -879,7 +879,7 @@ export const wheeledVehicleCars = {
 		front: { width: 0.195, brake: 2100, frequency: 1.7 },
 		// As on the GR86: the rear tires peak sooner than the fronts (9 degrees against 12) and
 		// grip 10% harder fully sliding, so the tail comes back
-		// They keep the GR86 tire's forward grip; the driven fronts have more (see `tire`).
+		// Their forward grip is 0.86 (0.79 sliding); the driven fronts have 0.93 (see `tire`).
 		rear: {
 			width: 0.195,
 			brake: 430,
@@ -1357,10 +1357,11 @@ export function applyWheeledVehiclePreset(def, car, realism, drive, turbo = 'non
 	// not lower, it makes up by raising the point the cornering forces act at, so they roll the
 	// car as little as with the whole drop: the center of mass stands on the hubs, a wheel
 	// radius above the road
-	const comDrop = Math.min(level.comDrop, layer.comDropLimit ?? level.comDrop);
+	const comDrop = Math.min(level.comDrop, Math.max(layer.comDropLimit ?? level.comDrop, 0));
 	const height = layer.wheelRadius + layer.comHeight;
-	const lever = ((1 - level.rollInfluence) * (height - level.comDrop)) / (height - comDrop);
-	const rollInfluence = comDrop < level.comDrop ? 1 - lever : level.rollInfluence;
+	// Never less than the level's own, and never past the center of mass, whatever the car's numbers
+	const lever = ((1 - level.rollInfluence) * Math.max(height - level.comDrop, 0)) / Math.max(height - comDrop, 0.01);
+	const rollInfluence = comDrop < level.comDrop ? Math.min(Math.max(1 - lever, level.rollInfluence), 1) : level.rollInfluence;
 	applyRealism(def, { ...level, rearGrip, comDrop, rollInfluence });
 	if (turbo !== 'none') applyTurbo(def, turbo);
 	return def;

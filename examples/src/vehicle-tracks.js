@@ -907,6 +907,23 @@ export function buildRaceTrack(name) {
 }
 
 /**
+ * The side grip a car's front tires have cornering at `speed` (m/s): `car.grip`, and more of it
+ * the slower the car goes when the tire has slide speed grip (`car.slideSpeedGrip` and
+ * `car.slideSpeedReference`, as on b3WheeledVehicleTire; left out, none, and the tire's default
+ * reference of 3 m/s). Cornering at its peak slip angle (`car.peakAngle`) a tire slides sideways
+ * at the car's speed times the sine of that angle.
+ */
+export function tireGripAtSpeed(car, speed) {
+	const slideGrip = car.slideSpeedGrip > 0 ? car.slideSpeedGrip : 0;
+	if (slideGrip === 0) return car.grip;
+	// Left out, the tire's own default (b3DefaultWheeledVehicleDef): 3 m/s
+	const reference = car.slideSpeedReference > 0 ? car.slideSpeedReference : 3;
+	const slide = speed * Math.sin(car.peakAngle);
+	const r2 = reference * reference;
+	return car.grip * (1 + (slideGrip * r2) / (r2 + slide * slide));
+}
+
+/**
  * The fastest a car may be at each racing line sample and still make every corner ahead (m/s):
  * the speed its tires can hold round the line there, and the speed it can still brake from for
  * the corners after it. Braking shares the tires with cornering (a friction circle), so a corner
@@ -928,17 +945,7 @@ export function racingLineSpeeds(track, car, pace = 0.9) {
 	const line = track.racingLine;
 	const n = line.length;
 	const g = 9.81;
-	const slideGrip = car.slideSpeedGrip > 0 ? car.slideSpeedGrip : 0;
-	// Left out, the tire's own default (b3DefaultWheeledVehicleDef): 3 m/s
-	const slideReference =
-		car.slideSpeedReference > 0 ? car.slideSpeedReference : 3;
-	const slideShare = Math.sin(car.peakAngle);
-	const gripAt = (v) => {
-		if (slideGrip === 0) return car.grip;
-		const slide = v * slideShare;
-		const r2 = slideReference * slideReference;
-		return car.grip * (1 + (slideGrip * r2) / (r2 + slide * slide));
-	};
+	const gripAt = (v) => tireGripAtSpeed(car, v);
 	const lateralAt = (v) => pace * gripAt(v) * g;
 	const speeds = new Float32Array(n);
 	// The lock the steering has at a speed, less the lock the corner takes there: the wheelbase
@@ -954,7 +961,7 @@ export function racingLineSpeeds(track, car, pace = 0.9) {
 		const kappa = Math.max(Math.abs(line[i].curvature), 1e-6);
 		let v = Math.min(Math.sqrt(lateralAt(0) / kappa), 120);
 		// The grip depends on the speed, which depends on the grip: a few rounds settle it
-		if (slideGrip > 0) {
+		if (car.slideSpeedGrip > 0) {
 			for (let round = 0; round < 6; round++) {
 				v = Math.min(Math.sqrt(lateralAt(v) / kappa), 120);
 			}

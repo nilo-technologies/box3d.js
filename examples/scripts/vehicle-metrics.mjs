@@ -73,10 +73,19 @@ export const archetypes = {
 	// The lateral figure is not the real car's: that road test read 0.98 g on the skidpad, and
 	// the car is set to 1.5 g at 60 mph because that was asked for. The floor is 15% under it:
 	// the FWD car reads 1.39 g on the same tires and the AWD car 1.44 g.
+	gr86: {
+		title: 'Toyota GR86, six speed manual',
+		zeroTo100: { fwd: [6.2, 8.2], rwd: [5.9, 6.7], awd: [5.0, 6.5] },
+		topSpeed: [220, 232],
+		braking: [36, 44],
+		lateralG: [1.28, 1.55],
+		stepRoll: [1.4, 4],
+	},
 	// One car, and a front wheel drive one: the figures quoted for the EK9 are 6.6 s to 100 km/h
 	// and 225 km/h. RWD and AWD are what-ifs, with ranges around what the car reads as each
 	// (6.9 and 6.5 s): the engine, not the grip, sets most of its launch. No braking distance was found
-	// for it, so that range is the GR86's, a car on a tire of the same kind. The lateral figure
+	// for it, so that range is the GR86's moved 1 to 2 m shorter, around the 33.2 m this lighter
+	// car stops in on a tire of the same kind. The lateral figure
 	// is not the real car's: it is set to 1.5 g at 60 mph because that was asked for, and the
 	// floor is low enough for the three layouts to read a few percent apart.
 	ek9: {
@@ -84,14 +93,6 @@ export const archetypes = {
 		zeroTo100: { fwd: [6.2, 7.2], rwd: [6.0, 7.1], awd: [5.8, 6.9] },
 		topSpeed: [219, 231],
 		braking: [34, 43],
-		lateralG: [1.28, 1.55],
-		stepRoll: [1.4, 4],
-	},
-	gr86: {
-		title: 'Toyota GR86, six speed manual',
-		zeroTo100: { fwd: [6.2, 8.2], rwd: [5.9, 6.7], awd: [5.0, 6.5] },
-		topSpeed: [220, 232],
-		braking: [36, 44],
 		lateralG: [1.28, 1.55],
 		stepRoll: [1.4, 4],
 	},

@@ -2808,6 +2808,59 @@ async function vehicleScenarios( b3 )
 		}
 	}
 
+	// Definitions written before the newer fields existed still go in: the facade fills a tire's
+	// slide speed grip, a differential's clutch lock and the assists' yaw damping with what the
+	// engine's own defaults are, where embind alone refuses an object with a field missing
+	{
+		const world = createWorld();
+		const def = b3.b3DefaultWheeledVehicleDef();
+		for ( const wheel of def.wheels )
+		{
+			delete wheel.tire.slideSpeedGrip;
+			delete wheel.tire.slideSpeedReference;
+		}
+		for ( const d of def.drivetrain.differentials )
+		{
+			delete d.preloadTorque;
+			delete d.accelerationLock;
+			delete d.decelerationLock;
+		}
+		delete def.assists.yawDamping;
+		delete def.assists.yawDampingTime;
+		const { vehicle } = createCar( world, { def } );
+		const tire = b3.b3WheeledVehicle_GetWheel( vehicle, 0 ).tire;
+		assert.equal( tire.slideSpeedGrip, 0, 'a tire without slide speed grip has none' );
+		assert.equal( tire.slideSpeedReference, 3, 'and the default reference speed' );
+		assert.equal( b3.b3WheeledVehicle_GetDrivetrain( vehicle ).differentials[ 0 ].accelerationLock, 0, 'a differential without a lock has none' );
+		const assists = b3.b3WheeledVehicle_GetAssists( vehicle );
+		assert.equal( assists.yawDamping, 0, 'assists without yaw damping have none' );
+		assert.ok( Math.abs( assists.yawDampingTime - 0.3 ) < 1e-6, 'and the default time' );
+
+		// The setters take them the same way
+		const wheel = b3.b3WheeledVehicle_GetWheel( vehicle, 2 );
+		delete wheel.tire.slideSpeedGrip;
+		delete wheel.tire.slideSpeedReference;
+		wheel.tire.lateralPeakFriction = 1.25;
+		b3.b3WheeledVehicle_SetWheel( vehicle, 2, wheel );
+		const set = b3.b3WheeledVehicle_GetWheel( vehicle, 2 ).tire;
+		assert.ok( Math.abs( set.lateralPeakFriction - 1.25 ) < 1e-6 && set.slideSpeedGrip === 0 && set.slideSpeedReference === 3, 'SetWheel takes a tire without the slide speed fields' );
+		const drivetrain = b3.b3WheeledVehicle_GetDrivetrain( vehicle );
+		for ( const d of drivetrain.differentials )
+		{
+			delete d.preloadTorque;
+			delete d.accelerationLock;
+			delete d.decelerationLock;
+		}
+		b3.b3WheeledVehicle_SetDrivetrain( vehicle, drivetrain );
+		const aids = b3.b3WheeledVehicle_GetAssists( vehicle );
+		delete aids.yawDamping;
+		delete aids.yawDampingTime;
+		b3.b3WheeledVehicle_SetAssists( vehicle, aids );
+		step( world, 30 );
+		assert.ok( b3.b3WheeledVehicle_IsValid( vehicle ), 'the car steps with them filled in' );
+		b3.b3DestroyWorld( world );
+	}
+
 	// Race tracks: a closed loop with real climbs and descents, a bump section with bumps of
 	// different sizes, drivable ground beside the road, and a lap with no flip on each
 	{
@@ -2933,9 +2986,10 @@ async function vehicleScenarios( b3 )
 			results.lineRadius ??= {};
 			results.lineRadius[ name ] = [ 1 / centreTightest, 1 / tightest ];
 		}
-		// Both lines at pace 0.85. This car's landing off the circuit's hump on the racing line is a
-		// coin toss at one pace or another, and which one moves with the tires: it was 0.85 (56 s for
-		// a 50 s lap) and is 0.9 now (55.1 s), while 0.8 and 0.85 both give 49.6 s.
+		// Both lines at pace 0.85: 49.4 s on the racing line against 50.3 s on the centreline. Not
+		// at 0.9, where the centreline is quicker still (49.8 s) and this car's landing off the
+		// circuit's hump on the racing line has been a coin toss with one set of tires or another
+		// (a 55 s lap); today the line gives 49.4 s at 0.8, 0.85 and 0.9.
 		const onCentre = driveLap( 'circuit', wheeledVehiclePresets[ 'sports-50-rwd' ], { b3, pace: 0.85 } );
 		const onLine = driveLap( 'circuit', wheeledVehiclePresets[ 'sports-50-rwd' ], { b3, racingLine: true, pace: 0.85 } );
 		assert.ok( onLine.completed && onLine.minUp > 0.3, 'circuit: sports-50-rwd laps the racing line' );

@@ -298,8 +298,10 @@ export function wallHeadOn(name, kmh, offset = 0) {
  * 15 km/h in 16 ms, less than a step, so how far the nose is in the wall when it has stopped goes
  * with where in a step it met the wall (under 1 cm to 7 cm), and the crush zone pushes the car
  * back out by how far in it is: from one start a car comes back at 1% of its speed and from 2 cm
- * further at 28%, every car alike. One start measures that draw. The rebound here is the mean of
- * the four, with the least and the most beside it, and the rest is the worst of them.
+ * further at 28%, every car alike. One start measures that draw. The impact speed, the rebound
+ * and its share of the impact (`restitution`) here are the means of the four, with the least and
+ * the most share beside them, and every other figure is the worst of the four (the largest; the
+ * least upright).
  */
 export function wallHeadOnSlow(name, kmh) {
 	const travel = (kmh / 3.6) * dt;
@@ -321,6 +323,7 @@ export function wallHeadOnSlow(name, kmh) {
 		lift: most('lift'),
 		yaw: most('yaw'),
 		roll: most('roll'),
+		rest: most('rest'),
 		upright: Math.min(...runs.map((r) => r.upright)),
 	};
 }

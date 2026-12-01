@@ -164,7 +164,8 @@ export function driveLap(preset, pace, style = driverStyles[1], options = {}) {
 		b3.b3WheeledVehicle_SetInput(vehicle, {
 			forward: throttle - brake,
 			brake: 0,
-			steer: limit ? limitSteer(chassis, steering, wheels, smoothSteer(steer, dt), brake) : steer,
+			// The key eased in either way: --nolimit takes away the limiter only
+			steer: limit ? limitSteer(chassis, steering, wheels, smoothSteer(steer, dt), brake) : smoothSteer(steer, dt),
 			handbrake: 0,
 		});
 		b3.b3World_Step(world, dt, 4);
