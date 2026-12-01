@@ -96,10 +96,7 @@ for (let i = 0; i < frames && !failure; i++) {
 	if (failure) break;
 	if (!encoder.stdin.write(jpeg)) {
 		// Until the pipe drains, or ffmpeg is gone
-		await new Promise((next) => {
-			encoder.stdin.once('drain', next);
-			encoder.once('close', next);
-		});
+		await Promise.race([new Promise((next) => encoder.stdin.once('drain', next)), encoded]);
 	}
 	if (i % 60 === 0) console.log(`frame ${i} of ${frames}`);
 }
