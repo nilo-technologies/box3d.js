@@ -35,6 +35,7 @@ import { createHarness } from './harness';
 import { quatFromAxisAngle } from './math';
 import { createWheeledVehicleAudio } from './vehicle-audio';
 import { buildGr86Body } from './vehicle-body-gr86';
+import { buildKartBody } from './vehicle-body-kart';
 import {
 	buildCity,
 	type CityCar,
@@ -74,11 +75,6 @@ import {
 	wheelsIgnoreRails,
 } from './vehicle-tracks';
 import { syncSettingsWithUrl, type UrlSettings } from './vehicle-url-settings';
-import {
-	type BodySway,
-	createBodySway,
-	createWeightTransferView,
-} from './vehicle-weight-transfer';
 
 /**
  * track: the test area (slalom, ramp, humps, hill). offroad: rough terrain. city: a small city
@@ -522,9 +518,8 @@ export async function runWheeledVehicleDemo(
 		wheelCount: number;
 		settings: WheeledVehicleSettings;
 		group: THREE.Group;
-		/** The painted body, a child of group that sways over the wheels */
+		/** The painted body, a child of group */
 		body: THREE.Group;
-		sway: BodySway;
 		wheelVisuals: WheelVisual[];
 		lastMark: (THREE.Vector3 | null)[];
 		/**
@@ -553,8 +548,8 @@ export async function runWheeledVehicleDemo(
 	};
 
 	/**
-	 * A car's meshes: the painted body with its cabin, bumpers and lamps, which sways over the
-	 * wheels, and a wheel for each wheel def. `tailLamp` is the shared material unless the car
+	 * A car's meshes: the painted body with its cabin, bumpers and lamps, and a wheel for
+	 * each wheel def. `tailLamp` is the shared material unless the car
 	 * lights its own (the city's traffic brakes).
 	 */
 	function buildCarVisual(
@@ -595,6 +590,19 @@ export async function runWheeledVehicleDemo(
 		if (wheeledVehiclePresets[name].matrix?.car === 'gr86') {
 			// The GR86 has a body of its own shape (vehicle-body-gr86.ts)
 			const built = buildGr86Body({
+				paint,
+				glass,
+				trim,
+				lamp,
+				tail: tailLamp,
+				metal: rimMaterial,
+			});
+			body.add(built.group);
+			geometries.push(...built.geometries);
+			tires.push(...built.materials);
+		} else if (wheeledVehiclePresets[name].matrix?.car === 'kart') {
+			// So has the kart: a frame, a seat and a driver (vehicle-body-kart.ts)
+			const built = buildKartBody({
 				paint,
 				glass,
 				trim,
@@ -800,7 +808,6 @@ export async function runWheeledVehicleDemo(
 			settings,
 			group,
 			body,
-			sway: createBodySway(),
 			wheelVisuals,
 			lastMark: new Array(wheelCount).fill(null),
 			live,
@@ -1136,7 +1143,6 @@ export async function runWheeledVehicleDemo(
 			position,
 			quatFromAxisAngle([0, 1, 0], yaw),
 		);
-		car.sway = createBodySway();
 		clearTrail();
 	}
 
@@ -1503,9 +1509,6 @@ export async function runWheeledVehicleDemo(
 	const currQuat = new THREE.Quaternion();
 	const scratchPos: b3Vec3 = [0, 0, 0];
 	const scratchQuat: b3Quat = [0, 0, 0, 1];
-	const scratchVel: b3Vec3 = [0, 0, 0];
-	const velocity = new THREE.Vector3();
-	const weightTransfer = createWeightTransferView(app.gui);
 	const wheelLoads = new Float32Array(8);
 	const wheelTemperatures = new Float32Array(8);
 	// Every panel setting changed from the start goes into the URL, so the link can be shared.
@@ -1588,15 +1591,6 @@ export async function runWheeledVehicleDemo(
 				simTime += STEP;
 				readPose();
 				readTraffic();
-				b3.b3Body_GetLinearVelocity(scratchVel, car.chassis);
-				velocity.set(scratchVel[0], scratchVel[1], scratchVel[2]);
-				weightTransfer.sample(
-					car.sway,
-					velocity,
-					currQuat,
-					state.wheelsInContact > 0,
-					STEP,
-				);
 				updateLap();
 				accumulator -= STEP;
 				steps++;
@@ -1620,7 +1614,6 @@ export async function runWheeledVehicleDemo(
 		const smoothing = 1 - Math.exp(-dt * 35);
 		let skid = 0;
 		let compression = 0;
-		let axleY = 0;
 		for (let i = 0; i < car.wheelCount; i++) {
 			b3.getWheeledVehicleWheelAt(wheelRecord, stateBuffer, i);
 			const visual = car.wheelVisuals[i];
@@ -1634,7 +1627,6 @@ export async function runWheeledVehicleDemo(
 			}
 			visual.localY += (wheelPos.y - visual.localY) * smoothing;
 			visual.group.position.set(wheelPos.x, visual.localY, wheelPos.z);
-			axleY += visual.localY / car.wheelCount;
 			wheelLoads[i] = wheelRecord.hasContact ? wheelRecord.load : 0;
 			wheelTemperatures[i] = wheelRecord.temperature;
 			visual.group.quaternion.copy(wheelQuat);
@@ -1669,9 +1661,6 @@ export async function runWheeledVehicleDemo(
 				car.lastMark[i] = null;
 			}
 		}
-
-		weightTransfer.pose(car.sway, car.body, axleY, dt);
-		weightTransfer.showLoads(wheelLoads, car.wheelCount, dt);
 
 		// Chase camera behind the car, flattened to the horizon
 		const [, hy, hz] = car.halfExtents;
@@ -1744,7 +1733,7 @@ export async function runWheeledVehicleDemo(
 
 		// Opt-in readout for scripted test drives: a page script that sets
 		// window.vehicleTelemetry = {} gets the car's sound inputs, pose (position, rotation
-		// as a quaternion and yaw), visual body sway (degrees) and wheel loads (N) every frame
+		// as a quaternion and yaw) and wheel loads (N) every frame
 		const telemetry = (window as { vehicleTelemetry?: object })
 			.vehicleTelemetry;
 		if (telemetry) {
@@ -1754,8 +1743,6 @@ export async function runWheeledVehicleDemo(
 				position: [currPos.x, currPos.y, currPos.z],
 				rotation: [currQuat.x, currQuat.y, currQuat.z, currQuat.w],
 				yaw: carYaw(),
-				bodyRoll: (car.sway.roll * 180) / Math.PI,
-				bodyPitch: (car.sway.pitch * 180) / Math.PI,
 				loads: Array.from(wheelLoads.subarray(0, car.wheelCount)),
 			});
 		}

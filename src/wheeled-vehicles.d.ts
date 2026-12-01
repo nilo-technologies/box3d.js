@@ -11,7 +11,7 @@ import type {
 	b3WheeledVehicleWheelDef,
 } from 'box3d.js';
 
-export type WheeledVehicleCarName = 'sports' | 'rally' | 'super' | 'gr86' | 'ek9';
+export type WheeledVehicleCarName = 'sports' | 'rally' | 'super' | 'gr86' | 'ek9' | 'kart';
 export type WheeledVehicleRealism = 100 | 75 | 50 | 25 | 0;
 export type WheeledVehicleDrive = 'fwd' | 'rwd' | 'awd';
 export type WheeledVehicleMatrixPresetName =
@@ -110,6 +110,8 @@ export interface WheeledVehicleAxle {
 export interface WheeledVehicleCar {
 	title: string;
 	blurb: string;
+	/** The cabin of the collision body, when it is not the default coupe's: the kart's is its driver */
+	cabin?: WheeledVehicleCabin;
 	/** Body paint for the examples */
 	color: number;
 	halfExtents: b3Vec3;
@@ -118,12 +120,22 @@ export interface WheeledVehicleCar {
 	comHeight: number;
 	/** The most a realism level's `comDrop` lowers this car's center of mass (m); left out, no limit */
 	comDropLimit?: number;
+	/**
+	 * This car's own values for a realism level's settings, in place of the level's (see the
+	 * kart). `rearGrip` has its own field above, and `comDrop` and `rollInfluence` are worked out
+	 * from `comDropLimit` and `comDropScale`: those three are not taken from here.
+	 */
+	levels?: Partial<Record<WheeledVehicleRealism, Partial<WheeledVehicleRealismLevel>>>;
+	/** The share of a realism level's `comDrop` this car takes (default 1): under 1 for a car whose center of mass is far lower than a road car's, see the kart */
+	comDropScale?: number;
 	/** Center of mass offset along forward (m), negative toward the rear */
 	comForward: number;
 	/** Half track, wheel attachment height, front axle z, rear axle z (m) */
 	layout: [number, number, number, number];
 	wheelRadius: number;
 	wheelInertia: number;
+	/** b3WheeledVehicleWheelDef angularDamping, the wheel's spin friction (default: the engine's 0.2, sized for a car's wheel) */
+	wheelDamping?: number;
 	front: WheeledVehicleAxle;
 	rear: WheeledVehicleAxle;
 	handbrake: number;

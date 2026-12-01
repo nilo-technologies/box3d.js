@@ -56,7 +56,7 @@ const terrains: WheeledVehicleTerrain[] = [
 /**
  * The turbo each car gets unless another is picked, so the showcase plays the turbo sound. The
  * presets pass vehicle-metrics.mjs with these (--car <car> --turbo <type>). The engines of the
- * GR86 and the Civic Type R have no turbo, so they get none.
+ * GR86, the Civic Type R and the kart have no turbo, so they get none.
  */
 export const carTurbos: Record<WheeledVehicleCarName, WheeledVehicleTurboName> =
 	{
@@ -65,6 +65,7 @@ export const carTurbos: Record<WheeledVehicleCarName, WheeledVehicleTurboName> =
 		super: 'parallel',
 		gr86: 'none',
 		ek9: 'none',
+		kart: 'none',
 	};
 
 /** 'car' follows the car (carTurbos), anything else is that turbo type on every car */
@@ -106,7 +107,11 @@ function describeRealism(
 	car: WheeledVehicleCarName,
 	realism: WheeledVehicleRealism,
 ): string {
-	const level = realismLevels[realism];
+	// The level, with the car's own values for it where it has any (the kart)
+	const level = {
+		...realismLevels[realism],
+		...wheeledVehicleCars[car].levels?.[realism],
+	};
 	// No level forces traction control any more, so it is the car's own
 	const tractionControl =
 		level.tractionControl ?? wheeledVehicleCars[car].tractionControl;
@@ -249,7 +254,7 @@ export function addShowcase(host: ShowcaseHost): void {
 
 	const carController = folder
 		.add(params, 'car', carOptions)
-		.name('car (1/2/3/4/5)')
+		.name('car (1-6)')
 		.onChange(apply);
 	const realismController = folder
 		.add(params, 'realism', realismOptions)
@@ -317,7 +322,7 @@ export function addShowcase(host: ShowcaseHost): void {
 				(params.compound === 'stock'
 					? ''
 					: ` ${tireCompounds[params.compound].title} tires: ${tireCompounds[params.compound].blurb}`),
-			'<br>1/2/3/4/5 sports, rally, supercar, GR86, Civic Type R · [ ] less or more realistic · F/G/H front, rear, all wheel drive · Y turbo',
+			'<br>1/2/3/4/5/6 sports, rally, supercar, GR86, Civic Type R, kart · [ ] less or more realistic · F/G/H front, rear, all wheel drive · Y turbo',
 		);
 	}
 
@@ -362,6 +367,7 @@ export function addShowcase(host: ShowcaseHost): void {
 	host.onPress.set('Digit3', setCar('super'));
 	host.onPress.set('Digit4', setCar('gr86'));
 	host.onPress.set('Digit5', setCar('ek9'));
+	host.onPress.set('Digit6', setCar('kart'));
 	// [ moves toward arcade, ] toward realistic
 	host.onPress.set('BracketLeft', stepRealism(1));
 	host.onPress.set('BracketRight', stepRealism(-1));

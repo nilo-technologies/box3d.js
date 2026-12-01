@@ -4,7 +4,7 @@
 //
 //   node examples/scripts/vehicle-wasd.mjs --preset sports-50-rwd
 //   node examples/scripts/vehicle-wasd.mjs --car sports           all 15 sports car presets
-//   node examples/scripts/vehicle-wasd.mjs --all                  all 75 matrix presets (sports, rally, super, gr86 and ek9)
+//   node examples/scripts/vehicle-wasd.mjs --all                  all 90 matrix presets (sports, rally, super, gr86, ek9 and kart)
 //   add --nolimit to drive without createSteeringLimiter, --pace 1.2 for one lap at one pace
 //   (with the driver's view every half second), --json for machine readable output
 //
@@ -235,7 +235,7 @@ if (isMain) {
 		return args.presets.includes(name) || (m && (args.all || args.cars.includes(m.car)));
 	});
 	if (names.length === 0) {
-		console.error('usage: vehicle-wasd.mjs --preset <name> | --car <sports|rally|super|gr86|ek9> | --all [--nolimit] [--pace <g>] [--json]');
+		console.error('usage: vehicle-wasd.mjs --preset <name> | --car <sports|rally|super|gr86|ek9|kart> | --all [--nolimit] [--pace <g>] [--json]');
 		process.exit(2);
 	}
 	const rows = [];

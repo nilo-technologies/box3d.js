@@ -27,6 +27,8 @@ export const carEngines: Record<
 	super: { cylinders: 8, voice: 'flatplaneV8' },
 	gr86: { cylinders: 4, voice: 'boxer4' },
 	ek9: { cylinders: 4, voice: 'inline4' },
+	// A single cylinder two stroke fires every turn, as a twin four stroke does
+	kart: { cylinders: 2, voice: 'inline4' },
 };
 
 const voiceOptions: Record<string, EngineVoiceChoice> = {
