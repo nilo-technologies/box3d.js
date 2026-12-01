@@ -78,6 +78,22 @@ export interface WheeledVehicleTire {
 	slideSpeedGrip?: number;
 	/** b3WheeledVehicleTire slideSpeedReference: the sliding speed at which half of it is left (m/s, default 3) */
 	slideSpeedReference?: number;
+	/**
+	 * b3WheeledVehicleTire temperatureGrip: the share of grip lost far from the tire's best
+	 * temperature, at 100% realism (default 0: grip does not depend on temperature). The realism
+	 * level's `tireTemperature` multiplies it.
+	 */
+	temperatureGrip?: number;
+	/** b3WheeledVehicleTire optimalTemperature: where the friction values hold (°C, default 85) */
+	optimalTemperature?: number;
+	/** b3WheeledVehicleTire temperatureRange: the degrees from the optimum at which half of temperatureGrip is lost (default 40) */
+	temperatureRange?: number;
+	/** b3WheeledVehicleTire heatCapacity: joules to warm the tire by one degree (default 6000) */
+	heatCapacity?: number;
+	/** b3WheeledVehicleTire coolingRate: the share of the heat above ambient lost each second standing still (default 0.003) */
+	coolingRate?: number;
+	/** b3WheeledVehicleTire coolingSpeedRate: added to coolingRate per m/s of speed (default 0.0005) */
+	coolingSpeedRate?: number;
 }
 
 export interface WheeledVehicleAxle {
@@ -187,6 +203,8 @@ export interface WheeledVehicleRealismLevel {
 	title: string;
 	/** Multiplies every tire friction coefficient, and the rear brake torque */
 	tireGrip: number;
+	/** Multiplies the tires' temperatureGrip: 1 at 100% realism, 0 at the arcade level */
+	tireTemperature: number;
 	rollInfluence: number;
 	counterSteer: number;
 	/** Multiplies the rear tires' lateral friction on top of tireGrip */
@@ -434,3 +452,11 @@ export function createAirLeveling(
 	vehicle: b3WheeledVehicleId,
 	options?: { stiffness?: number; ratio?: number; delay?: number; maxAngle?: number },
 ): (dt: number) => boolean;
+
+/**
+ * Sets every tire of a vehicle to the temperature it grips best at (its `optimalTemperature`), as
+ * tire warmers or a warm-up lap would. A tire starts at its ambient temperature, and
+ * `b3WheeledVehicle_Reset` returns it there; a car whose tire has `temperatureGrip` then has less
+ * grip until it warms up.
+ */
+export function warmWheeledVehicleTires(b3: Box3DModule, vehicle: b3WheeledVehicleId): void;

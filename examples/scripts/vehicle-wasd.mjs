@@ -30,7 +30,7 @@ import { pathToFileURL } from 'node:url';
 
 const root = new URL('../../', import.meta.url);
 const { default: Box3D } = await import(new URL('dist/box3d.mjs', root).href);
-const { wheeledVehiclePresets, createSteeringLimiter, createWheeledVehicleChassis } = await import(
+const { wheeledVehiclePresets, createSteeringLimiter, createWheeledVehicleChassis, warmWheeledVehicleTires } = await import(
 	new URL('src/wheeled-vehicles.js', root).href
 );
 
@@ -92,6 +92,8 @@ export function driveLap(preset, pace, style = driverStyles[1], options = {}) {
 	const def = preset.apply(b3.b3DefaultWheeledVehicleDef());
 	def.chassisId = chassis;
 	const vehicle = b3.b3CreateWheeledVehicle(world, def);
+	// On warm tires, as the metrics are: the pace is the car's, not its first lap's
+	warmWheeledVehicleTires(b3, vehicle);
 	const limitSteer = createSteeringLimiter(b3);
 	const steering = b3.b3WheeledVehicle_GetSteering(vehicle);
 	const wheels = def.wheels.slice(0, def.wheelCount);

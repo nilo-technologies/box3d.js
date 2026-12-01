@@ -235,6 +235,14 @@ function setTire(wheel, tire) {
 	// Grip that rises as the contact patch slides slower. Left out, the tire has none.
 	wheel.tire.slideSpeedGrip = tire.slideSpeedGrip ?? 0;
 	wheel.tire.slideSpeedReference = tire.slideSpeedReference ?? 3;
+	// Grip that depends on the tire's temperature. Left out, the tire has none, and warms and
+	// cools as the engine's default tire does.
+	wheel.tire.temperatureGrip = tire.temperatureGrip ?? 0;
+	wheel.tire.optimalTemperature = tire.optimalTemperature ?? 85;
+	wheel.tire.temperatureRange = tire.temperatureRange ?? 40;
+	wheel.tire.heatCapacity = tire.heatCapacity ?? 6000;
+	wheel.tire.coolingRate = tire.coolingRate ?? 0.003;
+	wheel.tire.coolingSpeedRate = tire.coolingSpeedRate ?? 0.0005;
 }
 
 // Shared by every car: geometry, suspension and tire per axle, then the rest of the car
@@ -709,6 +717,20 @@ export const wheeledVehicleCars = {
 			rounding: 1,
 			slideSpeedGrip: 0.3,
 			slideSpeedReference: 5,
+			// The tire has a temperature it grips best at. The friction values above hold at
+			// 75 degrees; at 100% realism it grips 11% less at 20 degrees, where it starts, 5%
+			// less at 45, under 2% less from 60 to 90, 7% less at 110 and 11% less at 130. The
+			// less realistic levels have less of it and the arcade level none (the level's
+			// tireTemperature). The cooling is fitted to the mountain pass: driven tidily the
+			// fronts settle at 55 to 70 degrees and the rears at 65 to 85 after a minute, and
+			// wheelspin out of the uphill hairpins takes the rears to 110 and past. A range of 40
+			// had the uphill fronts (too cool) and rears (too hot) both off their grip at once.
+			temperatureGrip: 0.2,
+			optimalTemperature: 75,
+			temperatureRange: 50,
+			heatCapacity: 6000,
+			coolingRate: 0.004,
+			coolingSpeedRate: 0.0014,
 		},
 		// The published figures are what reaches the flywheel, and the engine's own friction
 		// (angularDamping, 0.08: 31 N·m at 3700 rpm and 59 at 7000, which is also its engine
@@ -824,6 +846,9 @@ export const drivetrainLayers = {
  * and out over 0.2 s, and braking in a straight line or cornering off the brake gets none.
  * The rear brakes scale with `tireGrip` too, so the brake balance stays the same share of the
  * grip at every level.
+ * `tireTemperature` multiplies the grip a car's tires lose away from their best temperature
+ * (the tire's `temperatureGrip`): all of it at 100%, none at the arcade level, where a cold or
+ * an overheated tire grips as a warm one. Only a car whose tire sets `temperatureGrip` has any.
  *
  * The less realistic levels are forgiving for a keyboard player, who only ever uses full lock,
  * full brake and full throttle. Every level below 100% has more grip on all four tires, which keeps
@@ -838,6 +863,7 @@ export const realismLevels = {
 	100: {
 		title: '100% realistic',
 		tireGrip: 1.0,
+		tireTemperature: 1,
 		rollInfluence: 0,
 		counterSteer: 0,
 		rearGrip: 1,
@@ -855,6 +881,7 @@ export const realismLevels = {
 	75: {
 		title: '75% realistic',
 		tireGrip: 1.15,
+		tireTemperature: 0.75,
 		rollInfluence: 0.1,
 		counterSteer: 0.15,
 		rearGrip: 1,
@@ -872,6 +899,7 @@ export const realismLevels = {
 	50: {
 		title: '50% realistic',
 		tireGrip: 1.3,
+		tireTemperature: 0.5,
 		rollInfluence: 0.15,
 		counterSteer: 0.2,
 		rearGrip: 1,
@@ -889,6 +917,7 @@ export const realismLevels = {
 	25: {
 		title: '25% realistic',
 		tireGrip: 1.45,
+		tireTemperature: 0.25,
 		rollInfluence: 0.2,
 		counterSteer: 0.2,
 		rearGrip: 0.985,
@@ -906,6 +935,7 @@ export const realismLevels = {
 	0: {
 		title: 'Arcade',
 		tireGrip: 1.6,
+		tireTemperature: 0,
 		rollInfluence: 0.25,
 		counterSteer: 0.2,
 		rearGrip: 0.975,
@@ -933,6 +963,7 @@ function applyRealism(def, level) {
 	for (let i = 0; i < def.wheelCount; i++) {
 		const wheel = def.wheels[i];
 		for (const key of tireFrictionKeys) wheel.tire[key] *= level.tireGrip;
+		wheel.tire.temperatureGrip *= level.tireTemperature;
 		// Front brakes are capped by ABS at the tires' peak anyway; the rears set the balance
 		if (wheel.steerFactor === 0) {
 			wheel.maxBrakeTorque *= level.tireGrip;
@@ -1661,4 +1692,18 @@ export function createAirLeveling(b3, vehicle, options = {}) {
 		b3.b3Body_SetAngularVelocity(chassis, angular);
 		return true;
 	};
+}
+
+/**
+ * Sets every tire of a vehicle to the temperature it grips best at (its `optimalTemperature`), as
+ * tire warmers or a warm-up lap would. A tire starts at its ambient temperature, and a reset
+ * returns it there; a car whose tire has `temperatureGrip` then has less grip until it warms up.
+ * The metrics scripts call this before each test, as a road test is run on warm tires.
+ */
+export function warmWheeledVehicleTires(b3, vehicle) {
+	const count = b3.b3WheeledVehicle_GetWheelCount(vehicle);
+	for (let i = 0; i < count; i++) {
+		const { optimalTemperature } = b3.b3WheeledVehicle_GetWheel(vehicle, i).tire;
+		b3.b3WheeledVehicle_SetTireTemperature(vehicle, i, optimalTemperature);
+	}
 }

@@ -6,7 +6,9 @@
 //   node examples/scripts/vehicle-feel.mjs --preset sports-50-rwd
 //   node examples/scripts/vehicle-feel.mjs --set engine.maxTorque=486 --set finalDrive=3.9
 //   add --pace 0.85 (repeatable) for the paces, --track downhill (repeatable), --autopilot to
-//   drive with the autopilot instead of keys, --json for machine readable output
+//   drive with the autopilot instead of keys, --json for machine readable output, --warm to
+//   start on tires at their best temperature instead of cold (a car whose tire has
+//   temperatureGrip has less grip until its tires warm up)
 //
 // --set changes a field of the preset's car layer (wheeledVehicleCars) for this run only, so a
 // candidate can be tried without editing the presets: a dotted path and a number or JSON value.
@@ -245,6 +247,7 @@ if (isMain) {
 		else if (a === '--pace') args.paces.push(Number(argv[++i]));
 		else if (a === '--set') args.sets.push(argv[++i]);
 		else if (a === '--autopilot') args.keys = false;
+		else if (a === '--warm') args.warm = true;
 		else if (a === '--json') args.json = true;
 		else throw new Error(`unknown argument ${a}`);
 	}
@@ -285,7 +288,7 @@ if (isMain) {
 			);
 		for (const trackName of trackNames) {
 			for (const pace of paces) {
-				const row = driveFeel(trackName, preset, { pace, keys: args.keys });
+				const row = driveFeel(trackName, preset, { pace, keys: args.keys, warmTires: args.warm });
 				rows.push({ track: trackName, pace, ...row });
 				if (!args.json) print(`${trackName} ${pace}`, row);
 			}

@@ -1404,6 +1404,10 @@ export async function runWheeledVehicleDemo(
 					: 'tc'
 				: '',
 			car.live.abs ? (state.isAbsActive ? 'ABS ●' : 'abs') : '',
+			// A car whose grip depends on its tire temperatures shows them, front to rear
+			car.live.wheels[0].tire.temperatureGrip > 0
+				? `tires ${Array.from(wheelTemperatures.subarray(0, car.wheelCount), (t) => t.toFixed(0)).join(' ')} °C`
+				: '',
 			state.isLaunching ? 'LAUNCH' : '',
 			state.stuck ? (touchShown ? 'stuck: tap ↻' : 'stuck: press R') : '',
 		];
@@ -1450,6 +1454,7 @@ export async function runWheeledVehicleDemo(
 	const velocity = new THREE.Vector3();
 	const weightTransfer = createWeightTransferView(app.gui);
 	const wheelLoads = new Float32Array(8);
+	const wheelTemperatures = new Float32Array(8);
 	// Every panel setting changed from the start goes into the URL, so the link can be shared.
 	// The Preset folder writes its own keys (preset, terrain, turbo).
 	urlSettings = syncSettingsWithUrl(app.gui, ['Preset', 'Stats']);
@@ -1568,6 +1573,7 @@ export async function runWheeledVehicleDemo(
 			visual.group.position.set(wheelPos.x, visual.localY, wheelPos.z);
 			axleY += visual.localY / car.wheelCount;
 			wheelLoads[i] = wheelRecord.hasContact ? wheelRecord.load : 0;
+			wheelTemperatures[i] = wheelRecord.temperature;
 			visual.group.quaternion.copy(wheelQuat);
 
 			const wheelDef = car.live.wheels[i];

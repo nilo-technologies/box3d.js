@@ -7,7 +7,8 @@
 //   node examples/scripts/vehicle-laps.mjs --track downhill --track uphill --preset sports-50-rwd
 //   add --keys to drive with keys instead, --line to follow the racing line instead of the
 //   centreline, --pace 0.85 for the share of the grip it corners at, --json for machine readable
-//   output
+//   output, --warm to start on tires at their best temperature instead of cold (it only matters
+//   to a car whose tire has temperatureGrip)
 //
 // The autopilot steers at a point ahead on the centreline and plans its speed from the corners
 // ahead: as fast as the tires grip and the speed sensitive steering can turn, allowing for the
@@ -34,7 +35,7 @@ import { pathToFileURL } from 'node:url';
 
 const root = new URL('../../', import.meta.url);
 const { default: Box3D } = await import(new URL('dist/box3d.mjs', root).href);
-const { wheeledVehiclePresets, createSteeringLimiter, createWheeledVehicleChassis, createAirLeveling } = await import(
+const { wheeledVehiclePresets, createSteeringLimiter, createWheeledVehicleChassis, createAirLeveling, warmWheeledVehicleTires } = await import(
 	new URL('src/wheeled-vehicles.js', root).href
 );
 const { buildRaceTrack, createRaceTrackBodies, racingLineSpeeds, wheelsIgnoreRails } = await import(
@@ -56,6 +57,8 @@ export function driveLap(trackName, preset, options = {}) {
 		keys = false,
 		// Follow the track's racing line instead of its centreline
 		racingLine = false,
+		// Start on tires at their best temperature. By default they start cold, as after a reset.
+		warmTires = false,
 		// Called every step with the car's progress and pose, for debugging
 		onStep,
 	} = options;
@@ -78,6 +81,7 @@ export function driveLap(trackName, preset, options = {}) {
 	const def = wheelsIgnoreRails(preset.apply(api.b3DefaultWheeledVehicleDef()));
 	def.chassisId = chassis;
 	const vehicle = api.b3CreateWheeledVehicle(world, def);
+	if (warmTires) warmWheeledVehicleTires(api, vehicle);
 	const limitSteer = createSteeringLimiter(api);
 	// In the air the car is turned toward the ground it will land on, as in the examples
 	const level = createAirLeveling(api, vehicle);
@@ -370,6 +374,7 @@ if (isMain) {
 		else if (a === '--json') args.json = true;
 		else if (a === '--keys') args.keys = true;
 		else if (a === '--line') args.line = true;
+		else if (a === '--warm') args.warm = true;
 		else if (a === '--pace') {
 			args.pace = Number(argv[++i]);
 			// A fraction of the grip limit: 0 or less would never move the car
@@ -397,6 +402,7 @@ if (isMain) {
 			const r = driveLap(trackName, wheeledVehiclePresets[name], {
 				keys: args.keys,
 				racingLine: args.line,
+				warmTires: args.warm,
 				...(args.pace === undefined ? {} : { pace: args.pace }),
 			});
 			const pass = r.completed && r.minUp > 0.3;

@@ -184,6 +184,9 @@ function createCar(world, preset, position, rotation = [0, 0, 0, 1]) {
 	presetsModule.createWheeledVehicleChassis(b3, chassis, preset, { def });
 	def.chassisId = chassis;
 	const vehicle = b3.b3CreateWheeledVehicle(world, def);
+	// Every test starts on tires at their best temperature, as a road test is run on warm
+	// tires: the targets are for the car's figures, not for its first corner on cold tires
+	presetsModule.warmWheeledVehicleTires(b3, vehicle);
 	return { world, vehicle, chassis, def };
 }
 
