@@ -1,9 +1,9 @@
-// A low poly go kart for the vehicle showcase: a tube frame a hand off the road, a floor tray,
-// a seat, a steering wheel on its column, a nose, side pods and bumpers, an engine beside the
-// seat, and a driver. It is built from boxes, cylinders and one sphere around the chassis
-// origin, in the proportions of a racing kart (1040 mm wheelbase, 1.4 m wide over the rear
-// tires, 1.8 m long). The wheels are the demo's own. Visual only: the collision shape is the
-// preset's (see createWheeledVehicleChassis).
+// A low poly go kart for the vehicle showcase: a tube frame a hand's width off the road, a
+// floor tray, a seat, a steering wheel on its column, a nose, side pods and bumpers, an engine
+// beside the seat, and a driver. It is built from boxes, cylinders and one sphere around the
+// chassis origin, in the proportions of a racing kart (1040 mm wheelbase, 1.4 m wide over the
+// rear tires, 1.8 m long). The wheels are the demo's own. Visual only: the collision shape is
+// the preset's (see createWheeledVehicleChassis).
 
 import * as THREE from 'three';
 import type { CarBody, CarBodyMaterials } from './vehicle-body-gr86';

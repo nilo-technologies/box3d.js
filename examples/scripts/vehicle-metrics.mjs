@@ -3,8 +3,8 @@
 // from src/wheeled-vehicles.js so a tuning edit needs no rebuild.
 //
 //   node examples/scripts/vehicle-metrics.mjs --preset rally-50-awd
-//   node examples/scripts/vehicle-metrics.mjs --car super            all 15 supercar presets
-//   node examples/scripts/vehicle-metrics.mjs --all                  all 90 matrix presets (sports, rally, super, gr86, ek9 and kart)
+//   node examples/scripts/vehicle-metrics.mjs --car super            all 10 supercar presets
+//   node examples/scripts/vehicle-metrics.mjs --all                  all 55 matrix presets (sports, rally, super, gr86, ek9 and kart)
 //   node examples/scripts/vehicle-metrics.mjs --file my-car.mjs      a preset module (see below)
 //   add --json for machine readable output, --quick to skip the top speed run, --perturb
 //   to rerun each car with the mass 3% and the tire grip 2% off each way, and --turbo <type>
@@ -86,10 +86,10 @@ export const archetypes = {
 	// circles at 33 to 50 km/h and 1.6 to 1.8 g for half a second at a time on the road at 60 to
 	// 110 km/h, and the car set to its circles and its braking reads 1.67 g here (the real car
 	// made 0.98 g on a skidpad). Its body rolls 0.8 degrees for each g, so 1.4 in the step steer.
-	// FWD and AWD are what-ifs with no figures to match. The FWD floor is the RWD car's.
+	// It comes as RWD only.
 	gr86: {
 		title: 'Toyota GR86, six speed manual',
-		zeroTo100: { fwd: [6.0, 8.2], rwd: [6.0, 6.8], awd: [5.0, 6.5] },
+		zeroTo100: { rwd: [6.0, 6.8] },
 		topSpeed: [230, 250],
 		braking: [27.5, 30.5],
 		lateralG: [1.5, 1.8],
@@ -114,7 +114,7 @@ export const archetypes = {
 	// about 30 PS, 165 kg). No test figures were found for one, so the ranges are around what
 	// this one reads: 5.9 s to 100 km/h as every drivetrain and at every level, because its
 	// engine and not its grip sets the launch, and 131 km/h on its limiter. The braking and
-	// cornering ranges are the tires'. FWD and AWD are what-ifs. A kart's frame is a hand off
+	// cornering ranges are the tires'. It comes as RWD only. A kart's frame is a hand's width off
 	// the road, so it has its own ride height range.
 	kart: {
 		title: 'single speed racing kart',
@@ -689,9 +689,36 @@ function testSelfRight(preset) {
 	return result;
 }
 
-// 15 s flat out over rolling bumps (up to 0.35 m) with the steering weaving: the state must stay
-// finite, and a car at 50% realism or below must stay on its wheels
+// 15 s flat out over rolling bumps (up to 0.35 m) with the steering weaving, six times from
+// different starts and steering phases: the state must stay finite, and a car at 50% realism or
+// below may go over in at most one of the six. One run was a lottery: about one car in 200 went
+// over on it whatever the change, and which one moved with every change (findings #65, #84).
+const roughRuns = [
+	[0, 0, 0],
+	[-26, 0, 0.77],
+	[26, 0, 1.54],
+	[-13, 9, 2.31],
+	[13, 9, 3.08],
+	[0, 18, 3.85],
+];
+
 function testRough(preset) {
+	let finite = true;
+	let minUp = 1;
+	let maxSpeed = 0;
+	let over = 0;
+	for (const [x, z, phase] of roughRuns) {
+		const run = roughRun(preset, x, z, phase);
+		finite &&= run.finite;
+		minUp = Math.min(minUp, run.minUp);
+		maxSpeed = Math.max(maxSpeed, run.maxSpeed);
+		if (run.minUp <= 0.5) over += 1;
+	}
+	return { roughFinite: finite, roughUpright: minUp, roughOver: over, roughSpeed: maxSpeed };
+}
+
+// One rough ground run from (x, z) off the default start, the weave shifted by `phase` (rad)
+function roughRun(preset, startX, startZ, phase) {
 	const worldDef = b3.b3DefaultWorldDef();
 	worldDef.gravity = [0, -9.81, 0];
 	const world = b3.b3CreateWorld(worldDef);
@@ -710,13 +737,13 @@ function testRough(preset) {
 	const groundDef = b3.b3DefaultBodyDef();
 	groundDef.position = [-half, 0, -half];
 	b3.b3CreateHeightFieldShape(b3.b3CreateBody(world, groundDef), b3.b3DefaultShapeDef(), field);
-	const car = createCar(world, preset, [0, 1.6, -half + 30]);
+	const car = createCar(world, preset, [startX, 1.6, -half + 30 + startZ]);
 	step(car, 60);
 	let minUp = 1;
 	let finite = true;
 	let maxSpeed = 0;
 	for (let i = 0; i < 900; i++) {
-		b3.b3WheeledVehicle_SetInput(car.vehicle, input(1, 0, 0.6 * Math.sin(i * 0.02)));
+		b3.b3WheeledVehicle_SetInput(car.vehicle, input(1, 0, 0.6 * Math.sin(i * 0.02 + phase)));
 		step(car);
 		const p = pose(car.chassis);
 		const s = readState(car.vehicle);
@@ -727,7 +754,7 @@ function testRough(preset) {
 	}
 	b3.b3DestroyWorld(world);
 	b3.b3DestroyHeightField(field);
-	return { roughFinite: finite, roughUpright: minUp, roughSpeed: maxSpeed };
+	return { finite, minUp, maxSpeed };
 }
 
 export function measure(preset, { quick = false, lateralKmh = lateralSpeeds.low } = {}) {
@@ -820,7 +847,7 @@ export function check(m, target, { quick = false } = {}) {
 	rule('handbrakeUpright', m.handbrakeUpright > 0.5, `upright ${m.handbrakeUpright.toFixed(2)}`);
 	rule('roughFinite', m.roughFinite, 'state stays finite on rough ground');
 	if (!t.maySpin) {
-		rule('roughUpright', m.roughUpright > 0.5, `upright ${m.roughUpright.toFixed(2)} at worst on rough ground`);
+		rule('roughUpright', m.roughOver <= 1, `went over in ${m.roughOver} of ${roughRuns.length} runs on rough ground (upright ${m.roughUpright.toFixed(2)} at worst)`);
 	}
 	if (t.mustRight) {
 		rule('rightsFromSide', m.sideRighted, `upright ${m.sideUpright.toFixed(2)} after 6 s on its side`);
@@ -919,7 +946,7 @@ if (isMain) {
 		jobs.push({ name: path.basename(args.file), preset: mod.preset, target });
 	}
 	if (jobs.length === 0) {
-		console.error('usage: vehicle-metrics.mjs --preset <name> | --car <sports|rally|super|gr86|ek9|kart> | --all | --file <module> [--json] [--quick] [--perturb] [--turbo <type>]');
+		console.error('usage: vehicle-metrics.mjs --preset <name> | --car <sports|rally|super|gr86|ek9|kart> | --all | --file <module> [--json] [--quick] [--perturb] [--turbo <type>] [--compound <name>]');
 		process.exit(2);
 	}
 
@@ -973,7 +1000,8 @@ if (isMain) {
 
 	const rows = [];
 	for (const job of jobs) {
-		// A car without the power to hold 60 mph at its cornering limit is measured slower
+		// A car without the power to hold 60 mph at its cornering limit is measured at its
+		// archetype's own speed instead (`lateralKmh`: the kart at 60 km/h)
 		const lateralKmh = archetypes[job.target.archetype].lateralKmh;
 		const metrics = measure(job.preset, lateralKmh ? { ...args, lateralKmh } : args);
 		const checks = check(metrics, job.target, args);
@@ -982,7 +1010,7 @@ if (isMain) {
 			const failed = checks.filter((c) => !c.pass);
 			const m = metrics;
 			console.log(
-				`${failed.length ? 'FAIL' : 'pass'} ${job.name.padEnd(24)} 0-100 ${m.zeroTo100.toFixed(2)} s | top ${args.quick ? 'skipped' : `${m.topSpeed.toFixed(0)} (gear ${m.topGear}, ${m.topRpm.toFixed(0)} rpm)`} | brake ${m.braking.toFixed(1)} m | lat ${m.lateralG.toFixed(2)} g${args.quick ? '' : ` (${Number.isFinite(m.lateralGHigh) ? m.lateralGHigh.toFixed(2) : 'n/a'} at 120 mph)`} | step roll ${m.stepRoll.toFixed(1)} slip ${m.stepSideslip.toFixed(0)} turn ${m.stepTurnG.toFixed(2)} g${m.flipped ? ' FLIP' : ''} | keys ${Object.keys(keyboardMoves).map((k) => m[`${k}Slip`].toFixed(0)).join('/')} deg | hb ${m.handbrakeYaw.toFixed(0)} deg ${m.handbrakeRate.toFixed(0)} deg/s | side ${m.sideRighted ? 'rights' : 'stays'} roof ${m.roofRighted ? 'rights' : 'stays'} | rough ${m.roughUpright.toFixed(2)} | ride ${m.rideHeight.toFixed(2)}`,
+				`${failed.length ? 'FAIL' : 'pass'} ${job.name.padEnd(24)} 0-100 ${m.zeroTo100.toFixed(2)} s | top ${args.quick ? 'skipped' : `${m.topSpeed.toFixed(0)} (gear ${m.topGear}, ${m.topRpm.toFixed(0)} rpm)`} | brake ${m.braking.toFixed(1)} m | lat ${m.lateralG.toFixed(2)} g${args.quick ? '' : ` (${Number.isFinite(m.lateralGHigh) ? m.lateralGHigh.toFixed(2) : 'n/a'} at 120 mph)`} | step roll ${m.stepRoll.toFixed(1)} slip ${m.stepSideslip.toFixed(0)} turn ${m.stepTurnG.toFixed(2)} g${m.flipped ? ' FLIP' : ''} | keys ${Object.keys(keyboardMoves).map((k) => m[`${k}Slip`].toFixed(0)).join('/')} deg | hb ${m.handbrakeYaw.toFixed(0)} deg ${m.handbrakeRate.toFixed(0)} deg/s | side ${m.sideRighted ? 'rights' : 'stays'} roof ${m.roofRighted ? 'rights' : 'stays'} | rough ${m.roughOver}/${roughRuns.length} over | ride ${m.rideHeight.toFixed(2)}`,
 			);
 			for (const c of failed) console.log(`       x ${c.name}: ${c.detail}`);
 		}

@@ -306,8 +306,9 @@ constexpr int pointI32 = 1 + 1 + 1;                     //  3: featureId triangl
 
 // per-step events
 constexpr int contactTouch = idW + idW + contactIdW;              // 10: shapeIdA shapeIdB contactId
-constexpr int contactHitI32 = idW + idW + contactIdW + u64W + u64W; // 14: + userMaterialIdA userMaterialIdB
-constexpr int contactHitF64 = 3 + 3 + 1;                          //  7: point normal approachSpeed
+constexpr int contactHitI32 = idW + idW + contactIdW + u64W + u64W + idW + idW; // 20: + userMaterialIdA userMaterialIdB
+                                                                              //     bodyIdA bodyIdB
+constexpr int contactHitF64 = 3 + 3 + 1 + 1 + 3 + 3; // 14: point normal approachSpeed impulse localPointA localPointB
 constexpr int bodyMoveI32 = idW + 1;                              //  4: bodyId fellAsleep
 constexpr int bodyMoveF64 = 3 + 4;                                //  7: position rotation(x,y,z,w)
 constexpr int sensorTouch = idW + idW;                            //  6: sensorShapeId visitorShapeId
@@ -359,7 +360,7 @@ constexpr int wheeledVehicleWheelLocal = 3 + 4 + 1 + 1 + 1 + 1;  // 11: position
 // _layoutMeta(), so it never needs updating for a value change — only for a new field.
 static_assert( contact == 12 && manifoldF32 == 10 && manifoldI32 == 2 && pointF32 == 11 && pointI32 == 3,
 	"contacts buffer stride changed — update the facade field reads + _layoutMeta" );
-static_assert( contactTouch == 10 && contactHitI32 == 14 && contactHitF64 == 7 && bodyMoveI32 == 4
+static_assert( contactTouch == 10 && contactHitI32 == 20 && contactHitF64 == 14 && bodyMoveI32 == 4
 	&& bodyMoveF64 == 7 && sensorTouch == 6 && joint == 3,
 	"events buffer stride changed — update the facade field reads + _layoutMeta" );
 static_assert( plane == 7 && planeIndex == 3 && shapeId == 3,
@@ -479,6 +480,7 @@ struct EventsBuffer
 	int bodyMoveCount = 0, sensorBeginCount = 0, sensorEndCount = 0, jointCount = 0;
 
 	static void pushShapeId( std::vector<int32_t>& v, b3ShapeId id ) { v.insert( v.end(), { id.index1, id.world0, id.generation } ); }
+	static void pushBodyId( std::vector<int32_t>& v, b3BodyId id ) { v.insert( v.end(), { id.index1, id.world0, id.generation } ); }
 	static void pushContactId( std::vector<int32_t>& v, b3ContactId id ) { v.insert( v.end(), { id.index1, id.world0, id.padding, (int32_t)id.generation } ); }
 	static void pushU64( std::vector<int32_t>& v, uint64_t x ) { v.insert( v.end(), { (int32_t)( x & 0xffffffffu ), (int32_t)( x >> 32 ) } ); }
 
@@ -537,9 +539,30 @@ struct EventsBuffer
 			pushContactId( contactHitI32, e.contactId );
 			pushU64( contactHitI32, e.userMaterialIdA );
 			pushU64( contactHitI32, e.userMaterialIdB );
+			// What a damage model needs on top of the engine's event: the bodies, the hit
+			// point in each body's frame, and the impulse (how hard, mass included). The
+			// impulse is the sum of totalNormalImpulse over the contact's points this step,
+			// 0 if the contact is already gone.
+			b3BodyId bodyA = b3Shape_GetBody( e.shapeIdA );
+			b3BodyId bodyB = b3Shape_GetBody( e.shapeIdB );
+			pushBodyId( contactHitI32, bodyA );
+			pushBodyId( contactHitI32, bodyB );
+			double impulse = 0.0;
+			if ( b3Contact_IsValid( e.contactId ) )
+			{
+				b3ContactData cd = b3Contact_GetData( e.contactId );
+				for ( int m = 0; m < cd.manifoldCount; ++m )
+					for ( int p = 0; p < cd.manifolds[m].pointCount; ++p )
+						impulse += (double)cd.manifolds[m].points[p].totalNormalImpulse;
+			}
+			b3Vec3 localA = b3Body_GetLocalPoint( bodyA, e.point );
+			b3Vec3 localB = b3Body_GetLocalPoint( bodyB, e.point );
 			contactHitF64.insert( contactHitF64.end(), {
 				(double)e.point.x, (double)e.point.y, (double)e.point.z,
-				(double)e.normal.x, (double)e.normal.y, (double)e.normal.z, (double)e.approachSpeed } );
+				(double)e.normal.x, (double)e.normal.y, (double)e.normal.z, (double)e.approachSpeed,
+				impulse,
+				(double)localA.x, (double)localA.y, (double)localA.z,
+				(double)localB.x, (double)localB.y, (double)localB.z } );
 		}
 
 		b3JointEvents je = b3World_GetJointEvents( worldId );
