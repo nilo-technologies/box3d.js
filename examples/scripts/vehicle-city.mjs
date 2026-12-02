@@ -22,7 +22,7 @@ import { pathToFileURL } from 'node:url';
 
 const root = new URL('../../', import.meta.url);
 const { default: Box3D } = await import(new URL('dist/box3d.mjs', root).href);
-const { wheeledVehiclePresets, createWheeledVehicleChassis, wheeledVehicleBodyShape } = await import(
+const { wheeledVehiclePresets, createWheeledVehicleChassis, wheeledVehicleBodyShape, createGroundHandling, groundSurfaceMaterial } = await import(
 	new URL('src/wheeled-vehicles.js', root).href
 );
 const { buildCity, createCityBodies, createCityTraffic } = await import(
@@ -65,14 +65,16 @@ export function driveCity(options = {}) {
 	const worldDef = api.b3DefaultWorldDef();
 	worldDef.gravity = [0, -9.81, 0];
 	const world = api.b3CreateWorld(worldDef);
-	createCityBodies(api, world, city);
-	const cityTraffic = createCityTraffic(api, world, city, wheeledVehiclePresets, { ...traffic, createChassis: createWheeledVehicleChassis });
+	// The ground surfaces and the tires that follow them, as in the examples
+	createCityBodies(api, world, city, { surfaceMaterial: groundSurfaceMaterial });
+	const cityTraffic = createCityTraffic(api, world, city, wheeledVehiclePresets, { ...traffic, createChassis: createWheeledVehicleChassis, createGroundHandling });
 	const cars = cityTraffic.cars;
 	const drivers = cars.filter((car) => !car.parked);
 	const parked = cars.filter((car) => car.parked);
 
 	// A car left standing in the lane the player starts in, as a player might leave one
 	const others = [];
+	let blockGround = null;
 	if (block) {
 		const bodyDef = api.b3DefaultBodyDef();
 		bodyDef.type = api.b3BodyType.b3_dynamicBody;
@@ -85,6 +87,8 @@ export function driveCity(options = {}) {
 		// On the handbrake alone: with the automatic gearbox the brake is also reverse
 		api.b3WheeledVehicle_SetInput(vehicle, { forward: 0, brake: 0, steer: 0, handbrake: 1 });
 		others.push(chassis);
+		// Its tires follow the ground as every other car's do
+		blockGround = createGroundHandling(api, vehicle, { wheels: def.wheels.slice(0, def.wheelCount) });
 	}
 
 	// With `push`, from 20 s on, three drivers waiting at a stop line for a junction another car
@@ -147,6 +151,7 @@ export function driveCity(options = {}) {
 	let steps = 0;
 	for (let t = 0; t < time; t += dt) {
 		cityTraffic.step(dt, others);
+		blockGround?.update();
 		const before = performance.now();
 		api.b3World_Step(world, dt, 4);
 		stepTime += performance.now() - before;
@@ -205,6 +210,8 @@ export function driveCity(options = {}) {
 		relocations: drivers.reduce((sum, car) => sum + car.relocations, 0),
 		stepMs: stepTime / steps,
 	};
+	cityTraffic.destroy();
+	blockGround?.destroy();
 	api.b3DestroyWorld(world);
 	return result;
 }
@@ -220,8 +227,10 @@ export function ramParkedCar(options = {}) {
 	const worldDef = api.b3DefaultWorldDef();
 	worldDef.gravity = [0, -9.81, 0];
 	const world = api.b3CreateWorld(worldDef);
-	createCityBodies(api, world, city);
-	const { cars } = createCityTraffic(api, world, city, wheeledVehiclePresets, { moving: 0, lot: 0, createChassis: createWheeledVehicleChassis });
+	// The ground surfaces and the tires that follow them, as in the examples
+	createCityBodies(api, world, city, { surfaceMaterial: groundSurfaceMaterial });
+	const cityTraffic = createCityTraffic(api, world, city, wheeledVehiclePresets, { moving: 0, lot: 0, createChassis: createWheeledVehicleChassis, createGroundHandling });
+	const { cars } = cityTraffic;
 	// The first parked car with nothing across the street from it, where the other car starts:
 	// `run` metres to the car's left, facing it
 	let target = null;
@@ -243,6 +252,8 @@ export function ramParkedCar(options = {}) {
 	const def = wheeledVehiclePresets[preset].apply(api.b3DefaultWheeledVehicleDef());
 	def.chassisId = chassis;
 	const vehicle = api.b3CreateWheeledVehicle(world, def);
+	// Its tires follow the ground, as the player's car's do in the examples
+	const ground = createGroundHandling(api, vehicle, { wheels: def.wheels.slice(0, def.wheelCount) });
 
 	const pos = [0, 0, 0];
 	const rot = [0, 0, 0, 1];
@@ -256,6 +267,7 @@ export function ramParkedCar(options = {}) {
 		api.b3WheeledVehicle_SetInput(vehicle, { forward: hit ? 0 : 1, brake: 0, steer: 0, handbrake: 0 });
 		api.b3Body_GetLinearVelocity(vel, chassis);
 		const speed = Math.hypot(vel[0], vel[2]);
+		ground.update();
 		api.b3World_Step(world, dt, 4);
 		api.b3Body_GetPosition(pos, target.chassis);
 		if (!hit && Math.hypot(pos[0] - target.home.position[0], pos[2] - target.home.position[2]) > 0.02) {
@@ -283,6 +295,8 @@ export function ramParkedCar(options = {}) {
 		minUp,
 		highest,
 	};
+	cityTraffic.destroy();
+	ground.destroy();
 	api.b3DestroyWorld(world);
 	return result;
 }

@@ -4,6 +4,10 @@
 // spline, so its edges and lines are crisp instead of following the 2 m terrain grid. A point to
 // point track gets a finish gate, and a mountain pass its guardrails.
 
+import {
+	groundSurfaces,
+	type WheeledVehicleGroundSurfaceName,
+} from 'box3d.js/wheeled-vehicles';
 import * as THREE from 'three';
 import {
 	type RaceTrack,
@@ -112,6 +116,77 @@ export function heightColors(heights: ArrayLike<number>): Float32Array {
 		colors[i * 3 + 2] = color.b;
 	}
 	return colors;
+}
+
+/**
+ * Tints terrain vertex colors toward the ground surface under each vertex (the surface's `color`
+ * in groundSurfaces), `amount` of the way, so the paper tones still show through. Asphalt is left
+ * as it is: a paved road is drawn as a road of its own.
+ */
+export function tintBySurface(
+	colors: Float32Array,
+	surfaceOf: (vertex: number) => WheeledVehicleGroundSurfaceName,
+	amount = 0.35,
+): Float32Array {
+	const tints = new Map<WheeledVehicleGroundSurfaceName, THREE.Color>();
+	const color = new THREE.Color();
+	for (let i = 0; i < colors.length / 3; i++) {
+		const name = surfaceOf(i);
+		if (name === 'asphalt') continue;
+		let tint = tints.get(name);
+		if (!tint) {
+			tint = new THREE.Color(groundSurfaces[name].color);
+			tints.set(name, tint);
+		}
+		color.setRGB(colors[i * 3], colors[i * 3 + 1], colors[i * 3 + 2]);
+		color.lerp(tint, amount);
+		colors[i * 3] = color.r;
+		colors[i * 3 + 1] = color.g;
+		colors[i * 3 + 2] = color.b;
+	}
+	return colors;
+}
+
+/**
+ * A word painted flat on the ground, `width` metres wide and centred on (x, z), reading from -z
+ * toward +z (the way the cars start out)
+ */
+export function groundLabel(
+	text: string,
+	x: number,
+	y: number,
+	z: number,
+	width = 8,
+): THREE.Mesh {
+	const canvas = document.createElement('canvas');
+	canvas.width = 512;
+	canvas.height = 128;
+	const context = canvas.getContext('2d');
+	if (context) {
+		context.fillStyle = '#ffffff';
+		context.font = '600 80px system-ui, sans-serif';
+		context.textAlign = 'center';
+		context.textBaseline = 'middle';
+		context.fillText(text, 256, 64);
+	}
+	const texture = new THREE.CanvasTexture(canvas);
+	texture.anisotropy = 4;
+	const material = new THREE.MeshBasicMaterial({
+		map: texture,
+		transparent: true,
+		depthWrite: false,
+		polygonOffset: true,
+		polygonOffsetFactor: -4,
+		polygonOffsetUnits: -4,
+	});
+	const mesh = new THREE.Mesh(
+		new THREE.PlaneGeometry(width, width / 4),
+		material,
+	);
+	// Flat on the ground, the top of the text toward +z, read from behind a car heading +z
+	mesh.rotation.set(-Math.PI / 2, 0, Math.PI);
+	mesh.position.set(x, y, z);
+	return mesh;
 }
 
 /** Matte paint for road surfaces and lines, drawn over the terrain with a depth offset */
@@ -293,9 +368,20 @@ export function addRaceTrackArt(
 	}
 	const terrain = new THREE.BufferGeometry();
 	terrain.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+	// Tinted by the ground surface of the cell each vertex starts: the stage's gravel road shows
+	// against the grass beside it
+	const { materialIndices, surfaces } = track.field;
+	const cellSurface = (i: number) => {
+		const ix = Math.min(i % countX, countX - 2);
+		const iz = Math.min(Math.floor(i / countX), countZ - 2);
+		return surfaces[materialIndices[iz * (countX - 1) + ix]];
+	};
 	terrain.setAttribute(
 		'color',
-		new THREE.BufferAttribute(heightColors(heights), 3),
+		new THREE.BufferAttribute(
+			tintBySurface(heightColors(heights), cellSurface),
+			3,
+		),
 	);
 	terrain.setIndex(indices);
 	terrain.computeVertexNormals();

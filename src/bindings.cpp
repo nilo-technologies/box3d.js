@@ -346,9 +346,10 @@ constexpr int wheeledVehicleI32 = 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1; // 8: gear isSh
                                                           //     isTractionControlActive isAbsActive
 constexpr int wheeledVehicleF32 = 1 + 1 + 1 + 1 + 1 + 1;         // 6: speed engineRpm throttle brake steerAngle boost
 constexpr int wheeledVehicleWheelI32 = 1 + 1 + idW + u64W;       // 7: hasContact isSticky groundShapeId userMaterialId
-constexpr int wheeledVehicleWheelF32 = 4 + 3 + 13;               // 20: rotation contactNormal suspensionLength compression load
+constexpr int wheeledVehicleWheelF32 = 4 + 3 + 13 + 3;           // 23: rotation contactNormal suspensionLength compression load
                                                           //     longitudinalForce lateralForce slipRatio slipAngle angularVelocity
                                                           //     rotationAngle steerAngle driveTorque brakeTorque temperature
+                                                          //     ground material: friction restitution rollingResistance
 constexpr int wheeledVehicleWheelF64 = 3 + 3;                    // 6: position contactPoint
 // chassis-space wheel readout (b3WheeledVehicle_GetWheelLocalData), one record per wheel
 constexpr int wheeledVehicleWheelLocal = 3 + 4 + 1 + 1 + 1 + 1;  // 11: position rotation(x,y,z,w) rotationAngle angularVelocity
@@ -373,7 +374,7 @@ static_assert( debugShapeI32 == 3 && debugShapeF64 == 7 && debugSegmentF64 == 6 
 	&& debugBoundsF64 == 6 && debugBoundsI32 == 2
 	&& debugTransformF64 == 7 && debugTransformI32 == 1,
 	"debug draw stride changed — update the facade field reads + _layoutMeta" );
-static_assert( wheeledVehicleI32 == 8 && wheeledVehicleF32 == 6 && wheeledVehicleWheelI32 == 7 && wheeledVehicleWheelF32 == 20 && wheeledVehicleWheelF64 == 6,
+static_assert( wheeledVehicleI32 == 8 && wheeledVehicleF32 == 6 && wheeledVehicleWheelI32 == 7 && wheeledVehicleWheelF32 == 23 && wheeledVehicleWheelF64 == 6,
 	"vehicle state stride changed — update the facade field reads + _layoutMeta" );
 static_assert( wheeledVehicleWheelLocal == 11,
 	"vehicle wheel local stride changed — update the facade, the typings + _layoutMeta" );
@@ -2140,6 +2141,23 @@ struct WheeledVehicleStateBuffer
 	std::vector<double> f64;
 	int wheelCount = 0;
 
+	// The surface material of the ground under a wheel: among the ground shape's materials, the
+	// first with the userMaterialId the wheel reports (the material of the triangle, cell or child
+	// it stands on), else the shape's first. All zero for a wheel in the air.
+	static b3SurfaceMaterial wheelGroundMaterial( const b3WheeledVehicleWheelState& w )
+	{
+		b3SurfaceMaterial none = {};
+		if ( !w.hasContact || !b3Shape_IsValid( w.groundShapeId ) ) return none;
+		const int count = b3Shape_GetMeshMaterialCount( w.groundShapeId );
+		if ( count <= 0 ) return none;
+		for ( int i = 0; i < count; ++i )
+		{
+			b3SurfaceMaterial m = b3Shape_GetMeshSurfaceMaterial( w.groundShapeId, i );
+			if ( m.userMaterialId == w.userMaterialId ) return m;
+		}
+		return b3Shape_GetMeshSurfaceMaterial( w.groundShapeId, 0 );
+	}
+
 	void load( b3WheeledVehicleId wheeledVehicleId )
 	{
 		i32.clear();
@@ -2165,9 +2183,11 @@ struct WheeledVehicleStateBuffer
 			b3WorldTransform xf = b3WheeledVehicle_GetWheelTransform( wheeledVehicleId, i );
 			i32.insert( i32.end(), { w.hasContact ? 1 : 0, w.isSticky ? 1 : 0, w.groundShapeId.index1, w.groundShapeId.world0,
 				w.groundShapeId.generation, (int32_t)( w.userMaterialId & 0xffffffffu ), (int32_t)( w.userMaterialId >> 32 ) } );
+			b3SurfaceMaterial ground = wheelGroundMaterial( w );
 			f32.insert( f32.end(), { xf.q.v.x, xf.q.v.y, xf.q.v.z, xf.q.s, w.contactNormal.x, w.contactNormal.y, w.contactNormal.z,
 				w.suspensionLength, w.compression, w.load, w.longitudinalForce, w.lateralForce, w.slipRatio, w.slipAngle,
-				w.angularVelocity, w.rotationAngle, w.steerAngle, w.driveTorque, w.brakeTorque, w.temperature } );
+				w.angularVelocity, w.rotationAngle, w.steerAngle, w.driveTorque, w.brakeTorque, w.temperature,
+				ground.friction, ground.restitution, ground.rollingResistance } );
 			f64.insert( f64.end(), { (double)xf.p.x, (double)xf.p.y, (double)xf.p.z, (double)w.contactPoint.x,
 				(double)w.contactPoint.y, (double)w.contactPoint.z } );
 		}
@@ -2890,9 +2910,13 @@ EMSCRIPTEN_BINDINGS( box3d )
 #endif
 
 	class_<b3HeightFieldData>( "b3HeightFieldData" );
-	function( "b3CreateHeightField(heights, countX, countZ, scale)", +[]( val heights, int countX, int countZ, b3Vec3 scale ) -> b3HeightFieldData*
+	// options (the facade lets it be omitted and checks it): materialIndices, one per grid cell
+	// ((countX - 1) * (countZ - 1), row by row along x), index the materials
+	// b3CreateHeightFieldShape takes; 255 makes the cell a hole.
+	function( "b3CreateHeightField(heights, countX, countZ, scale, options)", +[]( val heights, int countX, int countZ, b3Vec3 scale, val options ) -> b3HeightFieldData*
 	{
 		std::vector<float> h = convertJSArrayToNumberVector<float>( heights );
+		std::vector<uint8_t> materialIndices;
 		float mn = h.empty() ? 0.0f : h[0], mx = mn;
 		for ( float v : h ) { mn = v < mn ? v : mn; mx = v > mx ? v : mx; }
 		b3HeightFieldDef def = {};
@@ -2902,11 +2926,34 @@ EMSCRIPTEN_BINDINGS( box3d )
 		def.countZ = countZ;
 		def.globalMinimumHeight = mn;
 		def.globalMaximumHeight = mx;
+		if ( !options.isUndefined() && !options.isNull() )
+		{
+			val given = options["materialIndices"];
+			if ( !given.isUndefined() && !given.isNull() )
+			{
+				materialIndices = convertJSArrayToNumberVector<uint8_t>( given );
+				def.materialIndices = materialIndices.data();
+			}
+		}
 		return b3CreateHeightField( &def );
 	}, allow_raw_pointers() );
 	function( "b3DestroyHeightField(heightField)", &b3DestroyHeightField, allow_raw_pointers() );
-	function( "b3CreateHeightFieldShape(bodyId, shapeDef, heightField)",
-		+[]( b3BodyId bodyId, b3ShapeDef def, b3HeightFieldData* hf ) { return b3CreateHeightFieldShape( bodyId, &def, hf ); },
+	// materials (the facade lets them be omitted): the surface of each material index the height
+	// field's cells carry. Without them every cell has shapeDef.baseMaterial.
+	function( "b3CreateHeightFieldShape(bodyId, shapeDef, heightField, materials)",
+		+[]( b3BodyId bodyId, b3ShapeDef def, b3HeightFieldData* hf, val materials )
+		{
+			std::vector<b3SurfaceMaterial> list;
+			if ( !materials.isUndefined() && !materials.isNull() )
+			{
+				const unsigned count = materials["length"].as<unsigned>();
+				list.reserve( count );
+				for ( unsigned i = 0; i < count; ++i ) list.push_back( materials[i].as<b3SurfaceMaterial>() );
+				def.materials = list.data();
+				def.materialCount = (int)count;
+			}
+			return b3CreateHeightFieldShape( bodyId, &def, hf );
+		},
 		allow_raw_pointers() );
 	function( "b3CreateGrid(rowCount, columnCount, scale, makeHoles)", +[]( int rowCount, int columnCount, b3Vec3 scale, bool makeHoles )
 		{ return b3CreateGrid( rowCount, columnCount, scale, makeHoles ); }, allow_raw_pointers() );

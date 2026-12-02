@@ -574,6 +574,14 @@ export interface b3MeshOptions {
    * Takes about twice as long to build. Default false. */
   identifyEdges?: boolean;
 }
+/** Options of b3CreateHeightField. */
+export interface b3HeightFieldOptions {
+  /** One per grid cell, (countX - 1) * (countZ - 1) of them, row by row along x: the index of
+   * the material, among those b3CreateHeightFieldShape is given, that the cell slides and bounces
+   * as, and that a wheel or a query on it reports (its userMaterialId). Whole numbers from 0 to
+   * 254; 255 makes the cell a hole. Without them every cell is material 0. */
+  materialIndices?: ArrayLike<number>;
+}
 /** Shape ids created from a decomposition (ShapeIdBuffer layout, read with getShapeIdAt),
  * plus the number of pieces that could not become a box3d hull. */
 export interface b3DecompositionShapes extends ShapeIdBuffer { skipped: number; }
@@ -603,6 +611,13 @@ export interface WheeledVehicleStateRecord {
   /** ABS held a wheel's brake torque below what the brake asked for in the last step */
   isAbsActive: boolean;
 }
+/** The surface material under a wheel, in WheeledVehicleWheelRecord */
+export interface WheeledVehicleGroundMaterial {
+  friction: number;
+  restitution: number;
+  rollingResistance: number;
+  userMaterialId: bigint;
+}
 export interface WheeledVehicleWheelRecord {
   /** Wheel center, world space */
   position: b3Vec3;
@@ -614,6 +629,12 @@ export interface WheeledVehicleWheelRecord {
   contactNormal: b3Vec3;
   groundShapeId: b3ShapeId;
   userMaterialId: bigint;
+  /** The surface material of the ground under the wheel: the friction, restitution and rolling
+   * resistance of the material of the triangle, cell or child it stands on (among the ground
+   * shape's materials, the first with that userMaterialId; if none has it, which only happens when
+   * the shape's materials were changed after the step, its first material). Its userMaterialId is
+   * the wheel's own. All zero while the wheel is in the air. The same object on every read. */
+  groundMaterial: WheeledVehicleGroundMaterial;
   suspensionLength: number;
   /** 0 fully extended, 1 at the bump stop */
   compression: number;
@@ -832,6 +853,8 @@ const valParamSigs = {
 	b3SweepConvexDecomposition: 'positions: ArrayLike<number>, indices: ArrayLike<number>, options?: b3ConvexDecompositionSweepOptions',
 	b3CreateMesh: 'positions: ArrayLike<number>, indices: ArrayLike<number>, options?: b3MeshOptions',
 	b3CreateMeshShape: 'bodyId: b3BodyId, shapeDef: b3ShapeDef, mesh: b3MeshData | null, scale: b3Vec3, materials?: b3SurfaceMaterial[]',
+	b3CreateHeightField: 'heights: ArrayLike<number>, countX: number, countZ: number, scale: b3Vec3, options?: b3HeightFieldOptions',
+	b3CreateHeightFieldShape: 'bodyId: b3BodyId, shapeDef: b3ShapeDef, heightField: b3HeightFieldData | null, materials?: b3SurfaceMaterial[]',
 	b3Body_SetConstantForce: 'bodyId: b3BodyId, force: b3Vec3, point: b3Vec3 | null',
 	b3Body_GetTransformsPacked: 'ids: Int32Array',
 	b3World_CollideMoverPacked: 'worldId: b3WorldId, origin: b3Vec3, mover: b3Capsule, filter: b3QueryFilter, options: b3QueryOptions | null',

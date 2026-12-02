@@ -25,6 +25,11 @@
 // contact patch slides, so the corner speeds are planned with the side grip the car has at
 // that speed.
 //
+// Each track's road and the land beside it have their ground surfaces, as in the examples: the
+// stage is gravel and the land beside every track grass. The car's tires change for the ground
+// under each wheel (createGroundHandling), and the speed plan uses the grip of the road's surface
+// (its friction over 0.6) and the slip angle its tires peak at there.
+//
 // With --line it follows the track's racing line (track.racingLine) and holds its speed plan
 // (racingLineSpeeds) as well. There is no spare road beside that line, so it steers as a path
 // follower: to the line's heading a little ahead, and toward the line by how far the car is
@@ -44,6 +49,10 @@ const {
 	warmWheeledVehicleTires,
 	applyTireCompound,
 	tireCompounds,
+	createGroundHandling,
+	groundSurfaces,
+	groundSurfaceMaterial,
+	groundSurfaceGrip,
 } = await import(
 	new URL('src/wheeled-vehicles.js', root).href
 );
@@ -85,7 +94,7 @@ export function driveLap(trackName, basePreset, options = {}) {
 	const worldDef = api.b3DefaultWorldDef();
 	worldDef.gravity = [0, -9.81, 0];
 	const world = api.b3CreateWorld(worldDef);
-	const { field, mesh } = createRaceTrackBodies(api, world, track);
+	const { field, mesh } = createRaceTrackBodies(api, world, track, { surfaceMaterial: groundSurfaceMaterial });
 	const bodyDef = api.b3DefaultBodyDef();
 	bodyDef.type = api.b3BodyType.b3_dynamicBody;
 	const start = track.start;
@@ -98,6 +107,8 @@ export function driveLap(trackName, basePreset, options = {}) {
 	def.chassisId = chassis;
 	const vehicle = api.b3CreateWheeledVehicle(world, def);
 	if (warmTires) warmWheeledVehicleTires(api, vehicle);
+	// The tires change for the ground under each wheel, as in the examples
+	const ground = createGroundHandling(api, vehicle, { wheels: def.wheels.slice(0, def.wheelCount) });
 	const limitSteer = createSteeringLimiter(api);
 	// The key eased in, as in the examples. `smooth: false` drives on the bare key, and an
 	// object is createSteeringSmoother's options.
@@ -106,9 +117,14 @@ export function driveLap(trackName, basePreset, options = {}) {
 	// In the air the car is turned toward the ground it will land on, as in the examples
 	const level = createAirLeveling(api, vehicle);
 	const steering = api.b3WheeledVehicle_GetSteering(vehicle);
-	const wheels = def.wheels.slice(0, def.wheelCount);
+	// The wheels as the ground under them has them, for the steering limiter
+	const wheels = ground.wheels;
 
-	const grip = def.wheels[0].tire.lateralPeakFriction;
+	// The road's surface scales the tire's grip, and moves the slip angle it peaks at
+	const road = groundSurfaces[track.surface];
+	const roadGrip = groundSurfaceGrip(road);
+	const grip = def.wheels[0].tire.lateralPeakFriction * roadGrip;
+	const peakAngle = def.wheels[0].tire.lateralPeakAngle * road.slipAngle;
 	const wheelbase = def.wheels[0].position[2] - def.wheels[2].position[2];
 	const maxAngle = def.steering.maxAngle;
 	const speedReference = def.steering.speedReference;
@@ -159,11 +175,11 @@ export function driveLap(trackName, basePreset, options = {}) {
 	// contact patch slides, and cornering at its peak slip angle it slides sideways at the car's
 	// speed times the sine of that angle.
 	const frontTire = def.wheels[0].tire;
-	const slideSpeedGrip = frontTire.slideSpeedGrip ?? 0;
+	const slideSpeedGrip = Math.min((frontTire.slideSpeedGrip ?? 0) * road.slideSpeedGrip, 2);
 	const speedGrip = frontTire.speedGrip ?? 0;
 	const gripCar = {
 		grip,
-		peakAngle: frontTire.lateralPeakAngle,
+		peakAngle,
 		slideSpeedGrip,
 		slideSpeedReference: frontTire.slideSpeedReference,
 		speedGrip,
@@ -193,8 +209,8 @@ export function driveLap(trackName, basePreset, options = {}) {
 				track,
 				{
 					grip,
-					peakAngle: def.wheels[0].tire.lateralPeakAngle,
-					slideSpeedGrip: def.wheels[0].tire.slideSpeedGrip,
+					peakAngle,
+					slideSpeedGrip,
 					slideSpeedReference: def.wheels[0].tire.slideSpeedReference,
 					speedGrip: def.wheels[0].tire.speedGrip,
 					speedGripReference: def.wheels[0].tire.speedGripReference,
@@ -221,7 +237,7 @@ export function driveLap(trackName, basePreset, options = {}) {
 	// With speed grip the forward grip changes with the speed too, so it is taken at the speed
 	// the car brakes down to (with speed grip below 0, the less of the two)
 	const brakeCar = {
-		grip: def.wheels[0].tire.longitudinalPeakFriction,
+		grip: def.wheels[0].tire.longitudinalPeakFriction * roadGrip,
 		speedGrip,
 		speedGripReference: frontTire.speedGripReference,
 	};
@@ -342,6 +358,7 @@ export function driveLap(trackName, basePreset, options = {}) {
 			});
 		}
 		level(dt);
+		ground.update();
 		api.b3World_Step(world, dt, 4);
 
 		if (api.b3WheeledVehicle_GetState(vehicle).wheelsInContact === 0 && t > 1) {
@@ -373,6 +390,7 @@ export function driveLap(trackName, basePreset, options = {}) {
 		stopped = speed < 0.5 ? stopped + dt : 0;
 		if (stopped > 5) break;
 	}
+	ground.destroy();
 	api.b3DestroyWorld(world);
 	api.b3DestroyHeightField(field);
 	if (mesh) api.b3DestroyMesh(mesh);

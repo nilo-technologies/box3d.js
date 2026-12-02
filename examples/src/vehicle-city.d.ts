@@ -1,12 +1,15 @@
 import type {
 	Box3DModule,
 	b3BodyId,
+	b3SurfaceMaterial,
 	b3Vec3,
 	b3WheeledVehicleId,
 	b3WheeledVehicleWheelDef,
 	b3WorldId,
 } from 'box3d.js';
 import type {
+	WheeledVehicleGroundHandling,
+	WheeledVehicleGroundSurfaceName,
 	WheeledVehiclePreset,
 	WheeledVehiclePresetName,
 } from 'box3d.js/wheeled-vehicles';
@@ -123,11 +126,21 @@ export interface City {
 
 export function buildCity(seed?: number): City;
 
-/** The ground, the raised blocks and sidewalks, the buildings, the tree trunks and the city wall */
+/**
+ * The ground, the raised blocks and sidewalks, the buildings, the tree trunks and the city wall.
+ * Pass groundSurfaceMaterial from box3d.js/wheeled-vehicles as `surfaceMaterial` for the ground
+ * surfaces: asphalt streets, car park and open ground, concrete sidewalks and blocks, a grass park.
+ */
 export function createCityBodies(
 	b3: Box3DModule,
 	world: b3WorldId,
 	city: City,
+	options?: {
+		surfaceMaterial?: (
+			b3: Box3DModule,
+			surface: WheeledVehicleGroundSurfaceName,
+		) => b3SurfaceMaterial;
+	},
 ): { bodies: b3BodyId[] };
 
 /** Paint for the city cars */
@@ -142,6 +155,8 @@ export interface CityCar {
 	vehicle: b3WheeledVehicleId;
 	halfExtents: b3Vec3;
 	wheels: b3WheeledVehicleWheelDef[];
+	/** The handling of the ground under its wheels, when createCityTraffic was given createGroundHandling */
+	ground: WheeledVehicleGroundHandling | null;
 	parked: boolean;
 	/** Brake lights, 0 to 1 */
 	braking: number;
@@ -175,12 +190,18 @@ export interface CityTraffic {
 	reset(): void;
 	/** The index of the car that has each junction, -1 for none */
 	holders(): number[];
+	/**
+	 * Frees what the cars hold outside the world: their ground handling's state buffers. Call it
+	 * when the city is done with, before or after destroying the world.
+	 */
+	destroy(): void;
 }
 
 /**
  * Fills the city with cars: `street` parked along the kerbs (24), `lot` in the car park (10) and
  * `moving` driving around (12). `presets` is wheeledVehiclePresets from box3d.js/wheeled-vehicles,
- * and `createChassis` its createWheeledVehicleChassis: without it each car is a plain box.
+ * `createChassis` its createWheeledVehicleChassis (without it each car is a plain box) and
+ * `createGroundHandling` its createGroundHandling (without it the tires ignore the ground surface).
  */
 export function createCityTraffic(
 	b3: Box3DModule,
@@ -197,5 +218,11 @@ export function createCityTraffic(
 			chassis: b3BodyId,
 			preset: WheeledVehiclePreset,
 		) => unknown;
+		/** createGroundHandling from box3d.js/wheeled-vehicles: each car handles as the ground under it */
+		createGroundHandling?: (
+			b3: Box3DModule,
+			vehicle: b3WheeledVehicleId,
+			options: { wheels: readonly b3WheeledVehicleWheelDef[] },
+		) => WheeledVehicleGroundHandling;
 	},
 ): CityTraffic;

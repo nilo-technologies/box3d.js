@@ -701,6 +701,23 @@ function checkMeshOptions( indices, options )
 	}
 }
 
+// b3CreateHeightField's material indices must hold one byte for each grid cell, as the binding
+// reads them into a Uint8Array. 255 is a hole.
+function checkHeightFieldOptions( countX, countZ, options )
+{
+	if ( options === undefined || options === null ) return;
+	const values = options.materialIndices;
+	if ( values === undefined || values === null ) return;
+	const cellCount = Math.max( countX - 1, 0 ) * Math.max( countZ - 1, 0 );
+	if ( values.length !== cellCount ) throw new RangeError( `b3CreateHeightField: materialIndices holds ${values.length} values for ${cellCount} cells` );
+	if ( values instanceof Uint8Array ) return;
+	for ( let i = 0; i < cellCount; i++ )
+	{
+		const value = values[ i ];
+		if ( !( Number.isInteger( value ) && value >= 0 && value <= 255 ) ) throw new RangeError( `b3CreateHeightField: materialIndices[${i}] is ${value}, not a whole number from 0 to 255` );
+	}
+}
+
 // Promise of the packed decomposition (or, with `sweep`, of b3SweepConvexDecomposition's result), computed off the
 // calling thread in ST browsers.
 function decomposeOffThread( positions, indices, options, sweep = false )
@@ -1301,7 +1318,8 @@ const WHEELED_VEHICLE_I32 = LAYOUT.wheeledVehicleI32; //            gear isShift
 //                                                                  isTractionControlActive isAbsActive
 const WHEELED_VEHICLE_F32 = LAYOUT.wheeledVehicleF32; //            speed engineRpm throttle brake steerAngle boost
 const WHEELED_VEHICLE_WHEEL_I32 = LAYOUT.wheeledVehicleWheelI32; // hasContact isSticky groundShapeId(3) userMaterialId(lo,hi)
-const WHEELED_VEHICLE_WHEEL_F32 = LAYOUT.wheeledVehicleWheelF32; // rotation(4) contactNormal(3) then 13 scalars
+const WHEELED_VEHICLE_WHEEL_F32 = LAYOUT.wheeledVehicleWheelF32; // rotation(4) contactNormal(3) then 13 scalars, then the ground
+//                                                                  material's friction restitution rollingResistance
 const WHEELED_VEHICLE_WHEEL_F64 = LAYOUT.wheeledVehicleWheelF64; // position(3) contactPoint(3)
 
 // Chassis-space wheel readout, b3WheeledVehicle_GetWheelLocalData(out, wheeledVehicleId) below: per wheel
@@ -1370,6 +1388,7 @@ function createWheeledVehicleWheelRecord()
 		hasContact: false, isSticky: false,
 		contactPoint: [ 0, 0, 0 ], contactNormal: [ 0, 1, 0 ],
 		groundShapeId: { index1: 0, world0: 0, generation: 0 }, userMaterialId: 0n,
+		groundMaterial: { friction: 0, restitution: 0, rollingResistance: 0, userMaterialId: 0n },
 		suspensionLength: 0, compression: 0, load: 0, longitudinalForce: 0, lateralForce: 0,
 		slipRatio: 0, slipAngle: 0, angularVelocity: 0, rotationAngle: 0, steerAngle: 0,
 		driveTorque: 0, brakeTorque: 0, temperature: 0,
@@ -1404,6 +1423,14 @@ function getWheeledVehicleWheelAt( out, buf, i )
 	out.driveTorque = f[ fs + 17 ];
 	out.brakeTorque = f[ fs + 18 ];
 	out.temperature = f[ fs + 19 ];
+	// The surface material under the wheel, all zero in the air. Reused: no allocation per read.
+	const g = out.groundMaterial;
+	g.friction = f[ fs + 20 ];
+	g.restitution = f[ fs + 21 ];
+	g.rollingResistance = f[ fs + 22 ];
+	// The wheel's id: as of the last step it names one of the ground shape's materials, the one
+	// the binding read. Only materials changed after the step can leave them apart.
+	g.userMaterialId = out.userMaterialId;
 	const p = out.position;
 	p[ 0 ] = d[ ds ]; p[ 1 ] = d[ ds + 1 ]; p[ 2 ] = d[ ds + 2 ];
 	const c = out.contactPoint;
@@ -1538,6 +1565,15 @@ if ( typeof ENVIRONMENT_IS_PTHREAD === 'undefined' || !ENVIRONMENT_IS_PTHREAD )
 		return rawCreateMesh( positions, indices, options );
 	};
 	Module.b3CreateMeshShape = ( bodyId, shapeDef, mesh, scale, materials ) => rawCreateMeshShape( bodyId, shapeDef, mesh, scale, materials );
+	// The same for height fields: the options and the shape's materials may be omitted.
+	const rawCreateHeightField = Module.b3CreateHeightField;
+	const rawCreateHeightFieldShape = Module.b3CreateHeightFieldShape;
+	Module.b3CreateHeightField = ( heights, countX, countZ, scale, options ) =>
+	{
+		checkHeightFieldOptions( countX, countZ, options );
+		return rawCreateHeightField( heights, countX, countZ, scale, options );
+	};
+	Module.b3CreateHeightFieldShape = ( bodyId, shapeDef, heightField, materials ) => rawCreateHeightFieldShape( bodyId, shapeDef, heightField, materials );
 	Module.b3Shape_GetMeshSurfaceMaterial = ( shapeId, index ) =>
 	{
 		const count = Module.b3Shape_GetMeshMaterialCount( shapeId );

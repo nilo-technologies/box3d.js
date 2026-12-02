@@ -9,6 +9,9 @@
 //   def.chassisId = chassis;
 //   const vehicle = b3.b3CreateWheeledVehicle(worldId, def);
 //
+// It also has ground surfaces (groundSurfaces, groundSurfaceMaterial, createGroundHandling): asphalt to
+// ice, each a friction for the ground's material and changes to the car's own tire while a wheel is on it.
+//
 // Plain JS so Node can import it without a TypeScript step; types live in wheeled-vehicles.d.ts.
 // Shipped as dist/wheeled-vehicles.mjs, and used by the examples, test/smoke.mjs and the vehicle scripts.
 
@@ -2546,4 +2549,302 @@ export function warmWheeledVehicleTires(b3, vehicle) {
 		const { optimalTemperature } = b3.b3WheeledVehicle_GetWheel(vehicle, i).tire;
 		b3.b3WheeledVehicle_SetTireTemperature(vehicle, i, optimalTemperature);
 	}
+}
+
+// ---------------------------------------------------------------------------
+// Ground surfaces. The engine already scales every tire coefficient by the friction of the ground
+// a wheel stands on, relative to the default shape friction of 0.6 (B3_VEHICLE_REFERENCE_FRICTION):
+// a shape with friction 0.3 halves the grip of every tire on it. That is all a hard surface needs.
+// A loose or soft one also changes the shape of the grip: on gravel a tire peaks at a larger slip
+// and keeps most of its grip when it slides, as the stones pile up in front of it; sand and grass
+// drag at the tires; ice lets go early and all at once. A ground surface carries both: its
+// `friction`, which goes on the ground shape's material (groundSurfaceMaterial), and changes to
+// the car's own tire, which createGroundHandling makes per wheel while the wheel stands on it.
+//
+// The surface is found from the `userMaterialId` of the material under each wheel, which the
+// vehicle reports per wheel, so one shape can carry several: a height field or a mesh takes a
+// material per cell or triangle (b3CreateHeightField's and b3CreateMesh's materialIndices).
+// ---------------------------------------------------------------------------
+
+/** The ground friction the tire coefficients hold on: the engine's B3_VEHICLE_REFERENCE_FRICTION */
+export const groundReferenceFriction = 0.6;
+
+/**
+ * Ground surfaces for wheeled vehicles. `friction` is the ground shape's friction: the grip of a
+ * tire on it is friction / 0.6 of the tire's coefficients (asphalt is the reference). The rest
+ * changes the car's own tire, so a surface fits any car:
+ *   - `slip` multiplies the slip ratios of peak and full slide, `slipAngle` the slip angles: a loose
+ *     surface peaks later, so the tire has to slip more before it bites;
+ *   - `falloff` is how much of the drop from peak to sliding grip is left: 1 as on the tire, 0 none
+ *     (sand keeps its grip when the tire slides), above 1 more (ice and water let go at once);
+ *   - `rollingResistance` is added to the tire's: sand, grass and snow drag at the wheels;
+ *   - `slideSpeedGrip` multiplies the tire's: the extra grip rubber has when it barely slides is
+ *     rubber on a hard surface, and loose ground has little of it.
+ * `userMaterialId` tags the surface's material, so a wheel on it can be told apart (ids 1 to 9;
+ * pass your own table to createGroundHandling to use others). `color` is a tint for the art.
+ *
+ * The grips are those usually quoted for road tires (dry asphalt about 1, wet 0.7, gravel and
+ * grass 0.5 to 0.7, packed snow 0.3, ice 0.1 to 0.15), and the rolling resistances on top of the
+ * tire's own 0.01 to 0.015 on dirt and gravel, 0.04 on grass and 0.12 in loose sand (published
+ * figures run from 0.1 to 0.3). `slideSpeedGrip` only matters to a tire that has some: the matrix
+ * presets have none since they moved to `speedGrip`.
+ */
+export const groundSurfaces = {
+	asphalt: {
+		title: 'Asphalt',
+		blurb: 'Dry road: the grip the cars are tuned on.',
+		userMaterialId: 1n,
+		friction: 0.6,
+		slip: 1,
+		slipAngle: 1,
+		falloff: 1,
+		rollingResistance: 0,
+		slideSpeedGrip: 1,
+		color: 0x5a5a5a,
+	},
+	concrete: {
+		title: 'Concrete',
+		blurb: 'Smooth and hard: a little less grip than asphalt.',
+		userMaterialId: 2n,
+		friction: 0.57,
+		slip: 1,
+		slipAngle: 1,
+		falloff: 1,
+		rollingResistance: 0,
+		slideSpeedGrip: 1,
+		color: 0xb9b4a8,
+	},
+	wetAsphalt: {
+		title: 'Wet asphalt',
+		blurb: 'Seven tenths of the grip, and it lets go sooner once the tire slides.',
+		userMaterialId: 3n,
+		friction: 0.42,
+		slip: 0.9,
+		slipAngle: 0.9,
+		falloff: 1.3,
+		rollingResistance: 0.003,
+		slideSpeedGrip: 0.6,
+		color: 0x3f4a55,
+	},
+	dirt: {
+		title: 'Dirt',
+		blurb: 'Packed earth: three quarters of the grip, a later peak, an easy slide.',
+		userMaterialId: 4n,
+		friction: 0.45,
+		slip: 1.5,
+		slipAngle: 1.3,
+		falloff: 0.5,
+		rollingResistance: 0.01,
+		slideSpeedGrip: 0.5,
+		color: 0xa8865e,
+	},
+	gravel: {
+		title: 'Gravel',
+		blurb: 'Loose stones: two thirds of the grip, a much later peak, and a slide that keeps it.',
+		userMaterialId: 5n,
+		friction: 0.39,
+		slip: 1.8,
+		slipAngle: 1.5,
+		falloff: 0.35,
+		rollingResistance: 0.015,
+		slideSpeedGrip: 0.4,
+		color: 0xbfae8e,
+	},
+	grass: {
+		title: 'Grass',
+		blurb: 'Half the grip, and the wheels sink in a little.',
+		userMaterialId: 6n,
+		friction: 0.33,
+		slip: 1.4,
+		slipAngle: 1.2,
+		falloff: 0.7,
+		rollingResistance: 0.04,
+		slideSpeedGrip: 0.5,
+		color: 0x9fb07a,
+	},
+	sand: {
+		title: 'Sand',
+		blurb: 'Half the grip, no drop when it slides, and heavy drag at the wheels.',
+		userMaterialId: 7n,
+		friction: 0.33,
+		slip: 2.2,
+		slipAngle: 1.7,
+		falloff: 0,
+		rollingResistance: 0.12,
+		slideSpeedGrip: 0.2,
+		color: 0xe3cf9a,
+	},
+	snow: {
+		title: 'Snow',
+		blurb: 'Packed snow: a third of the grip, a late peak and a soft slide.',
+		userMaterialId: 8n,
+		friction: 0.21,
+		slip: 1.6,
+		slipAngle: 1.3,
+		falloff: 0.4,
+		rollingResistance: 0.02,
+		slideSpeedGrip: 0.4,
+		color: 0xf4f6f8,
+	},
+	ice: {
+		title: 'Ice',
+		blurb: 'A sixth of the grip, an early peak, and little left once it slides.',
+		userMaterialId: 9n,
+		friction: 0.09,
+		slip: 0.8,
+		slipAngle: 0.9,
+		falloff: 1.5,
+		rollingResistance: 0,
+		slideSpeedGrip: 1.5,
+		color: 0xcfe6ef,
+	},
+};
+
+function groundSurface(surface) {
+	if (typeof surface !== 'string') return surface;
+	// Own names only: `toString` is on every object
+	const found = Object.hasOwn(groundSurfaces, surface) ? groundSurfaces[surface] : undefined;
+	if (!found) throw new Error(`no ground surface ${surface}, pick one of ${Object.keys(groundSurfaces).join(', ')}`);
+	return found;
+}
+
+/**
+ * The surface material of a ground surface (a name from groundSurfaces, or a surface of your own),
+ * for a shape def's `baseMaterial` or a mesh's or height field's list of materials: its friction
+ * and its userMaterialId on top of `base` (b3DefaultSurfaceMaterial() when left out).
+ */
+export function groundSurfaceMaterial(b3, surface, base) {
+	const s = groundSurface(surface);
+	return { ...(base ?? b3.b3DefaultSurfaceMaterial()), friction: s.friction, userMaterialId: s.userMaterialId };
+}
+
+/** The grip of a tire on a ground surface against asphalt: its friction over 0.6 */
+export function groundSurfaceGrip(surface) {
+	return groundSurface(surface).friction / groundReferenceFriction;
+}
+
+/**
+ * Changes a wheel def's tire for a ground surface (a name from groundSurfaces, or a surface of
+ * your own) in place, and returns it. The grip is not touched: the ground's friction scales it in
+ * the engine.
+ */
+export function applyGroundSurface(wheel, surface) {
+	const s = groundSurface(surface);
+	const t = wheel.tire;
+	t.longitudinalPeakSlip *= s.slip;
+	t.longitudinalSlideSlip *= s.slip;
+	t.lateralPeakAngle *= s.slipAngle;
+	t.lateralSlideAngle *= s.slipAngle;
+	// Left alone at 1, so asphalt gives back the very tire it was given
+	if (s.falloff !== 1) {
+		const peakX = t.longitudinalPeakFriction;
+		t.longitudinalSlideFriction = Math.max(peakX - (peakX - t.longitudinalSlideFriction) * s.falloff, 0);
+		const peakY = t.lateralPeakFriction;
+		t.lateralSlideFriction = Math.max(peakY - (peakY - t.lateralSlideFriction) * s.falloff, 0);
+	}
+	t.rollingResistance += s.rollingResistance;
+	// The engine caps it at 2
+	t.slideSpeedGrip = Math.min(t.slideSpeedGrip * s.slideSpeedGrip, 2);
+	return wheel;
+}
+
+// A wheel def with its own copies of what applyGroundSurface and a settings panel change. The cast
+// type is an embind enum value, which a deep copy would turn into a plain object.
+function copyWheel(wheel) {
+	return { ...wheel, position: [...wheel.position], suspension: { ...wheel.suspension }, tire: { ...wheel.tire } };
+}
+
+/**
+ * Gives a vehicle the handling of the ground under each wheel: call `update()` before every world
+ * step. A wheel that has come onto another surface (by the userMaterialId of the ground it stands
+ * on) gets the car's own tire changed for that surface, through b3WheeledVehicle_SetWheel; a wheel
+ * in the air keeps the surface it left. A sleeping car is left alone.
+ *
+ * `update()` reads every wheel in one call (the vehicle state buffer), and from the same read
+ * `materials` holds the surface material of the ground under each wheel: its friction,
+ * restitution, rolling resistance and userMaterialId, on any ground, in the surface table or not.
+ * Like `surfaces`, a wheel in the air keeps the material it left. Read them after `update()`
+ * instead of querying the ground shapes.
+ *
+ * The car's own wheels are read from the vehicle when this is made, so make it before anything
+ * else changes them, or pass them as `wheels`. Change a wheel afterwards through `setWheel`, not
+ * b3WheeledVehicle_SetWheel, or the next surface change undoes it; `getWheel` returns the car's own.
+ * `surfaces` is the table to look surfaces up in (groundSurfaces by default), and `fallback` the
+ * surface for ground whose material is in none of them (null: the car's own tire).
+ */
+export function createGroundHandling(b3, vehicle, options = {}) {
+	const table = options.surfaces ?? groundSurfaces;
+	const byId = new Map();
+	for (const [name, surface] of Object.entries(table)) byId.set(surface.userMaterialId, { name, surface });
+	const fallback =
+		options.fallback == null
+			? null
+			: typeof options.fallback === 'string'
+				? { name: options.fallback, surface: groundSurface(options.fallback) }
+				: { name: 'fallback', surface: options.fallback };
+	const chassis = b3.b3WheeledVehicle_GetChassisBody(vehicle);
+	const count = b3.b3WheeledVehicle_GetWheelCount(vehicle);
+	const base = [];
+	for (let i = 0; i < count; i++) base.push(copyWheel(options.wheels?.[i] ?? b3.b3WheeledVehicle_GetWheel(vehicle, i)));
+	// The wheel defs on the vehicle now, and the surface each was made for (null: the car's own)
+	const wheels = base.map(copyWheel);
+	const current = new Array(count).fill(null);
+	const names = new Array(count).fill(null);
+	// The surface material under each wheel, filled from the same read as the surfaces
+	const materials = Array.from({ length: count }, () => ({
+		friction: 0,
+		restitution: 0,
+		rollingResistance: 0,
+		userMaterialId: 0n,
+	}));
+	let buffer = null;
+	let record = null;
+
+	function apply(i) {
+		const surface = current[i];
+		wheels[i] = surface ? applyGroundSurface(copyWheel(base[i]), surface) : copyWheel(base[i]);
+		b3.b3WheeledVehicle_SetWheel(vehicle, i, wheels[i]);
+	}
+
+	return {
+		wheels,
+		surfaces: names,
+		materials,
+		update() {
+			if (!b3.b3Body_IsAwake(chassis)) return false;
+			buffer ??= b3.createWheeledVehicleStateBuffer();
+			record ??= b3.createWheeledVehicleWheelRecord();
+			b3.getWheeledVehicleStateData(buffer, vehicle);
+			let changed = false;
+			for (let i = 0; i < count; i++) {
+				b3.getWheeledVehicleWheelAt(record, buffer, i);
+				if (!record.hasContact) continue;
+				const ground = record.groundMaterial;
+				const material = materials[i];
+				material.friction = ground.friction;
+				material.restitution = ground.restitution;
+				material.rollingResistance = ground.rollingResistance;
+				material.userMaterialId = ground.userMaterialId;
+				const found = byId.get(record.userMaterialId) ?? fallback;
+				const surface = found ? found.surface : null;
+				if (surface === current[i]) continue;
+				current[i] = surface;
+				names[i] = found ? found.name : null;
+				apply(i);
+				changed = true;
+			}
+			return changed;
+		},
+		getWheel(i) {
+			return copyWheel(base[i]);
+		},
+		setWheel(i, wheel) {
+			base[i] = copyWheel(wheel);
+			apply(i);
+		},
+		destroy() {
+			if (buffer) b3.destroyWheeledVehicleStateBuffer(buffer);
+			buffer = null;
+		},
+	};
 }

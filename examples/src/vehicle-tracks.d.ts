@@ -3,10 +3,12 @@ import type {
 	b3BodyId,
 	b3HeightFieldData,
 	b3MeshData,
+	b3SurfaceMaterial,
 	b3Vec3,
 	b3WheeledVehicleDef,
 	b3WorldId,
 } from 'box3d.js';
+import type { WheeledVehicleGroundSurfaceName } from 'box3d.js/wheeled-vehicles';
 
 export type RaceTrackName = 'circuit' | 'stage' | 'downhill' | 'uphill';
 
@@ -23,7 +25,10 @@ export interface RaceTrackBumpDef {
 
 export interface RaceTrackDef {
 	title: string;
-	surface: 'asphalt' | 'gravel';
+	/** The road's ground surface */
+	surface: WheeledVehicleGroundSurfaceName;
+	/** The ground surface of the land beside the road */
+	verge: WheeledVehicleGroundSurfaceName;
 	/** Road width (m) */
 	width: number;
 	/** Width of the blend from road to landscape (m) */
@@ -143,7 +148,10 @@ export interface RacingLineCar {
 export interface RaceTrack {
 	name: RaceTrackName;
 	title: string;
-	surface: 'asphalt' | 'gravel';
+	/** The road's ground surface */
+	surface: WheeledVehicleGroundSurfaceName;
+	/** The ground surface of the land beside the road */
+	verge: WheeledVehicleGroundSurfaceName;
 	width: number;
 	/** false for a point to point track */
 	closed: boolean;
@@ -165,6 +173,13 @@ export interface RaceTrack {
 		cell: number;
 		/** World x and z of the first height */
 		origin: [number, number];
+		/** One per cell, (countX - 1) * (countZ - 1), row by row along x: an index into `surfaces` */
+		materialIndices: Uint8Array;
+		/** The verge's ground surface, then the road's */
+		surfaces: [
+			WheeledVehicleGroundSurfaceName,
+			WheeledVehicleGroundSurfaceName,
+		];
 	};
 	/** The road mesh, on a track with a `road` */
 	road: {
@@ -187,6 +202,11 @@ export interface RaceTrack {
 	): { distance: number; y: number; sample: RaceTrackSample } | null;
 	/** The height field's surface at (x, z) */
 	groundAt(x: number, z: number): number;
+	/**
+	 * The ground surface a wheel at (x, z) drives on: the road's on the road (on a paved track out
+	 * to the foot of the road mesh's ramp), the verge's beside it
+	 */
+	surfaceAt(x: number, z: number): WheeledVehicleGroundSurfaceName;
 }
 
 export const raceTracks: Record<RaceTrackName, RaceTrackDef>;
@@ -236,10 +256,21 @@ export function racingLineSpeeds(
 	pace?: number,
 ): Float32Array;
 
+/**
+ * Creates the track's static bodies. Pass groundSurfaceMaterial from box3d.js/wheeled-vehicles
+ * as `surfaceMaterial`, so the road, the bumps and the land get the friction and userMaterialId of
+ * their ground surface; left out, everything has the default material.
+ */
 export function createRaceTrackBodies(
 	b3: Box3DModule,
 	world: b3WorldId,
 	track: RaceTrack,
+	options?: {
+		surfaceMaterial?: (
+			b3: Box3DModule,
+			surface: WheeledVehicleGroundSurfaceName,
+		) => b3SurfaceMaterial;
+	},
 ): {
 	ground: b3BodyId;
 	/** The road mesh's body, on a track with a `road` */

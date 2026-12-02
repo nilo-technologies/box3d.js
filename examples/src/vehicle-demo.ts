@@ -20,9 +20,14 @@ import {
 	applyTireCompound,
 	applyTurbo,
 	createAirLeveling,
+	createGroundHandling,
 	createPresetWheeledVehicleDef,
 	createWheeledVehicleChassis,
+	groundSurfaceMaterial,
+	groundSurfaces,
 	turboGain,
+	type WheeledVehicleGroundHandling,
+	type WheeledVehicleGroundSurfaceName,
 	type WheeledVehiclePresetName,
 	type WheeledVehicleTireCompoundName,
 	type WheeledVehicleTurboName,
@@ -61,9 +66,11 @@ import {
 	addRaceTrackArt,
 	addRacingLineArt,
 	applyTopoAtmosphere,
+	groundLabel,
 	heightColors,
 	overlayMaterial,
 	type RacingLineArt,
+	tintBySurface,
 	topo,
 	topoMaterial,
 } from './vehicle-track-art';
@@ -129,6 +136,13 @@ export async function runWheeledVehicleDemo(
 
 	const hidden = new Set<number>();
 
+	/** A shape def on a ground surface: its friction, and its userMaterialId for the tires */
+	function surfaceDef(surface: WheeledVehicleGroundSurfaceName) {
+		const def = b3.b3DefaultShapeDef();
+		def.baseMaterial = groundSurfaceMaterial(b3, surface);
+		return def;
+	}
+
 	function staticBody(position: b3Vec3, rotation?: b3Quat): b3BodyId {
 		const def = b3.b3DefaultBodyDef();
 		def.position = position;
@@ -181,9 +195,10 @@ export async function runWheeledVehicleDemo(
 	let racingLine: RacingLineArt | null = null;
 
 	function buildTrack(): void {
+		// The test area is paved: asphalt, the grip the cars are tuned on
 		const size = 250;
 		const ground = staticBody([0, -0.5, 0]);
-		b3.b3CreateBoxShape(ground, b3.b3DefaultShapeDef(), size, 0.5, size);
+		b3.b3CreateBoxShape(ground, surfaceDef('asphalt'), size, 0.5, size);
 		hidden.add(ground.index1);
 
 		const floor = new THREE.Mesh(
@@ -268,7 +283,76 @@ export async function runWheeledVehicleDemo(
 			);
 		}
 		hullBody([-62, 0, 0], pts);
+
+		// A strip of ground surfaces to the left of the start, from the most grip to the least:
+		// slabs whose tops stand 2 mm proud of the floor, so a wheel on one finds it first and
+		// rolls on and off without a step it can feel
+		const pads: WheeledVehicleGroundSurfaceName[] = [
+			'wetAsphalt',
+			'dirt',
+			'gravel',
+			'grass',
+			'sand',
+			'snow',
+			'ice',
+		];
+		const padX = 74;
+		const padHalfWidth = 7;
+		const padLength = 26;
+		pads.forEach((name, i) => {
+			const z = -50 + (i + 0.5) * padLength;
+			const pad = staticBody([padX, -0.248, z]);
+			b3.b3CreateBoxShape(
+				pad,
+				surfaceDef(name),
+				padHalfWidth,
+				0.25,
+				padLength / 2,
+			);
+			hidden.add(pad.index1);
+			const art = new THREE.Mesh(
+				new THREE.PlaneGeometry(2 * padHalfWidth, padLength),
+				overlayMaterial(
+					new THREE.Color(topo.ground[0])
+						.lerp(new THREE.Color(groundSurfaces[name].color), 0.7)
+						.getHex(),
+				),
+			);
+			art.rotation.x = -Math.PI / 2;
+			art.position.set(padX, 0.012, z);
+			app.scene.add(art);
+			app.scene.add(
+				groundLabel(
+					groundSurfaces[name].title.toLowerCase(),
+					padX,
+					0.02,
+					z - padLength / 2 + 3,
+					9,
+				),
+			);
+		});
 	}
+
+	/**
+	 * The off-road area's ground surface at (x, z) with height h: a sand bowl, snow on the steep
+	 * hill's top, grass far out and packed dirt everywhere else
+	 */
+	function offroadSurface(
+		x: number,
+		z: number,
+		h: number,
+	): WheeledVehicleGroundSurfaceName {
+		if (Math.hypot(x + 55, z - 55) < 16) return 'sand';
+		if (h > 9) return 'snow';
+		if (Math.hypot(x, z) > 85) return 'grass';
+		return 'dirt';
+	}
+	const offroadSurfaces: WheeledVehicleGroundSurfaceName[] = [
+		'dirt',
+		'sand',
+		'snow',
+		'grass',
+	];
 
 	function buildOffroad(): void {
 		const count = 129;
@@ -319,15 +403,29 @@ export async function runWheeledVehicleDemo(
 				heights.push(heightAt(ix * cell - half, iz * cell - half));
 			}
 		}
-		const field = b3.b3CreateHeightField(heights, count, count, [
-			cell,
-			1,
-			cell,
-		]);
+		// The ground surface of each cell, by its centre
+		const materialIndices = new Uint8Array((count - 1) * (count - 1));
+		for (let iz = 0; iz < count - 1; iz++) {
+			for (let ix = 0; ix < count - 1; ix++) {
+				const x = (ix + 0.5) * cell - half;
+				const z = (iz + 0.5) * cell - half;
+				materialIndices[iz * (count - 1) + ix] = offroadSurfaces.indexOf(
+					offroadSurface(x, z, heightAt(x, z)),
+				);
+			}
+		}
+		const field = b3.b3CreateHeightField(
+			heights,
+			count,
+			count,
+			[cell, 1, cell],
+			{ materialIndices },
+		);
 		b3.b3CreateHeightFieldShape(
 			staticBody([-half, 0, -half]),
-			b3.b3DefaultShapeDef(),
+			surfaceDef('dirt'),
 			field,
+			offroadSurfaces.map((name) => groundSurfaceMaterial(b3, name)),
 		);
 
 		const positions = new Float32Array(count * count * 3);
@@ -352,7 +450,16 @@ export async function runWheeledVehicleDemo(
 		geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3));
 		geometry.setAttribute(
 			'color',
-			new THREE.BufferAttribute(heightColors(heights), 3),
+			new THREE.BufferAttribute(
+				tintBySurface(heightColors(heights), (i) =>
+					offroadSurface(
+						positions[i * 3],
+						positions[i * 3 + 2],
+						positions[i * 3 + 1],
+					),
+				),
+				3,
+			),
 		);
 		geometry.setIndex(indices);
 		geometry.computeVertexNormals();
@@ -408,6 +515,7 @@ export async function runWheeledVehicleDemo(
 			b3,
 			world,
 			track,
+			{ surfaceMaterial: groundSurfaceMaterial },
 		);
 		for (const body of [ground, ...bumpBodies, ...walls])
 			hidden.add(body.index1);
@@ -430,11 +538,14 @@ export async function runWheeledVehicleDemo(
 	let cityTraffic: CityTraffic | null = null;
 	function buildCityTerrain(): void {
 		const city = buildCity();
-		for (const body of createCityBodies(b3, world, city).bodies)
+		for (const body of createCityBodies(b3, world, city, {
+			surfaceMaterial: groundSurfaceMaterial,
+		}).bodies)
 			hidden.add(body.index1);
 		addCityArt(app.scene, city);
 		cityTraffic = createCityTraffic(b3, world, city, wheeledVehiclePresets, {
 			createChassis: createWheeledVehicleChassis,
+			createGroundHandling,
 		});
 		for (const cityCar of cityTraffic.cars) hidden.add(cityCar.chassis.index1);
 		spawn = [
@@ -545,6 +656,8 @@ export async function runWheeledVehicleDemo(
 		refreshLive(): void;
 		/** Turns the car toward the ground it will land on while it is in the air; before each step */
 		level(dt: number): boolean;
+		/** Fits the tires to the ground surface under each wheel; before each step */
+		ground: WheeledVehicleGroundHandling;
 		destroy(): void;
 	};
 
@@ -764,6 +877,9 @@ export async function runWheeledVehicleDemo(
 		def.chassisId = chassis;
 		const vehicle = b3.b3CreateWheeledVehicle(world, def);
 		const wheelCount = b3.b3WheeledVehicle_GetWheelCount(vehicle);
+		// Made before anything changes the wheels: it keeps the car's own, and the settings panel
+		// edits those through it
+		const ground = createGroundHandling(b3, vehicle);
 
 		const live: Car['live'] = {
 			maxRpm: defaults.engine.maxRpm,
@@ -801,6 +917,7 @@ export async function runWheeledVehicleDemo(
 			vehicle,
 			defaults,
 			stateBuffer,
+			{ getWheel: ground.getWheel, setWheel: ground.setWheel },
 		);
 
 		const visual = buildCarVisual(
@@ -827,8 +944,10 @@ export async function runWheeledVehicleDemo(
 			live,
 			refreshLive,
 			level: createAirLeveling(b3, vehicle),
+			ground,
 			destroy() {
 				settings.destroy();
+				ground.destroy();
 				// Destroying the chassis destroys the vehicle with it
 				hidden.delete(chassis.index1);
 				b3.b3DestroyBody(chassis);
@@ -1459,6 +1578,30 @@ export async function runWheeledVehicleDemo(
 	const clock = (t: number) =>
 		`${Math.floor(t / 60)}:${(t % 60).toFixed(1).padStart(4, '0')}`;
 
+	/**
+	 * The ground under the car, front wheels first, with its friction from the material the ground
+	 * handling read on its last update: "gravel μ0.39", or "grass μ0.33 / asphalt μ0.60" astride
+	 * two. Ground in no surface table shows its friction alone.
+	 */
+	function surfaceLabel(): string {
+		const labels: string[] = [];
+		const { surfaces, materials } = car.ground;
+		for (let i = 0; i < surfaces.length; i++) {
+			const name = surfaces[i];
+			const friction = materials[i].friction;
+			if (name === null && friction === 0) continue;
+			const title =
+				name === null
+					? ''
+					: name in groundSurfaces
+						? `${groundSurfaces[name as WheeledVehicleGroundSurfaceName].title.toLowerCase()} `
+						: `${name} `;
+			const label = `${title}μ${friction.toFixed(2)}`;
+			if (!labels.includes(label)) labels.push(label);
+		}
+		return labels.join(' / ');
+	}
+
 	function updateHud(): void {
 		hudSpeed.textContent = Math.abs(state.speed * 3.6).toFixed(0);
 		hudGear.textContent =
@@ -1484,6 +1627,7 @@ export async function runWheeledVehicleDemo(
 			car.live.wheels[0].tire.temperatureGrip > 0
 				? `tires ${Array.from(wheelTemperatures.subarray(0, car.wheelCount), (t) => t.toFixed(0)).join(' ')} °C`
 				: '',
+			surfaceLabel(),
 			state.isLaunching ? 'LAUNCH' : '',
 			state.stuck ? (touchShown ? 'stuck: tap ↻' : 'stuck: press R') : '',
 		];
@@ -1594,13 +1738,16 @@ export async function runWheeledVehicleDemo(
 					? limitSteer(
 							car.chassis,
 							car.live.steering,
-							car.live.wheels,
+							// The wheels as the ground under them has them: a loose surface
+							// peaks at a larger slip angle
+							car.ground.wheels,
 							eased,
 							braking,
 						)
 					: eased;
 				b3.b3WheeledVehicle_SetInput(car.vehicle, { ...input, steer });
 				if (car.settings.aids.airLeveling) car.level(STEP);
+				car.ground.update();
 				if (traffic) {
 					trafficOthers[0] = car.chassis;
 					traffic.step(STEP, trafficOthers);
@@ -1649,7 +1796,7 @@ export async function runWheeledVehicleDemo(
 			wheelTemperatures[i] = wheelRecord.temperature;
 			visual.group.quaternion.copy(wheelQuat);
 
-			const wheelDef = car.live.wheels[i];
+			const wheelDef = car.ground.wheels[i];
 			visual.group.scale.set(
 				wheelDef.width / visual.width,
 				wheelDef.radius / visual.radius,

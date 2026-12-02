@@ -2833,6 +2833,138 @@ async function vehicleScenarios( b3 )
 			`slicks stop the 50% sports car shorter by about their grip: ${stock.toFixed( 1 )} m to ${slick.toFixed( 1 )} m, ${ratio.toFixed( 2 )} against ${tireCompounds.slick.grip}` );
 	}
 
+	// Ground surfaces: a height field with a material per cell, a car that drives from its asphalt
+	// half onto its gravel half and has its tires changed for the ground under each wheel (and back),
+	// settings made through the ground handling that stay under the surface's changes, and a stop on
+	// ice that is longer than on asphalt by about the grip.
+	{
+		const { groundSurfaces, groundSurfaceMaterial, groundSurfaceGrip, applyGroundSurface, createGroundHandling } =
+			await import( '../dist/wheeled-vehicles.mjs' );
+		const json = ( value ) => JSON.stringify( value, ( _, v ) => typeof v === 'bigint' ? String( v ) : v );
+		assert.throws( () => b3.b3CreateHeightField( [ 0, 0, 0, 0 ], 2, 2, [ 1, 1, 1 ], { materialIndices: [ 0, 1 ] } ), RangeError, 'a height field takes one material index per cell' );
+		assert.throws( () => b3.b3CreateHeightField( [ 0, 0, 0, 0 ], 2, 2, [ 1, 1, 1 ], { materialIndices: [ 256 ] } ), RangeError, 'a material index is a byte' );
+		const ids = Object.values( groundSurfaces ).map( ( surface ) => surface.userMaterialId );
+		assert.equal( new Set( ids ).size, ids.length, 'every ground surface has its own userMaterialId' );
+		assert.equal( groundSurfaceGrip( 'asphalt' ), 1, 'asphalt is the grip the tires are tuned on' );
+		assert.ok( groundSurfaceGrip( 'ice' ) < groundSurfaceGrip( 'snow' ) && groundSurfaceGrip( 'snow' ) < groundSurfaceGrip( 'gravel' ) && groundSurfaceGrip( 'gravel' ) < 1, 'ice grips least, then snow, then gravel' );
+		assert.throws( () => groundSurfaceGrip( 'toString' ), /no ground surface toString/, 'a name every object inherits is not a surface' );
+		const material = groundSurfaceMaterial( b3, 'gravel' );
+		assert.ok( material.friction === groundSurfaces.gravel.friction && material.userMaterialId === groundSurfaces.gravel.userMaterialId, 'the material carries the surface friction and id' );
+		const sampleWheel = buildWheeledVehiclePreset( b3, 'rally', 50, 'awd' ).wheels[ 0 ];
+		assert.equal( json( applyGroundSurface( structuredClone( { ...sampleWheel, castType: null } ), 'asphalt' ) ), json( { ...sampleWheel, castType: null } ), 'asphalt leaves the tire as it is' );
+
+		// 200 m by 200 m, asphalt for z < 100 and gravel beyond
+		const worldDef = b3.b3DefaultWorldDef();
+		worldDef.gravity = [ 0, -9.81, 0 ];
+		const world = b3.b3CreateWorld( worldDef );
+		const n = 41, cell = 5;
+		const materialIndices = new Uint8Array( ( n - 1 ) * ( n - 1 ) ).map( ( _, i ) => ( Math.floor( i / ( n - 1 ) ) * cell < 100 ? 0 : 1 ) );
+		const field = b3.b3CreateHeightField( new Array( n * n ).fill( 0 ), n, n, [ cell, 1, cell ], { materialIndices } );
+		const fieldShape = b3.b3CreateHeightFieldShape( staticBody( b3, world, [ -100, 0, 0 ] ), b3.b3DefaultShapeDef(), field,
+			[ groundSurfaceMaterial( b3, 'asphalt' ), groundSurfaceMaterial( b3, 'gravel' ) ] );
+		assert.equal( b3.b3Shape_GetMeshMaterialCount( fieldShape ), 2, 'the height field shape has both materials' );
+		for ( const [ z, id ] of [ [ 50, groundSurfaces.asphalt.userMaterialId ], [ 150, groundSurfaces.gravel.userMaterialId ] ] )
+		{
+			let hit = null;
+			b3.b3World_CastRay( world, [ 0, 1, z ], [ 0, -2, 0 ], b3.b3DefaultQueryFilter(), ( _shape, _point, _normal, fraction, userMaterialId ) =>
+			{
+				hit = userMaterialId;
+				return fraction;
+			} );
+			assert.equal( hit, id, `a ray at z = ${z} hits the cell's material` );
+		}
+		const def = buildWheeledVehiclePreset( b3, 'rally', 50, 'awd' );
+		const own = def.wheels.slice( 0, def.wheelCount );
+		const { vehicle, chassis } = createCar( world, { position: [ 0, 1.2, 10 ], def, halfExtents: wheeledVehiclePresets[ 'rally-50-awd' ].halfExtents } );
+		const ground = createGroundHandling( b3, vehicle );
+		const drive = ( until ) =>
+		{
+			for ( let t = 0; !until() && t < 30; t += dt )
+			{
+				ground.update();
+				step( world, 1 );
+			}
+			assert.ok( until(), 'the car got there' );
+		};
+		b3.b3WheeledVehicle_SetInput( vehicle, input( 1 ) );
+		drive( () => ground.surfaces.every( ( name ) => name === 'asphalt' ) );
+		near( b3.b3WheeledVehicle_GetWheel( vehicle, 0 ).tire.lateralPeakAngle, own[ 0 ].tire.lateralPeakAngle, 1e-6, 'on asphalt the tire is the car\'s own' );
+		drive( () => ground.surfaces.every( ( name ) => name === 'gravel' ) );
+		assert.ok( position( chassis )[ 2 ] > 100, 'the wheels found the gravel past z = 100' );
+		const onGravel = b3.b3WheeledVehicle_GetWheel( vehicle, 0 ).tire;
+		near( onGravel.lateralPeakAngle, own[ 0 ].tire.lateralPeakAngle * groundSurfaces.gravel.slipAngle, 1e-6, 'on gravel the tire peaks at a larger slip angle' );
+		near( onGravel.longitudinalPeakSlip, own[ 0 ].tire.longitudinalPeakSlip * groundSurfaces.gravel.slip, 1e-6, 'and at a larger slip ratio' );
+		near( onGravel.rollingResistance, own[ 0 ].tire.rollingResistance + groundSurfaces.gravel.rollingResistance, 1e-6, 'and rolls harder' );
+		// (Sideways this car's tire keeps all of it at 50% realism; along the wheel it drops)
+		assert.ok( onGravel.longitudinalPeakFriction - onGravel.longitudinalSlideFriction < own[ 0 ].tire.longitudinalPeakFriction - own[ 0 ].tire.longitudinalSlideFriction, 'and keeps more of its grip when it slides' );
+		near( onGravel.lateralPeakFriction, own[ 0 ].tire.lateralPeakFriction, 1e-6, 'the grip itself is left to the ground friction' );
+		near( ground.wheels[ 0 ].tire.lateralPeakAngle, onGravel.lateralPeakAngle, 1e-6, 'the handling has the wheels the vehicle has' );
+		// The surface material under each wheel, from the state buffer: the cell's own, on a shape with two
+		near( ground.materials[ 0 ].friction, groundSurfaces.gravel.friction, 1e-6, 'update() reads the friction of the gravel cell under the wheel' );
+		assert.equal( ground.materials[ 0 ].userMaterialId, groundSurfaces.gravel.userMaterialId, 'and its userMaterialId' );
+		{
+			const record = b3.createWheeledVehicleWheelRecord();
+			b3.getWheeledVehicleStateData( buf, vehicle );
+			b3.getWheeledVehicleWheelAt( record, buf, 0 );
+			near( record.groundMaterial.friction, groundSurfaces.gravel.friction, 1e-6, 'the wheel record carries the friction of the ground material' );
+			assert.ok( record.groundMaterial.restitution === 0 && record.groundMaterial.rollingResistance === 0, 'and its restitution and rolling resistance' );
+			assert.equal( record.groundMaterial.userMaterialId, record.userMaterialId, 'and its userMaterialId' );
+		}
+		// A setting made through it is the car's own: the surface's changes go on top of it
+		const edited = ground.getWheel( 0 );
+		near( edited.tire.lateralPeakAngle, own[ 0 ].tire.lateralPeakAngle, 1e-6, 'getWheel gives the car\'s own wheel' );
+		edited.maxBrakeTorque = 1234;
+		edited.tire.lateralPeakAngle *= 1.1;
+		ground.setWheel( 0, edited );
+		const set = b3.b3WheeledVehicle_GetWheel( vehicle, 0 );
+		assert.ok( set.maxBrakeTorque === 1234 && Math.abs( set.tire.lateralPeakAngle - edited.tire.lateralPeakAngle * groundSurfaces.gravel.slipAngle ) < 1e-6, 'setWheel keeps the setting under the surface' );
+		// Back on asphalt the tire is the car's own again
+		b3.b3WheeledVehicle_Reset( vehicle, [ 0, 1.2, 20 ], [ 0, 0, 0, 1 ] );
+		b3.b3WheeledVehicle_SetInput( vehicle, input( 0, 1 ) );
+		drive( () => ground.surfaces.every( ( name ) => name === 'asphalt' ) );
+		near( b3.b3WheeledVehicle_GetWheel( vehicle, 1 ).tire.lateralPeakAngle, own[ 1 ].tire.lateralPeakAngle, 1e-6, 'back on asphalt the tire is the car\'s own' );
+		assertFinite( vehicle, chassis, 'gravel and back' );
+		ground.destroy();
+		b3.b3DestroyWorld( world );
+		b3.b3DestroyHeightField( field );
+
+		// A stop from 50 km/h with ABS on each surface
+		function stopOn( surface )
+		{
+			const worldDef = b3.b3DefaultWorldDef();
+			worldDef.gravity = [ 0, -9.81, 0 ];
+			const world = b3.b3CreateWorld( worldDef );
+			const shapeDef = b3.b3DefaultShapeDef();
+			shapeDef.baseMaterial = groundSurfaceMaterial( b3, surface );
+			b3.b3CreateBoxShape( staticBody( b3, world, [ 0, -1, 0 ] ), shapeDef, 2000, 1, 2000 );
+			const def = buildWheeledVehiclePreset( b3, 'sports', 50, 'awd' );
+			const { vehicle, chassis } = createCar( world, { def, halfExtents: wheeledVehiclePresets[ 'sports-50-awd' ].halfExtents } );
+			const ground = createGroundHandling( b3, vehicle );
+			const run = ( count ) => { for ( let i = 0; i < count; i++ ) { ground.update(); step( world, 1 ); } };
+			run( 60 );
+			b3.b3WheeledVehicle_SetInput( vehicle, input( 1 ) );
+			for ( let t = 0; readState( vehicle ).speed < 50 / 3.6 && t < 40; t += dt ) run( 1 );
+			assert.ok( readState( vehicle ).speed >= 50 / 3.6, `the car reaches 50 km/h on ${surface}` );
+			const start = position( chassis );
+			b3.b3WheeledVehicle_SetInput( vehicle, input( 0, 1 ) );
+			for ( let t = 0; readState( vehicle ).speed > 0.05 && t < 30; t += dt ) run( 1 );
+			assert.ok( readState( vehicle ).speed <= 0.05, `the car stops on ${surface}` );
+			assert.equal( ground.surfaces[ 0 ], surface, `the wheels know they are on ${surface}` );
+			near( ground.materials[ 0 ].friction, groundSurfaces[ surface ].friction, 1e-6, `and the friction of the ${surface} under them` );
+			const end = position( chassis );
+			assertFinite( vehicle, chassis, `stop on ${surface}` );
+			ground.destroy();
+			b3.b3DestroyWorld( world );
+			return Math.hypot( end[ 0 ] - start[ 0 ], end[ 2 ] - start[ 2 ] );
+		}
+		const asphalt = stopOn( 'asphalt' );
+		const ice = stopOn( 'ice' );
+		const ratio = ice / asphalt;
+		const grip = 1 / groundSurfaceGrip( 'ice' );
+		results.groundSurfaces = { asphalt, ice };
+		assert.ok( ratio > 0.6 * grip && ratio < 1.4 * grip, `a stop on ice is longer by about the grip: ${asphalt.toFixed( 1 )} m to ${ice.toFixed( 1 )} m, ${ratio.toFixed( 2 )} against ${grip.toFixed( 2 )}` );
+	}
+
 	// Turbo: naturally aspirated by default, live settings round-trip, boost builds with lag and
 	// shows in both readouts. Every turbo type keeps the car's rated torque.
 	{

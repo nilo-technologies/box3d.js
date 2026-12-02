@@ -296,9 +296,12 @@ export function buildCity(seed = 3) {
 
 /**
  * Creates the city's static bodies: the ground, the raised blocks and sidewalks with a sloped
- * kerb, the buildings, the tree trunks and the city wall
+ * kerb, the buildings, the tree trunks and the city wall. Pass groundSurfaceMaterial from
+ * box3d.js/wheeled-vehicles as `surfaceMaterial` for the ground surfaces: the streets, the car
+ * park and the open ground are asphalt, the sidewalks and the blocks concrete, and the park grass.
+ * Left out, everything has the default material.
  */
-export function createCityBodies(b3, world, city) {
+export function createCityBodies(b3, world, city, options = {}) {
 	const L = cityLayout;
 	const bodies = [];
 	const body = (position) => {
@@ -309,12 +312,18 @@ export function createCityBodies(b3, world, city) {
 		return id;
 	};
 	const shapeDef = b3.b3DefaultShapeDef();
+	const { surfaceMaterial } = options;
+	const surfaceDef = (name) => {
+		const def = b3.b3DefaultShapeDef();
+		if (surfaceMaterial) def.baseMaterial = surfaceMaterial(b3, name);
+		return def;
+	};
 
 	const size = Math.max(city.limit[0], city.limit[1]) + 20;
-	b3.b3CreateBoxShape(body([0, -1, 0]), shapeDef, size, 1, size);
+	b3.b3CreateBoxShape(body([0, -1, 0]), surfaceDef('asphalt'), size, 1, size);
 
 	// A raised slab with a kerb that slopes at 45 degrees, so a wheel climbs it
-	const slab = ({ x, z, hx, hz }) => {
+	const slab = ({ x, z, hx, hz }, surface) => {
 		const k = L.kerb;
 		const points = [];
 		for (const sx of [-1, 1]) {
@@ -325,11 +334,14 @@ export function createCityBodies(b3, world, city) {
 			}
 		}
 		const hull = b3.b3CreateHull(points);
-		b3.b3CreateHullShape(body([x, 0, z]), shapeDef, hull);
+		b3.b3CreateHullShape(body([x, 0, z]), surfaceDef(surface), hull);
 		b3.b3DestroyHull(hull);
 	};
-	for (const block of city.blocks) if (block.kind !== 'carPark') slab(block);
-	for (const strip of city.sidewalks) slab(strip);
+	for (const block of city.blocks) {
+		if (block.kind !== 'carPark')
+			slab(block, block.kind === 'park' ? 'grass' : 'concrete');
+	}
+	for (const strip of city.sidewalks) slab(strip, 'concrete');
 
 	for (const b of city.buildings) {
 		b3.b3CreateBoxShape(
@@ -445,7 +457,8 @@ function rideHeight(b3, presets, name, createChassis) {
  * Call `step(dt, others)` before each world step with the chassis bodies of any other cars (the
  * player's): the traffic keeps its distance from them, and never moves a car to where they would
  * see it appear. Pass createWheeledVehicleChassis from box3d.js/wheeled-vehicles as
- * `createChassis`, so the cars collide as cars and not as boxes.
+ * `createChassis`, so the cars collide as cars and not as boxes, and its createGroundHandling as
+ * `createGroundHandling`, so each car handles as the ground under its wheels (`step` updates it).
  */
 export function createCityTraffic(b3, world, city, presets, options = {}) {
 	const {
@@ -454,6 +467,7 @@ export function createCityTraffic(b3, world, city, presets, options = {}) {
 		lot = 10,
 		seed = 11,
 		createChassis,
+		createGroundHandling,
 	} = options;
 	const L = cityLayout;
 	const random = mulberry32(seed);
@@ -520,6 +534,10 @@ export function createCityTraffic(b3, world, city, presets, options = {}) {
 			flipped: 0,
 			relocations: 0,
 		};
+		// The handling of the ground under each wheel: asphalt in the streets, grass in the park
+		car.ground = createGroundHandling
+			? createGroundHandling(b3, vehicle, { wheels: car.wheels })
+			: null;
 		cars.push(car);
 		b3.b3WheeledVehicle_SetInput(vehicle, parkedInput);
 		return car;
@@ -987,6 +1005,8 @@ export function createCityTraffic(b3, world, city, presets, options = {}) {
 						: 0;
 				b3.b3WheeledVehicle_SetInput(car.vehicle, input);
 			}
+			// Parked cars too, once something shoves them: a sleeping car is skipped
+			for (const car of cars) car.ground?.update();
 		},
 		/** Stops the drivers where they are, or lets them go on */
 		setPaused(value) {
@@ -1013,5 +1033,9 @@ export function createCityTraffic(b3, world, city, presets, options = {}) {
 		/** The junction each driver holds, for tests: car index or -1 per junction */
 		holders: () =>
 			holders.map((holder) => (holder.car ? holder.car.index : -1)),
+		/** Frees what the cars hold outside the world (their ground handling's state buffers) */
+		destroy() {
+			for (const car of cars) car.ground?.destroy();
+		},
 	};
 }
