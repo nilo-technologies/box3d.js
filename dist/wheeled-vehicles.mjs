@@ -734,6 +734,10 @@ export const wheeledVehicleCars = {
 			25: { rollInfluence: 0.4 },
 			0: { rollInfluence: 0.45 },
 		},
+		// The arcade level loosens the rear a little more than on the other cars (0.95, the
+		// level's 0.975): with the rear tires' 2.05 it ploughed, turning at 2.15 g at full lock and
+		// 120 km/h with its grip 2% short, under the level's 2.16.
+		rearGrip: { 0: 0.95 },
 		// Above the hubs: 0.40 m above the road (the real car's is about 0.46 m). It was 0.13,
 		// 0.44 m: at 1.5 g of side grip the car then tipped over on the mountain pass. The car's
 		// balance was tuned around that height and does not hold much below this one.
@@ -763,12 +767,15 @@ export const wheeledVehicleCars = {
 		// The rear tires peak a degree sooner than the fronts and keep more of their grip fully
 		// sliding (0.9 of it against 0.8), so the tail comes back. Spinning, they keep 0.94 of
 		// their forward grip: flat out from rest the game's car spins its wheels for two seconds
-		// and still gains speed at 0.62 g.
+		// and still gains speed at 0.62 g. Their side grip is 2.05 (the fronts' 1.93): the game's
+		// car is held by its front tires at full steering, and with the yaw damping's short memory
+		// (0.05 s) equal grip let this one's tail step out at full input from 55 km/h up, where the
+		// steering limiter then took the lock away (4.1 degrees at 85 km/h, the game's 8.9).
 		rear: {
 			width: 0.215,
 			brake: 900,
 			frequency: 2.52,
-			tire: { latPeakAngle: 6.5, latSlide: 1.74, longSlide: 1.72 },
+			tire: { latPeakAngle: 6.5, latPeak: 2.05, latSlide: 1.74, longSlide: 1.72 },
 		},
 		handbrake: 1900,
 		// The springs above carry the car 6 cm higher than the 1.5 and 1.7 Hz ones did, so the
