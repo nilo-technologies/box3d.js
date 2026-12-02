@@ -1,6 +1,7 @@
-// Vehicle presets for box3d.js: the four original cars and a 90 car matrix (sports, rally,
-// super, gr86, ek9, kart x realism 100/75/50/25/0 x fwd/rwd/awd), built in layers: car, then drivetrain, then
-// realism level, then an optional turbo. Each preset tunes a b3DefaultWheeledVehicleDef() in place.
+// Vehicle presets for box3d.js: the four original cars and a 55 car matrix (realism
+// 100/75/50/25/0 x sports fwd/rwd/awd, rally fwd/rwd/awd, super rwd/awd, gr86 rwd, ek9 fwd, kart rwd),
+// built in layers: car, then drivetrain, then realism level, then an optional turbo. Each preset tunes a
+// b3DefaultWheeledVehicleDef() in place.
 //
 //   import { createPresetWheeledVehicleDef, wheeledVehiclePresets } from 'box3d.js/wheeled-vehicles';
 //   const [hx, hy, hz] = wheeledVehiclePresets['rally-50-awd'].halfExtents; // chassis box
@@ -318,12 +319,14 @@ function applyCar(def, car) {
 }
 
 /**
- * The cars, as they would be at 100% realism. `drive` holds the per car numbers the
- * drivetrain layers read: limited slip ratios and the AWD front torque share.
+ * The cars, as they would be at 100% realism. `drives` lists the drivetrains the car comes
+ * with, one matrix preset per drivetrain and realism level. `drive` holds the per car numbers
+ * the drivetrain layers read: limited slip ratios and the AWD front torque share.
  */
 export const wheeledVehicleCars = {
 	sports: {
 		title: 'Sports car',
+		drives: ['fwd', 'rwd', 'awd'],
 		blurb: 'Front engine coupe: 1400 kg, 370 hp, road tires, six gears.',
 		color: 0xff6b6b,
 		halfExtents: [0.72, 0.28, 2.15],
@@ -498,6 +501,7 @@ export const wheeledVehicleCars = {
 	},
 	rally: {
 		title: 'Rally car',
+		drives: ['fwd', 'rwd', 'awd'],
 		blurb:
 			'Gravel spec hatch: 1230 kg, long travel, loose surface tires, hydraulic handbrake, no TC or ABS.',
 		color: 0x4d96ff,
@@ -597,6 +601,8 @@ export const wheeledVehicleCars = {
 	},
 	super: {
 		title: 'Supercar',
+		// A mid engine: no front wheel drive version
+		drives: ['rwd', 'awd'],
 		blurb:
 			'Mid engine: 1550 kg, 720 N·m, sticky tires, seven gears and real downforce.',
 		color: 0xffc94d,
@@ -713,6 +719,8 @@ export const wheeledVehicleCars = {
 	// like the other cars.
 	gr86: {
 		title: 'GR86',
+		// As Toyota builds it
+		drives: ['rwd'],
 		blurb: 'Toyota GR86: 1276 kg, 234 PS flat four, 215/40R18 road tires, six speed manual.',
 		color: 0x3d7bd9,
 		// 4265 mm long. The box is narrower than the 1775 mm body so the tires stand outside it,
@@ -726,14 +734,18 @@ export const wheeledVehicleCars = {
 		// act higher up than the levels have them (their rollInfluence is 0.1, 0.15, 0.2 and
 		// 0.25): from 50% down this car corners at over 2 g, and on rough ground it went over in
 		// 7 of 135 runs with the mass and the grip a little off each way; with these, in 1 or 2.
-		// The 50% AWD car is the one that goes: with 0.35 at 50% and the softer bars that came
-		// with the game's springs it went over in 4 of 15.
+		// The 50% AWD car (a what-if then, gone since the car comes as RWD only) was the one that
+		// went: with 0.35 at 50% and the softer bars that came with the game's springs, 4 of 15.
 		levels: {
 			75: { differentialLock: 0.75, rollInfluence: 0.25 },
 			50: { differentialLock: 0.75, rollInfluence: 0.4 },
 			25: { rollInfluence: 0.4 },
 			0: { rollInfluence: 0.45 },
 		},
+		// The arcade level loosens the rear a little more than on the other cars (0.95, the
+		// level's 0.975): with the rear tires' 2.05 it ploughed, turning at 2.15 g at full lock and
+		// 120 km/h with its grip 2% short, under the level's 2.16.
+		rearGrip: { 0: 0.95 },
 		// Above the hubs: 0.40 m above the road (the real car's is about 0.46 m). It was 0.13,
 		// 0.44 m: at 1.5 g of side grip the car then tipped over on the mountain pass. The car's
 		// balance was tuned around that height and does not hold much below this one.
@@ -763,12 +775,15 @@ export const wheeledVehicleCars = {
 		// The rear tires peak a degree sooner than the fronts and keep more of their grip fully
 		// sliding (0.9 of it against 0.8), so the tail comes back. Spinning, they keep 0.94 of
 		// their forward grip: flat out from rest the game's car spins its wheels for two seconds
-		// and still gains speed at 0.62 g.
+		// and still gains speed at 0.62 g. Their side grip is 2.05 (the fronts' 1.93): the game's
+		// car is held by its front tires at full steering, and with the yaw damping's short memory
+		// (0.05 s) equal grip let this one's tail step out at full input from 55 km/h up, where the
+		// steering limiter then took the lock away (4.1 degrees at 85 km/h, the game's 8.9).
 		rear: {
 			width: 0.215,
 			brake: 900,
 			frequency: 2.52,
-			tire: { latPeakAngle: 6.5, latSlide: 1.74, longSlide: 1.72 },
+			tire: { latPeakAngle: 6.5, latPeak: 2.05, latSlide: 1.74, longSlide: 1.72 },
 		},
 		handbrake: 1900,
 		// The springs above carry the car 6 cm higher than the 1.5 and 1.7 Hz ones did, so the
@@ -913,21 +928,25 @@ export const wheeledVehicleCars = {
 	// and down. The gear ratios, the final drive and the tire's rolling radius are the catalog's,
 	// and the game's are the same. What neither gives (the weight split, the overhangs, the height
 	// of the center of mass) is taken from the GR86 and sized to this car, with 61% of the weight
-	// on the front axle as FWD. As RWD or AWD it is a what-if.
+	// on the front axle.
 	ek9: {
 		title: 'Civic Type R EK9',
+		// As Honda builds it
+		drives: ['fwd'],
 		blurb: 'Honda Civic Type R (EK9): 1050 kg, 185 PS at 8200 rpm, 195/55R15 tires, five speed manual.',
 		color: 0xf2f2ee,
 		// 4180 mm long, 1695 mm wide. The box is narrower than the body so the tires stand
 		// outside it, as on the other cars.
 		halfExtents: [0.65, 0.28, 2.09],
 		mass: 1050,
-		// 0.40 m above the road, as the GR86's and for the same reason
-		comHeight: 0.1,
+		// 0.38 m above the road. It was 0.40 m, as the GR86's: on the metrics' rough ground the 50%
+		// car then went over in 2 of 6 runs, landing a jump nose first and sliding (1 in 48 over
+		// other starts, and at 25% too); 2 cm lower, none of 48 at 25% or 50%
+		comHeight: 0.08,
 		// As on the GR86; this lighter, narrower car needs a little less
 		comDropLimit: 0.15,
 		// The FWD layer moves the center of mass 0.15 m forward: together they put 61% of the
-		// weight on the front axle. As RWD or AWD the car has 55% there.
+		// weight on the front axle
 		comForward: 0.083,
 		// A 2620 mm wheelbase and 1480 mm tracks. The overhangs are not in the catalog: 835 mm
 		// at the front and 725 mm at the rear, from the car's side view.
@@ -939,29 +958,29 @@ export const wheeledVehicleCars = {
 		// The springs are the game's, as near as its telemetry tells, measured as the game gives
 		// it, from the suspension's travel, with this car driven through the recordings' own
 		// inputs on flat ground: against the forward g the front travels 19.0 to 19.2 mm a g in
-		// the game and 19.1 to 19.2 here, the rear 10.8 to 11.9 and 10.8 to 11.4 here, pitch 30 to
-		// 31 mm a g in both (with 1.7 and 1.9 Hz: 21.5, 28 and 49). The rear has to be this stiff:
-		// in the game's full stops it hardly lifts (5 mm a g; this one 10), which no spring here
+		// the game and 19.2 here, the rear 10.8 to 11.9 and 11.0 here, pitch 30 to 31 mm a g in
+		// both (with the 1.9 Hz rear it had: 20.4, 26 and 46). The rear has to be this stiff: in
+		// the game's full stops it hardly lifts (5 mm a g; this one 11), which no spring here
 		// gives without a ride far too hard, and the game may have suspension geometry that holds
 		// it down. The front brake is sized for the front tires' forward grip at the arcade level
-		// (with 2100 N·m the arcade car stopped long), the rear for the RWD and AWD what-ifs, which
-		// stopped long at the less realistic levels with 300 N·m.
-		front: { width: 0.195, brake: 3600, frequency: 1.75 },
+		// (with 2100 N·m the arcade car stopped long), the rear for the game's braking (below): with
+		// 300 N·m the car slowed at 1.06 to 1.26 g where the game's slows at 1.20 to 1.37.
+		front: { width: 0.195, brake: 3600, frequency: 1.7 },
 		// The rear tires peak a little sooner than the fronts and keep a little more of their grip
-		// fully sliding (0.95 of it against 0.92). Their forward grip is higher than the fronts',
-		// for the launch of the RWD and AWD what-ifs.
+		// fully sliding (0.95 of it against 0.92), and have more forward grip (1.45 against 1.31):
+		// with the fronts' the car braked 3 to 6% under the game's at every speed.
 		rear: {
 			width: 0.195,
 			brake: 480,
-			frequency: 3.0,
-			tire: { latPeakAngle: 8, latSlide: 1.29, longPeak: 1.6, longSlide: 1.46 },
+			frequency: 2.85,
+			tire: { latPeakAngle: 8, latSlide: 1.29, longPeak: 1.45, longSlide: 1.31 },
 		},
 		handbrake: 1300,
 		// Damping 0.8 (0.3): the game's travel against the g, fitted as a second order response,
 		// settles at a damping ratio of 0.76 to 0.96 at the front in pitch and 0.8 to 1.6 in roll;
 		// at 0.3, with these springs, this car's front read 0.37 and its roll 0.3 to 0.45, and at
-		// 0.8 they read 0.85 to 0.87 and 0.73. Its roll stays quicker than the game's (about
-		// 4.9 Hz against 2 to 2.4 at the front), as the GR86's does.
+		// 0.8 they read 0.85 to 0.87 and 0.80. Its roll stays quicker than the game's (about
+		// 5.8 Hz against 2 to 2.4 at the front), as the GR86's does.
 		suspension: {
 			minLength: 0.15,
 			maxLength: 0.38,
@@ -972,13 +991,13 @@ export const wheeledVehicleCars = {
 		// The game's tire, read off its telemetry. It grips harder the faster the car goes, far
 		// less than the GR86's does (`speedGrip` -0.15, the GR86's -0.45): under the full pedal
 		// with ABS the game's car slows at 1.20 g from 30 km/h, 1.26 from 50, 1.27 to 1.31 from 70
-		// to 110 and 1.35 to 1.37 from 130 to 150, and this one at 1.20, 1.24, 1.29 to 1.35 and
-		// 1.37 to 1.39. The friction values are what the tire has at high speed; at 15 m/s it has
+		// to 110 and 1.35 to 1.37 from 130 to 150, and this one at 1.17, 1.22, 1.26 to 1.32 and
+		// 1.34 to 1.36. The friction values are what the tire has at high speed; at 15 m/s it has
 		// 0.925 of them, standing still 0.85. To the side it has 1.36 with its peak at 9.2
 		// degrees, the slip angle the game calls 1.0 (its rear tires' telemetry against their own
 		// sideslip, 9.0 to 9.2 degrees to the unit): at full steering and half throttle the game's
 		// car holds 1.13, 1.13 and 1.15 g round circles of 5.8, 11.5 and 16.3 m at 29, 41 and
-		// 49 km/h, and this one 1.16, 1.15 and 1.15 g round 5.7, 11.2 and 16.3 m. Far past the peak
+		// 49 km/h, and this one 1.16, 1.15 and 1.16 g round 5.7, 11.2 and 16.3 m. Far past the peak
 		// it keeps 0.92 of its grip: on the mountain road the game's car corners at 95% of its
 		// best with its tires at three times that angle and more.
 		tire: {
@@ -1029,10 +1048,10 @@ export const wheeledVehicleCars = {
 		revMatch: true,
 		// The FWD layer takes a fifth off the front bar and adds three fifths to the rear one.
 		// The game's car rolls 0.73 degrees for each g of cornering: its left wheels' travel less
-		// its right ones' is 23 mm a g at the front and 15 at the rear, and this one's 19.5 at both
+		// its right ones' is 23 mm a g at the front and 15 at the rear, and this one's 19.9 at both
 		// (one rigid body leans as much at either end: the mean is matched). With 22000 and 11000
 		// and the softer springs it was 40.
-		antiRoll: [52000, 30000],
+		antiRoll: [49000, 28000],
 		steering: {
 			// The game's lock, from the direction its front axle moves in at full steering input
 			// at walking pace, is 41.2 degrees (the real car's 5.4 m turning radius turns the
@@ -1040,8 +1059,8 @@ export const wheeledVehicleCars = {
 			// ends in a turn so tight that it reads 25 to 26 degrees of sideslip from the
 			// geometry alone, over the 25 the forgiving levels are held to (the game's car shows
 			// 23 in its circle at 21 km/h). With 13 m/s the lock left at speed is the game's to
-			// within 2.5 degrees from 45 km/h up (18.7 for 17 at 44 km/h, 15.3 for 15 at 53, 10.7
-			// for 9.6 at 72, 9.5 for 9.2 at 82, 6.9 for 8.5 at 101). From 10 to 30 km/h the game
+			// within 2.5 degrees from 45 km/h up (18.7 for 17 at 44 km/h, 15.2 for 15 at 53, 10.7
+			// for 9.6 at 72, 9.5 for 9.2 at 82, 6.8 for 8.5 at 101). From 10 to 30 km/h the game
 			// still has all of it and this car has 37 to 31: the game limits its steering by the
 			// front tires' slip, not by the speed.
 			maxAngle: 39,
@@ -1080,12 +1099,13 @@ export const wheeledVehicleCars = {
 	// chain, slicks and no suspension (the size and power of the single speed racing classes,
 	// Rotax Max or IAME X30). A real one brakes its rear axle only; this one has brakes on all
 	// four wheels, or it would take 60 m to stop from 100 km/h and spin when braked in a turn.
-	// A kart has no bodywork to speak of, so the box is its frame, pods and seat. As FWD or AWD
-	// it is a what-if, like the other cars.
+	// A kart has no bodywork to speak of, so the box is its frame, pods and seat. It comes as RWD
+	// only.
 	kart: {
 		title: 'Kart',
 		blurb: 'Go kart: 165 kg with its driver, 30 PS two stroke, one gear, slicks, no suspension.',
 		color: 0xe2382e,
+		drives: ['rwd'],
 		// 1.8 m long and 1.4 m wide over the rear tires. The box is the frame and its pods,
 		// narrower than the tires, as on the other cars.
 		halfExtents: [0.42, 0.1, 0.9],
@@ -1490,7 +1510,8 @@ function applyRealism(def, level) {
  * tires, 90 on semi slicks and 97 on slicks, which is where each compound's best temperature is.
  *
  * With the grip go the things that are sized to it:
- *   - every brake, so the brakes can use the grip and the balance stays the same share of it;
+ *   - every brake and the handbrake, so the brakes can use the grip, the balance stays the same
+ *     share of it and the handbrake still locks the rear wheels;
  *   - the lock the steering leaves at speed (`speedReference`, by the square root of the grip),
  *     so full lock at speed still asks for the same share of the grip;
  *   - the height the cornering forces roll the car from (`rollInfluence`), which shortens as the
@@ -1541,7 +1562,8 @@ export const tireCompounds = {
  * the tires, and the brakes, steering, roll lever and anti-roll bars that are sized to their grip.
  */
 export function applyTireCompound(def, name) {
-	const compound = tireCompounds[name];
+	// Own names only: `toString` is on every object
+	const compound = Object.hasOwn(tireCompounds, name) ? tireCompounds[name] : undefined;
 	if (!compound) throw new Error(`no tire compound ${name}, pick one of ${Object.keys(tireCompounds).join(', ')}`);
 	const wheels = def.wheels;
 	for (let i = 0; i < def.wheelCount; i++) {
@@ -1553,6 +1575,7 @@ export function applyTireCompound(def, name) {
 		// The engine caps it at 0.95
 		tire.temperatureGrip = Math.min(tire.temperatureGrip * compound.temperatureGrip, 0.95);
 		wheel.maxBrakeTorque *= compound.grip;
+		wheel.maxHandBrakeTorque *= compound.grip;
 	}
 	def.wheels = wheels;
 	def.steering.speedReference *= Math.sqrt(compound.grip);
@@ -1756,7 +1779,7 @@ export const wheeledVehiclePresetName = (car, realism, drive) =>
 const matrixPresets = {};
 for (const car of Object.keys(wheeledVehicleCars)) {
 	for (const realism of Object.keys(realismLevels)) {
-		for (const drive of Object.keys(drivetrainLayers)) {
+		for (const drive of wheeledVehicleCars[car].drives) {
 			matrixPresets[wheeledVehiclePresetName(car, realism, drive)] = {
 				title: `${wheeledVehicleCars[car].title}, ${drivetrainLayers[drive].title}, ${realismLevels[realism].title}`,
 				halfExtents: wheeledVehicleCars[car].halfExtents,
@@ -1956,10 +1979,10 @@ export const wheeledVehicleBodyMaterial = { friction: 0.15, restitution: 0.05 };
  * end does; a faster hit uses the whole depth and loses the rest of its speed there. The car
  * comes back at up to 1.2 m/s: 16% of its speed from 15 km/h, 10% from 50 and 4% from 160.
  *
- * Only against the world, which is the engine's rule: with a crush zone between two cars, their
- * noses overlap and slide under each other (30 cm up, 15 degrees of pitch, nose to nose at
- * 50 km/h each). And only the nose and the tail: a side that gives way lets the wall into the
- * wheels.
+ * Against the world and against other cars: two cars nose to nose at 50 km/h each close at twice
+ * the rate, over both noses (the sports car at 63 g at the end, where a rigid hit took 90 g in one
+ * step), and a nose into a door slows both cars at 26 g and leaves the one that is hit on its wheels.
+ * Only the nose and the tail: a side that gives way lets the wall into the wheels.
  */
 export const wheeledVehicleBodyCrush = { g: 27, depth: 0.4, reboundSpeed: 1.2 };
 

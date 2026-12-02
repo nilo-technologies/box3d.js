@@ -43,6 +43,7 @@ const {
 	createAirLeveling,
 	warmWheeledVehicleTires,
 	applyTireCompound,
+	tireCompounds,
 } = await import(
 	new URL('src/wheeled-vehicles.js', root).href
 );
@@ -414,8 +415,13 @@ if (isMain) {
 		}
 		else if (a === '--line') args.line = true;
 		else if (a === '--warm') args.warm = true;
-		else if (a === '--compound') args.compound = argv[++i];
-		else if (a === '--pace') {
+		else if (a === '--compound') {
+			args.compound = argv[++i];
+			if (!args.compound || args.compound.startsWith('--')) throw new Error('--compound needs a name');
+			if (!Object.hasOwn(tireCompounds, args.compound)) {
+				throw new Error(`no tire compound ${args.compound}, pick one of ${Object.keys(tireCompounds).join(', ')}`);
+			}
+		} else if (a === '--pace') {
 			args.pace = Number(argv[++i]);
 			// A fraction of the grip limit: 0 or less would never move the car
 			if (!(args.pace > 0)) throw new Error(`--pace needs a number above 0, got ${argv[i]}`);

@@ -247,7 +247,7 @@
 	},
 	"example-vehicle-showcase": {
 		"title": "Vehicle: preset showcase",
-		"description": "75 presets to swap while driving: sports car, rally car, supercar, a Toyota GR86 and a Honda Civic Type R (EK9), from 100% realistic to arcade, in FWD, RWD and AWD",
+		"description": "50 presets to swap while driving: a sports car and a rally car in FWD, RWD and AWD, a supercar in RWD and AWD, a Toyota GR86 (RWD) and a Honda Civic Type R (EK9, FWD), from 100% realistic to arcade",
 		"tags": [
 			"vehicle",
 			"car",

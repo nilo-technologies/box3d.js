@@ -1604,6 +1604,17 @@ export interface ContactHitEvent {
   approachSpeed: number;
   userMaterialIdA: bigint;
   userMaterialIdB: bigint;
+  /** The body of shapeIdA */
+  bodyIdA: b3BodyId;
+  /** The body of shapeIdB */
+  bodyIdB: b3BodyId;
+  /** The normal impulse the contact applied this step, summed over its points (N*s).
+   * How hard the hit was, mass included; 0 when the contact is already gone. */
+  impulse: number;
+  /** point in bodyIdA's local frame, e.g. where to dent a mesh attached to that body */
+  localPointA: b3Vec3;
+  /** point in bodyIdB's local frame */
+  localPointB: b3Vec3;
 }
 export interface BodyMoveEvent {
   bodyId: b3BodyId;
