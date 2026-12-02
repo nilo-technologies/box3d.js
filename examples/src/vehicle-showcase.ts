@@ -1,4 +1,4 @@
-// Preset picker for the vehicle showcase: car, realism, drivetrain and turbo dropdowns that swap
+// Preset picker for the vehicle showcase: car (each with its own drivetrain), realism and turbo dropdowns that swap
 // the car in place, hotkeys for the same, a terrain switch, and a button that copies the live
 // settings as JSON (including anything changed in the Vehicle folder). The turbo is set per car
 // (carTurbos): the sports car, the rally car and the supercar each have one by default, so the
@@ -15,7 +15,6 @@ import {
 	type WheeledVehicleRealism,
 	type WheeledVehicleTurboName,
 	wheeledVehicleCars,
-	wheeledVehiclePresetName,
 	wheeledVehiclePresets,
 } from 'box3d.js/wheeled-vehicles';
 import type GUI from 'lil-gui';
@@ -39,6 +38,26 @@ export type ShowcaseHost = {
 };
 
 const realismOrder: WheeledVehicleRealism[] = [100, 75, 50, 25, 0];
+
+/** A car with one of the drivetrains it comes with: an entry in the car menu */
+type ShowcaseModel = {
+	key: string;
+	car: WheeledVehicleCarName;
+	drive: WheeledVehicleDrive;
+	title: string;
+};
+
+/** Every car with each of its drivetrains, in menu (and hotkey) order */
+const showcaseModels: ShowcaseModel[] = (
+	Object.keys(wheeledVehicleCars) as WheeledVehicleCarName[]
+).flatMap((car) =>
+	wheeledVehicleCars[car].drives.map((drive) => ({
+		key: `${car}-${drive}`,
+		car,
+		drive,
+		title: `${wheeledVehicleCars[car].title} ${drivetrainLayers[drive].title}`,
+	})),
+);
 
 const terrains: WheeledVehicleTerrain[] = [
 	'track',
@@ -199,9 +218,8 @@ export function addShowcase(host: ShowcaseHost): void {
 		drive: 'rwd' as WheeledVehicleDrive,
 	};
 	const params = {
-		car: matrix.car,
+		model: `${matrix.car}-${matrix.drive}`,
 		realism: matrix.realism,
-		drive: matrix.drive,
 		turbo: showcaseStart().turbo,
 		terrain: host.terrain,
 		copy: async () => {
@@ -227,30 +245,21 @@ export function addShowcase(host: ShowcaseHost): void {
 		gui.$children.insertBefore(folder.domElement, vehicleFolder.domElement);
 	}
 
-	const carOptions: Record<string, WheeledVehicleCarName> = {};
-	for (const [key, car] of Object.entries(wheeledVehicleCars)) {
-		carOptions[car.title] = key as WheeledVehicleCarName;
-	}
+	// The drivetrain is part of the car: one entry per car and each drivetrain it comes with
+	const carOptions: Record<string, string> = {};
+	for (const model of showcaseModels) carOptions[model.title] = model.key;
 	const realismOptions: Record<string, WheeledVehicleRealism> = {};
 	for (const realism of realismOrder) {
 		realismOptions[realismLevels[realism].title] = realism;
 	}
-	const driveOptions: Record<string, WheeledVehicleDrive> = {};
-	for (const [key, layer] of Object.entries(drivetrainLayers)) {
-		driveOptions[layer.title] = key as WheeledVehicleDrive;
-	}
 
 	const carController = folder
-		.add(params, 'car', carOptions)
-		.name('car (1/2/3/4/5)')
+		.add(params, 'model', carOptions)
+		.name('car (1-9, 0)')
 		.onChange(apply);
 	const realismController = folder
 		.add(params, 'realism', realismOptions)
 		.name('realism ([ ])')
-		.onChange(apply);
-	const driveController = folder
-		.add(params, 'drive', driveOptions)
-		.name('drive (F/G/H)')
 		.onChange(apply);
 	const turboOptions: Record<string, ShowcaseTurbo> = { "Car's own": 'car' };
 	for (const [key, type] of Object.entries(turboTypes)) {
@@ -278,8 +287,15 @@ export function addShowcase(host: ShowcaseHost): void {
 	folder.add(params, 'copy').name('copy settings JSON');
 	folder.add(params, 'link').name('copy share link');
 
+	function model(): ShowcaseModel {
+		return (
+			showcaseModels.find((m) => m.key === params.model) ?? showcaseModels[0]
+		);
+	}
+
 	function presetName(): WheeledVehiclePresetName {
-		return wheeledVehiclePresetName(params.car, params.realism, params.drive);
+		const { car, drive } = model();
+		return `${car}-${params.realism}-${drive}` as WheeledVehiclePresetName;
 	}
 
 	function updateUrl(): void {
@@ -292,40 +308,32 @@ export function addShowcase(host: ShowcaseHost): void {
 	}
 
 	function updateInfo(): void {
-		const car = wheeledVehicleCars[params.car];
+		const { car } = model();
 		host.setInfo(
 			wheeledVehiclePresets[presetName()].title,
-			`${car.blurb}<br>${realismLevels[params.realism].title}: ${describeRealism(params.car, params.realism)}.` +
-				`<br>${turboTypes[showcaseTurbo(params.turbo, params.car)].title}.`,
-			'<br>1/2/3/4/5 sports, rally, supercar, GR86, Civic Type R · [ ] less or more realistic · F/G/H front, rear, all wheel drive · Y turbo',
+			`${wheeledVehicleCars[car].blurb}<br>${realismLevels[params.realism].title}: ${describeRealism(car, params.realism)}.` +
+				`<br>${turboTypes[showcaseTurbo(params.turbo, car)].title}.`,
+			`<br>1-9, 0 ${showcaseModels.map((m) => m.title).join(', ')} · [ ] less or more realistic · Y turbo`,
 		);
 	}
 
 	function apply(): void {
 		// lil-gui hands option values back as given, but a stale string would build a bad name
 		params.realism = Number(params.realism) as WheeledVehicleRealism;
+		const { car } = model();
 		host.swap(
 			presetName(),
-			wheeledVehicleCars[params.car].color,
-			showcaseTurbo(params.turbo, params.car),
+			wheeledVehicleCars[car].color,
+			showcaseTurbo(params.turbo, car),
 		);
-		for (const c of [
-			carController,
-			realismController,
-			driveController,
-			turboController,
-		])
+		for (const c of [carController, realismController, turboController])
 			c.updateDisplay();
 		updateUrl();
 		updateInfo();
 	}
 
-	const setCar = (car: WheeledVehicleCarName) => () => {
-		params.car = car;
-		apply();
-	};
-	const setDrive = (drive: WheeledVehicleDrive) => () => {
-		params.drive = drive;
+	const setModel = (key: string) => () => {
+		params.model = key;
 		apply();
 	};
 	const stepRealism = (delta: number) => () => {
@@ -335,17 +343,13 @@ export function addShowcase(host: ShowcaseHost): void {
 		params.realism = next;
 		apply();
 	};
-	host.onPress.set('Digit1', setCar('sports'));
-	host.onPress.set('Digit2', setCar('rally'));
-	host.onPress.set('Digit3', setCar('super'));
-	host.onPress.set('Digit4', setCar('gr86'));
-	host.onPress.set('Digit5', setCar('ek9'));
+	// 1 to 9 and then 0 pick the cars in menu order
+	showcaseModels.slice(0, 10).forEach((m, i) => {
+		host.onPress.set(`Digit${(i + 1) % 10}`, setModel(m.key));
+	});
 	// [ moves toward arcade, ] toward realistic
 	host.onPress.set('BracketLeft', stepRealism(1));
 	host.onPress.set('BracketRight', stepRealism(-1));
-	host.onPress.set('KeyF', setDrive('fwd'));
-	host.onPress.set('KeyG', setDrive('rwd'));
-	host.onPress.set('KeyH', setDrive('awd'));
 	// Y steps through the turbos, starting from the car's own
 	const turboOrder = Object.values(turboOptions);
 	host.onPress.set('KeyY', () => {

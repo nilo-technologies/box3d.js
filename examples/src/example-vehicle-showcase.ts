@@ -1,5 +1,6 @@
-// Vehicle: preset showcase. 75 presets, five cars (sports car, rally car, supercar, GR86, Civic Type R) at five
-// realism levels from 100% realistic to arcade, each as FWD, RWD or AWD, with the car's own
+// Vehicle: preset showcase. 50 presets, ten cars at five realism levels from 100% realistic to
+// arcade: the sports car and the rally car as FWD, RWD and AWD, the supercar as RWD and AWD, the
+// GR86 as RWD and the Civic Type R as FWD. Each with the car's own
 // turbo or any other type. Pick one in the Preset folder or with the hotkeys and it replaces the
 // car where it stands. The presets are layered in box3d.js/wheeled-vehicles: car, then drivetrain, then
 // realism level, then turbo. Each car plays its own engine sound.

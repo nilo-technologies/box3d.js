@@ -3,8 +3,8 @@
 //
 //   node examples/scripts/vehicle-crash.mjs                         sports-50-rwd, every test
 //   node examples/scripts/vehicle-crash.mjs --preset rally-100-awd
-//   node examples/scripts/vehicle-crash.mjs --car super             the 15 supercars, a line each
-//   node examples/scripts/vehicle-crash.mjs --all                   all 49 presets (about 10 minutes)
+//   node examples/scripts/vehicle-crash.mjs --car super             the 10 supercars, a line each
+//   node examples/scripts/vehicle-crash.mjs --all                   all 54 presets (about 7 minutes)
 //   node examples/scripts/vehicle-crash.mjs --only wall             wall, glance, car, land or hill
 //   node examples/scripts/vehicle-crash.mjs --chassis box           the plain chassis box the
 //                                                                   examples used before, to compare
