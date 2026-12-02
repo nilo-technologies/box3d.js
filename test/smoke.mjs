@@ -2022,6 +2022,8 @@ function shapeCrush( b3 )
 	assert.ok( rigidPair.hardest > 5, `a rigid box takes the hit on a dynamic box in one step (${rigidPair.hardest.toFixed( 2 )} m/s)` );
 	// The two end up together at about 0.9 m/s: 9 m/s exchanged, at no more than the zone's force a step
 	assert.ok( pair.hardest < 1.3 * 200 * dt, `a crush zone spreads the hit on a dynamic box over steps, at no more than its force allows (${pair.hardest.toFixed( 2 )} m/s a step)` );
+	// Momentum kept, and parted at no more than the 1 m/s rebound: the box ends between 0 and 0.91 m/s
+	assert.ok( pair.after > -0.05 && pair.after < 0.95, `and the two exchange the hit: the box ends at ${pair.after.toFixed( 2 )} m/s, from 10` );
 
 	// At rest on the ground the zone carries the box without giving way, and SetCrush rebuilds the contact
 	{

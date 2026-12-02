@@ -1552,7 +1552,7 @@ export const wheeledVehicleBodyMaterial = { friction: 0.15, restitution: 0.05 };
  *
  * Against the world and against other cars: two cars nose to nose at 50 km/h each close at twice
  * the rate, over both noses (the sports car at 63 g at the end, where a rigid hit took 90 g in one
- * step), and a nose into a door slows the car that is hit at 26 g and leaves it on its wheels.
+ * step), and a nose into a door slows both cars at 26 g and leaves the one that is hit on its wheels.
  * Only the nose and the tail: a side that gives way lets the wall into the wheels.
  */
 export const wheeledVehicleBodyCrush = { g: 27, depth: 0.4, reboundSpeed: 1.2 };
