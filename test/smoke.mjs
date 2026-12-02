@@ -2460,7 +2460,7 @@ function bouncingBox( b3 )
 }
 
 // Vehicle controller: ride height, acceleration, braking, turning, slope hold,
-// determinism, live setters, the presets in box3d.js/wheeled-vehicles (the four originals and the 55 car matrix),
+// determinism, live setters, the presets in box3d.js/wheeled-vehicles (the four originals and the 60 car matrix),
 // the preset layers, and a 50 car perf check.
 async function vehicleScenarios( b3 )
 {
@@ -2975,8 +2975,8 @@ async function vehicleScenarios( b3 )
 		}
 		// The drivetrain is part of the car: each comes with its own
 		const drives = Object.fromEntries( Object.entries( wheeledVehicleCars ).map( ( [ car, layer ] ) => [ car, layer.drives.join( ' ' ) ] ) );
-		assert.deepEqual( drives, { sports: 'fwd rwd awd', rally: 'fwd rwd awd', super: 'rwd awd', gr86: 'rwd', ek9: 'fwd', kart: 'rwd' }, 'the drivetrains each car comes with' );
-		assert.equal( Object.keys( wheeledVehiclePresets ).length, 4 + 55, '4 original presets and 55 matrix presets' );
+		assert.deepEqual( drives, { sports: 'fwd rwd awd', rally: 'fwd rwd awd', super: 'rwd awd', gr86: 'rwd', ek9: 'fwd', impreza: 'awd', kart: 'rwd' }, 'the drivetrains each car comes with' );
+		assert.equal( Object.keys( wheeledVehiclePresets ).length, 4 + 60, '4 original presets and 60 matrix presets' );
 		for ( const car of Object.keys( wheeledVehicleCars ) )
 		{
 			for ( const drive of Object.keys( drivetrainLayers ) )

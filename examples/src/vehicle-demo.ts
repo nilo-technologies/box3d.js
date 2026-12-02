@@ -35,6 +35,7 @@ import { createHarness } from './harness';
 import { quatFromAxisAngle } from './math';
 import { createWheeledVehicleAudio } from './vehicle-audio';
 import { buildGr86Body } from './vehicle-body-gr86';
+import { buildImprezaBody } from './vehicle-body-impreza';
 import { buildKartBody } from './vehicle-body-kart';
 import {
 	buildCity,
@@ -590,6 +591,19 @@ export async function runWheeledVehicleDemo(
 		if (wheeledVehiclePresets[name].matrix?.car === 'gr86') {
 			// The GR86 has a body of its own shape (vehicle-body-gr86.ts)
 			const built = buildGr86Body({
+				paint,
+				glass,
+				trim,
+				lamp,
+				tail: tailLamp,
+				metal: rimMaterial,
+			});
+			body.add(built.group);
+			geometries.push(...built.geometries);
+			tires.push(...built.materials);
+		} else if (wheeledVehiclePresets[name].matrix?.car === 'impreza') {
+			// So has the Impreza (vehicle-body-impreza.ts)
+			const built = buildImprezaBody({
 				paint,
 				glass,
 				trim,

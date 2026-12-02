@@ -11,7 +11,7 @@ import type {
 	b3WheeledVehicleWheelDef,
 } from 'box3d.js';
 
-export type WheeledVehicleCarName = 'sports' | 'rally' | 'super' | 'gr86' | 'ek9' | 'kart';
+export type WheeledVehicleCarName = 'sports' | 'rally' | 'super' | 'gr86' | 'ek9' | 'impreza' | 'kart';
 export type WheeledVehicleRealism = 100 | 75 | 50 | 25 | 0;
 export type WheeledVehicleDrive = 'fwd' | 'rwd' | 'awd';
 /** The drivetrains each car comes with (`drives` on the car) */
@@ -21,6 +21,7 @@ export type WheeledVehicleCarDrives = {
 	super: 'rwd' | 'awd';
 	gr86: 'rwd';
 	ek9: 'fwd';
+	impreza: 'awd';
 	kart: 'rwd';
 };
 export type WheeledVehicleMatrixPresetName = {

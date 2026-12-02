@@ -30,7 +30,7 @@ Every field and what the engine really does with it is in [reference/parameters.
 
 A fifth, optional layer is the tire compound (`tireCompounds`: `sport`, `semiSlick`, `slick`), the same car with more grip and what is sized to it. Add `--compound <name>` to run the cars on one: the targets that follow the grip move with it. A change to a car's tire, brakes, bars or steering should still pass on `--compound slick`, apart from the 25% and 50% karts, which spin when braked into a turn on slicks (findings #86).
 
-To work on the committed matrix instead, use `--preset rally-50-awd`, `--car rally` (all 15 rally presets; the cars are `sports` and `rally` with FWD, RWD and AWD, `super` with RWD and AWD, `gr86` with RWD, `ek9` with FWD and `kart` with RWD, the `drives` on each car) or `--all` (55 presets, under a minute with the 120 mph lateral run). Add `--json` for machine readable output and `--quick` to skip the top speed run while iterating.
+To work on the committed matrix instead, use `--preset rally-50-awd`, `--car rally` (all 15 rally presets; the cars are `sports` and `rally` with FWD, RWD and AWD, `super` with RWD and AWD, `gr86` with RWD, `ek9` with FWD, `impreza` with AWD and `kart` with RWD, the `drives` on each car) or `--all` (60 presets, under a minute with the 120 mph lateral run). Add `--json` for machine readable output and `--quick` to skip the top speed run while iterating.
 
 ## Preset module for `--file`
 
