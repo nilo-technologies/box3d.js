@@ -356,7 +356,7 @@ export type WheeledVehicleTireCompoundName = 'stock' | 'sport' | 'semiSlick' | '
 export interface WheeledVehicleTireCompound {
 	title: string;
 	blurb: string;
-	/** Multiplies the tire's four friction values, and what is sized to them: the brakes, the anti-roll bars, the steering's lock at speed (by its square root) and the height the cornering forces roll the car from (divided by it) */
+	/** Multiplies the tire's four friction values, and what is sized to them: the brakes and the handbrake, the anti-roll bars, the steering's lock at speed (by its square root) and the height the cornering forces roll the car from (divided by it) */
 	grip: number;
 	/** Added to the tire's optimalTemperature (degrees) */
 	optimalTemperature: number;

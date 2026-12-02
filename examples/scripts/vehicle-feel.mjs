@@ -46,7 +46,7 @@ import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 
 const root = new URL('../../', import.meta.url);
-const { wheeledVehiclePresets, wheeledVehicleCars, applyTireCompound } = await import(
+const { wheeledVehiclePresets, wheeledVehicleCars, applyTireCompound, tireCompounds } = await import(
 	new URL('src/wheeled-vehicles.js', root).href
 );
 const { raceTracks } = await import(new URL('examples/src/vehicle-tracks.js', root).href);
@@ -254,7 +254,13 @@ if (isMain) {
 		else if (a === '--set') args.sets.push(argv[++i]);
 		else if (a === '--autopilot') args.keys = false;
 		else if (a === '--warm') args.warm = true;
-		else if (a === '--compound') args.compound = argv[++i];
+		else if (a === '--compound') {
+			args.compound = argv[++i];
+			if (!args.compound || args.compound.startsWith('--')) throw new Error('--compound needs a name');
+			if (!Object.hasOwn(tireCompounds, args.compound)) {
+				throw new Error(`no tire compound ${args.compound}, pick one of ${Object.keys(tireCompounds).join(', ')}`);
+			}
+		}
 		else if (a === '--json') args.json = true;
 		else throw new Error(`unknown argument ${a}`);
 	}
@@ -284,7 +290,9 @@ if (isMain) {
 		}
 		const rows = [];
 		if (!args.json) {
-			console.log(`${name}${args.sets.length ? ` with ${args.sets.join(', ')}` : ''}`);
+			console.log(
+				`${name}${args.compound ? ` on ${args.compound} tires` : ''}${args.sets.length ? ` with ${args.sets.join(', ')}` : ''}`,
+			);
 			console.log(
 				`  ${'run'.padEnd(14)}${columns.map(([title]) => title.padStart(title.length + 2)).join('')}`,
 			);
@@ -307,7 +315,7 @@ if (isMain) {
 		}
 		const mean = meanRow(rows);
 		if (!args.json) print('mean', mean);
-		out.push({ preset: name, sets: args.sets, runs: rows, mean });
+		out.push({ preset: name, compound: args.compound ?? 'stock', sets: args.sets, runs: rows, mean });
 	}
 	if (args.json) console.log(JSON.stringify(out, null, 2));
 }

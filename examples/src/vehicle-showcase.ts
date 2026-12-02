@@ -343,7 +343,7 @@ export function addShowcase(host: ShowcaseHost): void {
 				`<br>${turboTypes[showcaseTurbo(params.turbo, car)].title}.` +
 				(params.compound === 'stock'
 					? ''
-					: ` ${tireCompounds[params.compound].title} tires: ${tireCompounds[params.compound].blurb}`),
+					: ` ${tireCompounds[params.compound].title}: ${tireCompounds[params.compound].blurb}`),
 			`<br>1-9, 0, - ${showcaseModels.map((m) => m.title).join(', ')} · [ ] less or more realistic · Y turbo`,
 		);
 	}

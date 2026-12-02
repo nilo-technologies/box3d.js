@@ -2658,6 +2658,7 @@ async function vehicleScenarios( b3 )
 			for ( let i = 0; i < 4; i++ ) b3.b3WheeledVehicle_SetTireTemperature( vehicle, i, 85 );
 			b3.b3WheeledVehicle_SetInput( vehicle, input( 1 ) );
 			for ( let t = 0; readState( vehicle ).speed < 100 / 3.6 && t < 15; t += dt ) step( world, 1 );
+			assert.ok( readState( vehicle ).speed >= 100 / 3.6, 'the car reached 100 km/h before the brake' );
 			for ( let i = 0; i < 4; i++ ) b3.b3WheeledVehicle_SetTireTemperature( vehicle, i, temperature );
 			const fromBuffer = readState( vehicle ).wheels.map( ( w ) => w.temperature );
 			assert.deepEqual( fromBuffer, [ temperature, temperature, temperature, temperature ], 'the state buffer reads the set temperature' );
@@ -2666,6 +2667,7 @@ async function vehicleScenarios( b3 )
 			const start = position( chassis );
 			b3.b3WheeledVehicle_SetInput( vehicle, input( 0, 1 ) );
 			for ( let t = 0; readState( vehicle ).speed > 0.05 && t < 15; t += dt ) step( world, 1 );
+			assert.ok( readState( vehicle ).speed <= 0.05, 'the car came to a stop' );
 			const end = position( chassis );
 			const temperatures = readState( vehicle ).wheels.map( ( w ) => w.temperature );
 			assertFinite( vehicle, chassis, 'tire temperature stop' );
@@ -2700,6 +2702,7 @@ async function vehicleScenarios( b3 )
 		assert.equal( json( applyTireCompound( buildWheeledVehiclePreset( b3, 'gr86', 100, 'rwd' ), 'stock' ) ), json( plain ), 'the stock compound changes nothing' );
 		assert.equal( json( buildWheeledVehiclePreset( b3, 'gr86', 100, 'rwd', 'none', 'stock' ) ), json( plain ), 'nor does naming it to the builder' );
 		assert.throws( () => applyTireCompound( buildWheeledVehiclePreset( b3, 'gr86', 100, 'rwd' ), 'wooden' ), /no tire compound wooden/, 'an unknown compound is refused' );
+		assert.throws( () => applyTireCompound( buildWheeledVehiclePreset( b3, 'gr86', 100, 'rwd' ), 'toString' ), /no tire compound toString/, 'and so is a name every object inherits' );
 
 		const close = ( a, b, label ) => assert.ok( Math.abs( a - b ) <= 1e-5 * Math.max( 1, Math.abs( b ) ), `${label}: ${a} against ${b}` );
 		for ( const [ name, compound ] of Object.entries( tireCompounds ) )
@@ -2718,6 +2721,7 @@ async function vehicleScenarios( b3 )
 					for ( const key of [ 'longitudinalPeakFriction', 'longitudinalSlideFriction', 'lateralPeakFriction', 'lateralSlideFriction' ] )
 						close( b.tire[ key ], a.tire[ key ] * compound.grip, `${car} ${name} wheel ${i} ${key}` );
 					close( b.maxBrakeTorque, a.maxBrakeTorque * compound.grip, `${car} ${name} wheel ${i} brake` );
+					close( b.maxHandBrakeTorque, a.maxHandBrakeTorque * compound.grip, `${car} ${name} wheel ${i} handbrake` );
 					assert.equal( b.tire.lateralPeakAngle, a.tire.lateralPeakAngle, `${car} ${name}: the peak angle stays` );
 					close( b.tire.optimalTemperature, a.tire.optimalTemperature + compound.optimalTemperature, `${car} ${name} optimal temperature` );
 					close( b.tire.temperatureRange, a.tire.temperatureRange * compound.temperatureRange, `${car} ${name} temperature range` );
@@ -2743,9 +2747,11 @@ async function vehicleScenarios( b3 )
 			warmWheeledVehicleTires( b3, vehicle );
 			b3.b3WheeledVehicle_SetInput( vehicle, input( 1 ) );
 			for ( let t = 0; readState( vehicle ).speed < 100 / 3.6 && t < 15; t += dt ) step( world, 1 );
+			assert.ok( readState( vehicle ).speed >= 100 / 3.6, 'the car reached 100 km/h before the brake' );
 			const start = position( chassis );
 			b3.b3WheeledVehicle_SetInput( vehicle, input( 0, 1 ) );
 			for ( let t = 0; readState( vehicle ).speed > 0.05 && t < 15; t += dt ) step( world, 1 );
+			assert.ok( readState( vehicle ).speed <= 0.05, 'the car came to a stop' );
 			const end = position( chassis );
 			assertFinite( vehicle, chassis, `stop on ${compound} tires` );
 			b3.b3DestroyWorld( world );

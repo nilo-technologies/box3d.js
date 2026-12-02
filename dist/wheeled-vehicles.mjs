@@ -760,7 +760,7 @@ export const wheeledVehicleCars = {
 		// than the real car's too, to go with the side grip: 1.2 stops the 100% car from
 		// 100 km/h in 26.6 m, at 1.48 g, about what it corners at. Sized to the road test's stop
 		// (156 ft from 70 mph, 37.5 m from 100 km/h, which 0.77 gave) the car braked at 1.05 g
-		// and cornered at 1.51 g, and its braking felt very slow: every other car here brakes
+		// and cornered at 1.51 g, and its braking felt very slow: every other car here but the Civic brakes
 		// at least as hard as it corners. The rear tires have their own forward grip (see `rear`).
 		tire: {
 			peakSlip: 0.12,
@@ -1373,7 +1373,8 @@ function applyRealism(def, level) {
  * tires, 90 on semi slicks and 97 on slicks, which is where each compound's best temperature is.
  *
  * With the grip go the things that are sized to it:
- *   - every brake, so the brakes can use the grip and the balance stays the same share of it;
+ *   - every brake and the handbrake, so the brakes can use the grip, the balance stays the same
+ *     share of it and the handbrake still locks the rear wheels;
  *   - the lock the steering leaves at speed (`speedReference`, by the square root of the grip),
  *     so full lock at speed still asks for the same share of the grip;
  *   - the height the cornering forces roll the car from (`rollInfluence`), which shortens as the
@@ -1424,7 +1425,8 @@ export const tireCompounds = {
  * the tires, and the brakes, steering, roll lever and anti-roll bars that are sized to their grip.
  */
 export function applyTireCompound(def, name) {
-	const compound = tireCompounds[name];
+	// Own names only: `toString` is on every object
+	const compound = Object.hasOwn(tireCompounds, name) ? tireCompounds[name] : undefined;
 	if (!compound) throw new Error(`no tire compound ${name}, pick one of ${Object.keys(tireCompounds).join(', ')}`);
 	const wheels = def.wheels;
 	for (let i = 0; i < def.wheelCount; i++) {
@@ -1436,6 +1438,7 @@ export function applyTireCompound(def, name) {
 		// The engine caps it at 0.95
 		tire.temperatureGrip = Math.min(tire.temperatureGrip * compound.temperatureGrip, 0.95);
 		wheel.maxBrakeTorque *= compound.grip;
+		wheel.maxHandBrakeTorque *= compound.grip;
 	}
 	def.wheels = wheels;
 	def.steering.speedReference *= Math.sqrt(compound.grip);

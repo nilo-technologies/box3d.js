@@ -114,7 +114,7 @@ export const archetypes = {
 	// about 30 PS, 165 kg). No test figures were found for one, so the ranges are around what
 	// this one reads: 5.9 s to 100 km/h as every drivetrain and at every level, because its
 	// engine and not its grip sets the launch, and 131 km/h on its limiter. The braking and
-	// cornering ranges are the tires'. FWD and AWD are what-ifs. A kart's frame is a hand off
+	// cornering ranges are the tires'. It comes as RWD only. A kart's frame is a hand's width off
 	// the road, so it has its own ride height range.
 	kart: {
 		title: 'single speed racing kart',
@@ -946,7 +946,7 @@ if (isMain) {
 		jobs.push({ name: path.basename(args.file), preset: mod.preset, target });
 	}
 	if (jobs.length === 0) {
-		console.error('usage: vehicle-metrics.mjs --preset <name> | --car <sports|rally|super|gr86|ek9|kart> | --all | --file <module> [--json] [--quick] [--perturb] [--turbo <type>]');
+		console.error('usage: vehicle-metrics.mjs --preset <name> | --car <sports|rally|super|gr86|ek9|kart> | --all | --file <module> [--json] [--quick] [--perturb] [--turbo <type>] [--compound <name>]');
 		process.exit(2);
 	}
 
@@ -1000,7 +1000,8 @@ if (isMain) {
 
 	const rows = [];
 	for (const job of jobs) {
-		// A car without the power to hold 60 mph at its cornering limit is measured slower
+		// A car without the power to hold 60 mph at its cornering limit is measured at its
+		// archetype's own speed instead (`lateralKmh`: the kart at 60 km/h)
 		const lateralKmh = archetypes[job.target.archetype].lateralKmh;
 		const metrics = measure(job.preset, lateralKmh ? { ...args, lateralKmh } : args);
 		const checks = check(metrics, job.target, args);
