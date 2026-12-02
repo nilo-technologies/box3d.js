@@ -242,6 +242,9 @@ function setTire(wheel, tire) {
 	// Grip that rises as the contact patch slides slower. Left out, the tire has none.
 	wheel.tire.slideSpeedGrip = tire.slideSpeedGrip ?? 0;
 	wheel.tire.slideSpeedReference = tire.slideSpeedReference ?? 3;
+	// Grip against the car's speed: negative takes grip away at low speed. Left out, none.
+	wheel.tire.speedGrip = tire.speedGrip ?? 0;
+	wheel.tire.speedGripReference = tire.speedGripReference ?? 10;
 	// Grip that depends on the tire's temperature. Left out, the tire has none, and warms and
 	// cools as the engine's default tire does.
 	wheel.tire.temperatureGrip = tire.temperatureGrip ?? 0;
@@ -306,6 +309,11 @@ function applyCar(def, car) {
 	def.assists.tractionControl = car.tractionControl;
 	def.assists.abs = car.abs;
 	def.assists.absBrakeBias = car.absBrakeBias ?? 0;
+	// Launch control: left out, the engine's default, which is on
+	if (car.launchControl !== undefined) def.assists.launchControl = car.launchControl;
+	// A cap on how fast the yaw rate may change (rad/s^2) above a speed (m/s). Left out, none.
+	def.assists.yawAccelerationLimit = car.yawAccelerationLimit ?? 0;
+	def.assists.yawAccelerationLimitSpeed = car.yawAccelerationLimitSpeed ?? 15;
 	return def;
 }
 
@@ -341,7 +349,7 @@ export const wheeledVehicleCars = {
 			width: 0.275,
 			brake: 783,
 			frequency: 1.65,
-			tire: { latPeakAngle: 12, latSlide: 1.155, longPeak: 1.2, longSlide: 1.1 },
+			tire: { latPeakAngle: 12, latSlide: 1.421, longPeak: 1.965, longSlide: 1.801 },
 		},
 		handbrake: 2175,
 		// Soft springs on long travel, so the body visibly squats, dives and rolls (1.2 degrees of
@@ -375,9 +383,9 @@ export const wheeledVehicleCars = {
 			// The front tires, which set the braking. They had 0.97; the rear tires then got more
 			// forward grip of their own (see `rear`), which shortened the stop past the class
 			// floor at 100%, and 0.92 puts it back (32.2 m as RWD, 31.4 m before).
-			longPeak: 0.92,
+			longPeak: 1.506,
 			slideSlip: 0.4,
-			longSlide: 0.849,
+			longSlide: 1.39,
 			// Late peaks for a rounded curve. It starts 1.5 times as steep as straight lines to
 			// the same peak, so with the peaks at 9 and 7 degrees the car answered the steering
 			// too hard (brake and turn swung the 50% AWD car to 25 degrees). At 16 and 12 the car
@@ -385,23 +393,21 @@ export const wheeledVehicleCars = {
 			// corner taken too fast on keys slides the 50% RWD car (26 to 35 degrees) where it spun.
 			// Later still costs the hairpins: at 20 and 15 each took 0.2 s longer.
 			latPeakAngle: 16,
-			latPeak: 1.05,
+			latPeak: 1.292,
 			latSlideAngle: 38,
 			// Nothing lost past the peak: a front that slides keeps steering
-			latSlide: 1.05,
+			latSlide: 1.292,
 			rolling: 0.013,
 			// Smooth curves through the same points, as on a real tire: no corner at the peak
 			rounding: 1,
-			// Grip that rises as the contact patch slides slower, as rubber does and as BeamNG
-			// models it: 30% more with no sliding, half of that left at 5 m/s. Cornering at its
-			// limit in a hairpin the tire slides at about 2.8 m/s and keeps three quarters of it;
-			// at 100 km/h it slides at 7.7 m/s and keeps a quarter. Braking and pulling away
-			// slide slower still, so they get nearly all of it: the wheels no longer spin from
-			// 25 km/h in first gear. The friction values above are what is left at high sliding
-			// speed, so the forward ones came down (from 1.04) to keep the stop from 100 km/h
-			// inside the class at 100% (31.4 m, floor 30.5).
-			slideSpeedGrip: 0.3,
-			slideSpeedReference: 5,
+			// Grip that rises with the car's speed, as Forza Horizon 6's cars have it (see the GR86):
+			// the friction values are what the tire has at high speed. It had slide speed grip in
+			// its place (0.3, half of it left at 5 m/s: more grip the slower the patch slides). The
+			// friction values were raised with the change so that the car brakes and corners at 100%
+			// as it did, 1.637 times forward and 1.231 sideways: the figures in the comments above
+			// are the values before that.
+			speedGrip: -0.45,
+			speedGripReference: 15,
 		},
 		// 370 hp at 6900 rpm: the torque falls in a line from its peak to 75% of it at the limiter.
 		// In second and third gear the car is power limited, so the torque is what it pulls with
@@ -506,12 +512,14 @@ export const wheeledVehicleCars = {
 		wheelInertia: 1.13,
 		front: { width: 0.235, brake: 2580, frequency: 1.3 },
 		// The rear tires grip sooner (11.5 degrees against 14.5) and 5% more, and 10% harder again
-		// fully sliding than at their peak, so a tail that steps out is pulled back
+		// fully sliding than at their peak, so a tail that steps out is pulled back. A locked rear
+		// tire slides forward at 0.95 (its peak is 1.45): with the forward grip raised to fit the speed
+		// grip, a fuller slide held the handbrake turn of the front driven car under 60 degrees a second
 		rear: {
 			width: 0.235,
 			brake: 1680,
 			frequency: 1.4,
-			tire: { latPeak: 1.05, latSlide: 1.155, latPeakAngle: 11.5 },
+			tire: { latPeak: 1.193, latSlide: 1.313, latPeakAngle: 11.5, longPeak: 1.45, longSlide: 0.95 },
 		},
 		handbrake: 4480,
 		// Soft springs (1.3/1.4 Hz) so the body pitches 2-2.5 degrees on launch, 3 under braking and
@@ -535,19 +543,22 @@ export const wheeledVehicleCars = {
 		// car answer the steering too hard, and nothing is lost past the front's peak
 		tire: {
 			peakSlip: 0.18,
-			longPeak: 1.05,
+			longPeak: 1.326,
 			slideSlip: 0.6,
-			longSlide: 0.97,
+			longSlide: 1.225,
 			latPeakAngle: 14.5,
-			latPeak: 1.0,
+			latPeak: 1.137,
 			latSlideAngle: 30,
-			latSlide: 1.0,
+			latSlide: 1.137,
 			rolling: 0.018,
 			rounding: 1,
 			// No slide speed grip: with it one perturbed 50% RWD car swung to 25 degrees braking
 			// mid corner and another went over on rough ground. This car sits on a cliff.
-			slideSpeedGrip: 0,
-			slideSpeedReference: 5,
+			// Grip that rises with the car's speed, as Forza Horizon 6's cars have it (see the GR86):
+			// the friction values are what the tire has at high speed. They were raised with it so
+			// that this car brakes and corners at 100% as it did, 1.263 times forward and 1.137 sideways.
+			speedGrip: -0.45,
+			speedGripReference: 15,
 		},
 		engine: {
 			maxTorque: 400,
@@ -609,7 +620,7 @@ export const wheeledVehicleCars = {
 			brake: 1500,
 			frequency: 1.85,
 			// Sooner than the fronts (7.5 degrees against 8.5) and 10% harder fully sliding
-			tire: { latPeakAngle: 7.5, latSlide: 1.375 },
+			tire: { latPeakAngle: 7.5, latSlide: 1.536 },
 		},
 		handbrake: 2000,
 		// Soft springs (1.7/1.85 Hz) so the body visibly pitches and rolls: about 1.1 degrees of squat,
@@ -635,20 +646,23 @@ export const wheeledVehicleCars = {
 		// against 1.1), and peaks at 11 degrees left the steering too little lock at speed.
 		tire: {
 			peakSlip: 0.09,
-			longPeak: 1.3,
+			longPeak: 1.65,
 			slideSlip: 0.35,
-			longSlide: 1.2,
+			longSlide: 1.523,
 			latPeakAngle: 8.5,
-			latPeak: 1.25,
+			latPeak: 1.396,
 			latSlideAngle: 18,
-			latSlide: 1.25,
+			latSlide: 1.396,
 			rolling: 0.012,
 			rounding: 1,
 			// No slide speed grip: a tire that peaks at 8.5 degrees slides slowly even at its
 			// limit, so it keeps most of that grip at speed, and the car changed character there
 			// (two RWD cars left the pass on keys at the top pace).
-			slideSpeedGrip: 0,
-			slideSpeedReference: 5,
+			// Grip that rises with the car's speed, as Forza Horizon 6's cars have it (see the GR86):
+			// the friction values are what the tire has at high speed. They were raised with it so
+			// that this car brakes and corners at 100% as it did, 1.269 times forward and 1.117 sideways.
+			speedGrip: -0.45,
+			speedGripReference: 15,
 		},
 		engine: {
 			maxTorque: 720,
@@ -685,14 +699,18 @@ export const wheeledVehicleCars = {
 		absBrakeBias: 0.2,
 		drive: { frontLsd: 1.1, rearLsd: 1.4, centerLsd: 1.25, awdFront: 0.3 },
 	},
-	// The Toyota GR86 (ZN8, six speed manual) from Toyota's published figures: 2.4 litre flat
-	// four with 250 N·m at 3700 rpm and 234 PS at 7000, revving to 7500; the gearbox ratios and
-	// 4.1 final drive; 1276 kg split 53:47; 2575 mm wheelbase, 1520 and 1550 mm tracks, 860 and
-	// 830 mm overhangs; 215/40R18 tires; 5.4 m turning radius. Toyota gives 6.3 s to 100 km/h
-	// and 226 km/h, and a road test of the car on its Michelin Pilot Sport 4 tires 0.98 g on the
-	// skidpad. What Toyota does not publish (springs, bars, the height of the center of mass,
-	// brake balance) follows the sports car, sized to this car's weight. As FWD or AWD it is a
-	// what-if, like the other cars.
+	// The Toyota GR86 (ZN8, six speed manual). The car itself is from Toyota's published figures:
+	// 2.4 litre flat four with 250 N·m and 234 PS, the gearbox ratios and 4.1 final drive, 1276 kg
+	// split 53:47, 2575 mm wheelbase, 1520 and 1550 mm tracks, 860 and 830 mm overhangs, 215/40R18
+	// tires. How it drives is set to the stock GR86 of Forza Horizon 6, measured from the game's
+	// telemetry in two drives on a gamepad (Normal steering, ABS on, traction and stability control
+	// off, automatic gearbox): its launch and acceleration to 160 km/h, where it shifts, how hard
+	// it brakes and corners at each speed, how tight it turns, and how far its body leans. That
+	// car is not the real one: it stops from 100 km/h in under 30 m where the real car takes 37.5,
+	// corners at 1.3 to 1.7 g where the real car makes 0.98 on a skidpad, and grips harder the
+	// faster it goes. What the telemetry does not give (the height of the center of mass, brake
+	// balance) follows the sports car, sized to this car's weight. As FWD or AWD it is a what-if,
+	// like the other cars.
 	gr86: {
 		title: 'GR86',
 		blurb: 'Toyota GR86: 1276 kg, 234 PS flat four, 215/40R18 road tires, six speed manual.',
@@ -701,6 +719,21 @@ export const wheeledVehicleCars = {
 		// as on the other cars, and as low as theirs: the wheels reach 0.2 m past it.
 		halfExtents: [0.69, 0.28, 2.13],
 		mass: 1276,
+		// What the levels below 100% do differently on this car. At 75% and 50% the limited slip
+		// differential locks three quarters as hard: with all of it the 50% car slid to 37 degrees
+		// at full lock and full throttle, where that level is to forgive, and the 75% RWD car
+		// looped and rolled on the uphill pass following the racing line. And the cornering forces
+		// act higher up than the levels have them (their rollInfluence is 0.1, 0.15, 0.2 and
+		// 0.25): from 50% down this car corners at over 2 g, and on rough ground it went over in
+		// 7 of 135 runs with the mass and the grip a little off each way; with these, in 1 or 2.
+		// The 50% AWD car is the one that goes: with 0.35 at 50% and the softer bars that came
+		// with the game's springs it went over in 4 of 15.
+		levels: {
+			75: { differentialLock: 0.75, rollInfluence: 0.25 },
+			50: { differentialLock: 0.75, rollInfluence: 0.4 },
+			25: { rollInfluence: 0.4 },
+			0: { rollInfluence: 0.45 },
+		},
 		// Above the hubs: 0.40 m above the road (the real car's is about 0.46 m). It was 0.13,
 		// 0.44 m: at 1.5 g of side grip the car then tipped over on the mountain pass. The car's
 		// balance was tuned around that height and does not hold much below this one.
@@ -714,68 +747,75 @@ export const wheeledVehicleCars = {
 		// The front axle is 860 mm behind the nose of a 4265 mm body, and the wheelbase 2575 mm.
 		// One half track for both axles: the mean of 760 and 775 mm.
 		layout: [0.7675, -0.02, 1.2725, -1.3025],
-		// 215/40R18 is 629 mm across unloaded
+		// 215/40R18 is 629 mm across unloaded (the game's rolls at 0.313 m)
 		wheelRadius: 0.31,
 		wheelInertia: 0.85,
-		// The rear takes about 22% of the braking, less than on the sports car, as more of the
-		// weight is on the front. The front brake is sized for the front tires' forward grip at
-		// the arcade level, as the other cars' are: with 2200 the arcade car's brakes, not its
-		// tires, would set its stop.
-		front: { width: 0.215, brake: 3600, frequency: 1.5 },
-		// As on the sports car before its late peaks: the rear tires peak sooner than the fronts
-		// (9 degrees against 12) and grip 10% harder fully sliding, so the tail comes back.
-		// They have their own forward grip (1.0, and 0.92 sliding), set for the launch when the
-		// fronts had 0.77. With 0.86 the 100% RWD car spun its wheels for a second at full throttle from
-		// 25 km/h in first gear and took 6.45 s to 100 km/h, slower than Toyota's 6.3 and the
-		// road test's 5.4 s to 60 mph; with 1.0 it does not spin and takes 6.12 s, and it slides
-		// half as far when thrown about on the throttle. The fronts set the braking distance.
+		// The rear takes about 15% of the braking, less than on the sports car, as more of the
+		// weight is on the front and more of it goes there at 1.7 g. The front brake is sized for
+		// the front tires' forward grip at the arcade level, as the other cars' are. The springs
+		// are the game's, as near as its telemetry tells: under braking its front suspension
+		// compresses 12.8 mm and its rear extends 12.7 mm for each g, and this car's 12.7 and
+		// 13.0 (with 1.5 and 1.7 Hz they were 30 and 26 mm, and with 1.92 and 2.18 Hz 19.9 and
+		// 17.0). The game's car bounces at about 2.4 Hz at the front and 2.5 at the rear on the
+		// road, which is these. With them the load moved onto the front axle is 1905 N for each
+		// g of braking, and the game's, from its travel and those frequencies, about 1940 N.
+		front: { width: 0.215, brake: 5100, frequency: 2.39 },
+		// The rear tires peak a degree sooner than the fronts and keep more of their grip fully
+		// sliding (0.9 of it against 0.8), so the tail comes back. Spinning, they keep 0.94 of
+		// their forward grip: flat out from rest the game's car spins its wheels for two seconds
+		// and still gains speed at 0.62 g.
 		rear: {
 			width: 0.215,
-			brake: 640,
-			frequency: 1.7,
-			tire: { latPeakAngle: 9, latSlide: 1.507, longPeak: 1.0, longSlide: 0.92 },
+			brake: 900,
+			frequency: 2.52,
+			tire: { latPeakAngle: 6.5, latSlide: 1.74, longSlide: 1.72 },
 		},
 		handbrake: 1900,
+		// The springs above carry the car 6 cm higher than the 1.5 and 1.7 Hz ones did, so the
+		// suspension is that much shorter at full stretch: the car stands where it stood, 0.60 m.
+		// It then has 43 and 39 mm of droop below its resting height (the game's has 48 and 44)
+		// and 125 and 129 mm of travel to the bump stops (95 to full compression in the game).
 		suspension: {
 			minLength: 0.15,
-			maxLength: 0.38,
+			maxLength: 0.318,
 			compressionDamping: 0.3,
 			reboundDamping: 0.3,
 			bumpStopRestitution: 0.4,
 		},
-		// A summer road tire, with grip that rises as the contact patch slides slower (see the
-		// sports car). The friction values are what is left at high sliding speed. To the side
-		// the car is grippier than the real one, on purpose: 1.37 reads 1.5 g at 60 mph in the
-		// lateral test, where the real car made 0.98 g on a skidpad (0.865 read 0.91 g here; the
-		// test reads a little under a skidpad). Rounded curves with the peaks where a road tire
-		// has them. The forward grip, which on the front tires sets the braking, is grippier
-		// than the real car's too, to go with the side grip: 1.2 stops the 100% car from
-		// 100 km/h in 26.6 m, at 1.48 g, about what it corners at. Sized to the road test's stop
-		// (156 ft from 70 mph, 37.5 m from 100 km/h, which 0.77 gave) the car braked at 1.05 g
-		// and cornered at 1.51 g, and its braking felt very slow: every other car here brakes
-		// at least as hard as it corners. The rear tires have their own forward grip (see `rear`).
+		// The game's tire, read off its telemetry. It grips harder the faster the car goes
+		// (`speedGrip`): under the full pedal with ABS the game's car slows at 1.1 g from 30 km/h,
+		// 1.3 g from 50, 1.4 g from 70 and 1.5 to 1.7 g from 90 to 200. The friction values are
+		// what the tire has at high speed; at 15 m/s it has 0.775 of them, standing still 0.55.
+		// This car reads 1.10, 1.28, 1.41, 1.50 and 1.56 to 1.71 g, and stops from 100 to
+		// 20 km/h in 27.8 m, where the game's takes 28.7 (below 23 km/h the game's automatic
+		// gearbox selects reverse with the brake held, so its stops are compared to 20 km/h).
+		// To the side it has 1.93: at full steering the game's car holds 1.25, 1.27 and 1.33 g
+		// round circles of 6.9, 10.6 and 14.9 m at 33, 41 and 50 km/h, and this one 1.15, 1.23
+		// and 1.29 g round 7.8, 11.1 and 16.7 m. The peak is at 7.5 degrees, which is the slip
+		// angle the game calls 1.0 (its rear tires' telemetry against their own sideslip, 7.1 to
+		// 7.5 degrees to the unit), and far past it the tire keeps 0.8 of its grip: the game's
+		// car corners at 73% of its best in a slide of three times that angle and more.
 		tire: {
 			peakSlip: 0.12,
-			longPeak: 1.2,
+			longPeak: 1.75,
 			slideSlip: 0.4,
-			longSlide: 1.104,
-			latPeakAngle: 12,
-			latPeak: 1.37,
+			longSlide: 1.6,
+			latPeakAngle: 7.5,
+			latPeak: 1.93,
 			latSlideAngle: 25,
-			latSlide: 1.37,
+			latSlide: 1.54,
 			rolling: 0.013,
 			rounding: 1,
-			slideSpeedGrip: 0.3,
-			slideSpeedReference: 5,
+			speedGrip: -0.45,
+			speedGripReference: 15,
 			// The tire has a temperature it grips best at. The friction values above hold at
 			// 75 degrees; at 100% realism it grips 11% less at 20 degrees, where it starts, 5%
 			// less at 45, under 2% less from 60 to 90, 7% less at 110 and 11% less at 130. The
 			// less realistic levels have less of it and the arcade level none (the level's
-			// tireTemperature). The cooling is fitted to the mountain pass at 100%: the tires
-			// are at 50 degrees after half a minute and 60 after a minute, and driven tidily
-			// they settle at 70 to 85. Pushed past the limit downhill, the fronts reach 105 to
-			// 115 from the braking. With 0.0011 of cooling with speed they never left their
-			// window once warm, and with 0.0014 they never reached it.
+			// tireTemperature). The cooling was fitted to the mountain pass at 100% before the
+			// tire was set to the game's (see the changelog for where it stands now). The game's
+			// own tire temperature moves far faster than one mass of rubber can: its tread is
+			// back from 150 to 85 degrees two seconds after a slide. This model does not do that.
 			temperatureGrip: 0.2,
 			optimalTemperature: 75,
 			temperatureRange: 50,
@@ -783,70 +823,78 @@ export const wheeledVehicleCars = {
 			coolingRate: 0.004,
 			coolingSpeedRate: 0.0009,
 		},
-		// The published figures are what reaches the flywheel, and the engine's own friction
-		// (angularDamping, 0.08: 31 N·m at 3700 rpm and 59 at 7000, which is also its engine
-		// braking) comes off the curve below. So the curve is 281 N·m at 3700 rpm, for 250 at the
-		// flywheel, and rises 5% to the limiter, for 235 N·m and 172 kW (234 PS) at 7000. The
-		// real engine is as flat as that; the curve here is two straight lines, so past 7000 rpm
-		// it keeps a few kW the real one loses.
+		// The game's engine at full throttle: 244 N·m at 3000 rpm, 250 at 4000, 246 at 5000, 240
+		// at 6000, 232 at 7000 and 215 at 7500, with 170 kW at 7150, and it revs to 8250. The
+		// figures are what reaches the flywheel, and the engine's own friction (angularDamping,
+		// 0.08: 34 N·m at 4000 rpm and 59 at 7000, which is also its engine braking) comes off the
+		// curve below. So the curve is flat at 288 N·m from 3700 rpm: 254 at 4000, 242 at 5500,
+		// 229 at 7000 and 225 at 7500. It is two straight lines, so past 7400 rpm it keeps
+		// torque the game's engine loses; the gearbox has shifted by then in every gear but first.
 		engine: {
-			maxTorque: 281,
+			maxTorque: 288,
 			peakTorqueRpm: 3700,
 			idleRpm: 800,
-			maxRpm: 7500,
+			maxRpm: 8250,
 			inertia: 0.15,
 			idleTorqueScale: 0.6,
-			maxRpmTorqueScale: 1.05,
+			maxRpmTorqueScale: 1.0,
 		},
 		gears: [3.626, 2.189, 1.541, 1.213, 1.0, 0.767],
 		reverseRatio: 3.438,
 		finalDrive: 4.1,
-		// The engine shifts at 92% of the limiter, just under its power peak at 7000 rpm. Second
-		// gear ends at 98 km/h at the limiter, so 100 km/h takes third, as on the real car.
-		shiftUpRpm: 6650,
-		shiftDownRpm: 3300,
-		// A quick shift by hand, 0.35 s without drive. With the other cars' 0.55 s the two shifts
-		// on the way to 100 km/h made it 7.0 s; with these it is 6.5 s against Toyota's 6.3.
-		shiftTime: 0.2,
+		// The game's automatic gearbox shifts up at 7570 rpm in every gear (62, 97, 138 and
+		// 176 km/h), 92% of the limiter, and this engine does with the setting 270 rpm under it.
+		// Going down the game leaves third at 3740 rpm and second at 3310.
+		shiftUpRpm: 7300,
+		shiftDownRpm: 3700,
+		// The game's shift: a third of a second with no torque, then a fifth for it to come back
+		shiftTime: 0.25,
 		clutchReleaseTime: 0.15,
 		revMatch: true,
-		// About the sports car's bars sized to this car's weight. Stiffer ones (20000 and 16000,
-		// tried for the roll that 1.5 g of side grip brings) tipped the 50% AWD car on rough
-		// ground in 3 of 21 runs with the mass varied; from 18000 and 14500 down it is 1 or 2 in
-		// 189 over all the cars from 50% down. The car rolls 2.7 degrees in the step steer at 100%.
-		antiRoll: [17500, 14100],
+		// The game's car rolls 0.76 to 0.88 degrees for each g of cornering: its left wheels' travel
+		// less its right ones' is 21.0 mm a g at the front and 21.1 at the rear. This one's is 21.2
+		// at both (with 17500 and 14100 and the softer springs it was 1.9 degrees). The game's
+		// telemetry cannot say how its own roll stiffness is shared between the axles: here the
+		// front takes 53% of the load moved across, the front axle's share of the weight.
+		antiRoll: [44500, 36100],
 		steering: {
-			// A 5.4 m turning radius on a 2575 mm wheelbase turns the outer front wheel 28.5
-			// degrees and the inner one 38.6; both wheels here turn by their mean. The steering's
-			// 2.5 turns from lock to lock at 13.5:1 give the same 33 degrees a side.
-			maxAngle: 34,
-			speedReference: 15,
+			// The game's lock, from the direction its front axle moves in at full steering input
+			// at walking pace: 39.7 degrees (the real car's wheels turn 28.5 and 38.6). With
+			// 12.5 m/s the lock left at speed is the game's to within 2 degrees from 33 km/h up
+			// (24.6 for 25.7 at 33 km/h, 14.5 for 15.3 at 53, 10.3 for 10.5 at 72, 8.4 for 8.9
+			// at 82). From 15 to 30 km/h the game still has all of it and this car has 33 to 29:
+			// the game limits its steering by the front tires' slip, not by the speed.
+			maxAngle: 39.7,
+			speedReference: 12.5,
 			steerSpeed: 4,
 			returnSpeed: 6,
 			counterSteerLock: 0.5,
 		},
 		// A road car with no wings
 		downforce: 0,
-		// Sized to Toyota's 226 km/h, reached in sixth at 6100 rpm. The body's own drag (about
-		// 0.34 from its drag coefficient and frontal area) gave 242 km/h: nothing here stands for
-		// the losses between the flywheel and the wheels, so the drag carries them.
-		drag: 0.43,
-		// Driven without traction control, as the other cars are. ABS stays.
+		// Sized to the game's acceleration from 100 to 160 km/h (7.41 s; this car 7.43 s). The
+		// game's car was still gaining speed at 213 km/h, so its top speed is not known; this
+		// one's is 245 km/h in sixth. Toyota gives 226 km/h, which 0.43 gave.
+		drag: 0.34,
+		// Driven as the game's was: no traction control, and no launch control either, so flat
+		// out from rest the rear wheels spin for two seconds. ABS stays.
 		tractionControl: false,
+		launchControl: false,
 		abs: true,
 		absBrakeBias: 0.2,
 		// A Torsen limited slip differential at the rear: torque sensing, no preload. Its bias
-		// ratio is not published; a Torsen's is commonly 2 to 3, an acceleration lock of 0.33 to
-		// 0.5. It has 30% under power (a bias ratio of 1.86) and 10% off it, as asked for. At
-		// 10% the inside rear wheel spun at full throttle in first gear from 0.33 g of cornering
-		// at 100% RWD, and at 20% from 0.65 g.
+		// ratio is not published. It has 45% under power (a bias ratio of 2.6) and 10% off it:
+		// with the 30% it had, the inside rear wheel spun the drive away in a circle at full
+		// steering from 40 km/h, where the game's car holds 50 km/h on a third of its throttle.
+		// With 50% it looped in that circle at 45% throttle; with 45% it holds 52 km/h there and
+		// loops at 60%.
 		drive: {
 			frontLsd: 1.0,
 			rearLsd: 1.0,
 			centerLsd: 1.3,
 			awdFront: 0.4,
 			awdRearGrip: 0.985,
-			rearLock: { preload: 0, acceleration: 0.3, deceleration: 0.1 },
+			rearLock: { preload: 0, acceleration: 0.45, deceleration: 0.1 },
 		},
 	},
 	// The Honda Civic Type R of 1997 (EK9, five speed manual) from Honda's catalog figures:
@@ -888,9 +936,9 @@ export const wheeledVehicleCars = {
 		// Their forward grip is 0.86 (0.79 sliding); the driven fronts have 0.93 (see `tire`).
 		rear: {
 			width: 0.195,
-			brake: 430,
+			brake: 300,
 			frequency: 1.9,
-			tire: { latPeakAngle: 9, latSlide: 1.573, longPeak: 0.86, longSlide: 0.79 },
+			tire: { latPeakAngle: 9, latSlide: 2.015, longPeak: 1.8, longSlide: 1.656 },
 		},
 		handbrake: 1300,
 		suspension: {
@@ -908,17 +956,23 @@ export const wheeledVehicleCars = {
 		// figure was found for the car.
 		tire: {
 			peakSlip: 0.12,
-			longPeak: 0.93,
+			longPeak: 1.575,
 			slideSlip: 0.4,
-			longSlide: 0.855,
+			longSlide: 1.448,
 			latPeakAngle: 12,
-			latPeak: 1.43,
+			latPeak: 1.831,
 			latSlideAngle: 25,
-			latSlide: 1.43,
+			latSlide: 1.831,
 			rolling: 0.013,
 			rounding: 1,
-			slideSpeedGrip: 0.3,
-			slideSpeedReference: 5,
+			// Grip that rises with the car's speed, as Forza Horizon 6's cars have it (see the GR86):
+			// the friction values are what the tire has at high speed. They were raised with it so
+			// that this car brakes and corners at 100% as it did, 1.644 times forward and 1.281 sideways.
+			// With less grip at a standstill it then pulled away slower: the fronts have 3% more
+			// forward grip again (1.575), the rears 1.8 (they had 0.86) for the RWD and AWD what-ifs,
+			// and the rear brake is 300 N·m (430) so that the stop stays inside the class.
+			speedGrip: -0.45,
+			speedGripReference: 15,
 		},
 		// The published figures are what reaches the flywheel, and the engine's own friction
 		// (angularDamping, 0.08: 63 N·m at 7500 rpm and 69 at 8200) comes off the curve below.
@@ -1032,7 +1086,7 @@ export const wheeledVehicleCars = {
 			width: 0.21,
 			brake: 30,
 			frequency: 4.5,
-			tire: { latPeakAngle: 4.5, latSlide: 2.2 },
+			tire: { latPeakAngle: 4.5, latSlide: 2.747 },
 		},
 		handbrake: 110,
 		// No suspension: 4 cm of travel on stiff springs stands for the frame's flex and the
@@ -1049,13 +1103,18 @@ export const wheeledVehicleCars = {
 		// on its nose under braking.
 		tire: {
 			peakSlip: 0.1,
-			longPeak: 1.5,
+			longPeak: 1.909,
 			slideSlip: 0.35,
-			longSlide: 1.38,
+			longSlide: 1.756,
 			latPeakAngle: 5.5,
-			latPeak: 2.0,
+			latPeak: 2.497,
 			latSlideAngle: 14,
-			latSlide: 2.0,
+			latSlide: 2.497,
+			// Grip that rises with the car's speed, as Forza Horizon 6's cars have it (see the GR86):
+			// the friction values are what the tire has at high speed. They were raised with it so
+			// that this car brakes and corners at 100% as it did, 1.273 times forward and 1.249 sideways (its lateral g is measured at 60 km/h).
+			speedGrip: -0.45,
+			speedGripReference: 15,
 			rolling: 0.02,
 			rounding: 1,
 		},
@@ -1085,7 +1144,9 @@ export const wheeledVehicleCars = {
 		shiftTime: 0.05,
 		clutchReleaseTime: 0.05,
 		revMatch: false,
-		antiRoll: [8000, 8000],
+		// 20% stiffer than they were since the side grip went up with the grip that rises with
+		// speed: with 8000 the arcade kart rolled 0.6 degrees, its limit
+		antiRoll: [9600, 9600],
 		steering: {
 			maxAngle: 24,
 			speedReference: 18,
@@ -1195,7 +1256,14 @@ export const drivetrainLayers = {
  * rate and leaves a steady turn alone, so the car swings less when the steering is thrown from
  * lock to lock. It is on at every level, 100% included, because it stands for the driver, like
  * the steering smoother and limiter: racing games layer the same under a pad and call the
- * setting without it simulation steering. Set `assists.yawDamping` to 0 for that.
+ * setting without it simulation steering. Set `assists.yawDamping` to 0 for that. Its memory is
+ * short (`yawDampingTime` 0.05 s, the engine's default 0.3): it takes the jolt out of a key or a
+ * flicked stick and lets a rotation that lasts carry on, so a pendulum turn keeps its momentum.
+ *
+ * `yawAccelerationLimit` caps how fast the yaw rate may change (rad/s², full above
+ * `yawAccelerationLimitSpeed`): 2.42 above 15.3 m/s is what Forza Horizon 6's telemetry shows
+ * under its Normal steering, measured on its GR86. A cap, not a damper: a rotation that has
+ * started is kept. It is on at every level, as the damping is.
  */
 export const realismLevels = {
 	100: {
@@ -1217,6 +1285,9 @@ export const realismLevels = {
 		brakeSteerGrip: 0,
 		differentialLock: 1,
 		yawDamping: 1.5,
+		yawDampingTime: 0.05,
+		yawAccelerationLimit: 2.42,
+		yawAccelerationLimitSpeed: 15.3,
 	},
 	75: {
 		title: '75% realistic',
@@ -1237,6 +1308,9 @@ export const realismLevels = {
 		brakeSteerGrip: 0.05,
 		differentialLock: 1,
 		yawDamping: 1.5,
+		yawDampingTime: 0.05,
+		yawAccelerationLimit: 2.42,
+		yawAccelerationLimitSpeed: 15.3,
 	},
 	50: {
 		title: '50% realistic',
@@ -1257,6 +1331,9 @@ export const realismLevels = {
 		brakeSteerGrip: 0.1,
 		differentialLock: 1,
 		yawDamping: 1.5,
+		yawDampingTime: 0.05,
+		yawAccelerationLimit: 2.42,
+		yawAccelerationLimitSpeed: 15.3,
 	},
 	25: {
 		title: '25% realistic',
@@ -1277,6 +1354,9 @@ export const realismLevels = {
 		brakeSteerGrip: 0.1,
 		differentialLock: 0.5,
 		yawDamping: 1.5,
+		yawDampingTime: 0.05,
+		yawAccelerationLimit: 2.42,
+		yawAccelerationLimitSpeed: 15.3,
 	},
 	0: {
 		title: 'Arcade',
@@ -1297,6 +1377,9 @@ export const realismLevels = {
 		brakeSteerGrip: 0.1,
 		differentialLock: 0,
 		yawDamping: 1.5,
+		yawDampingTime: 0.05,
+		yawAccelerationLimit: 2.42,
+		yawAccelerationLimitSpeed: 15.3,
 	},
 };
 
@@ -1334,6 +1417,9 @@ function applyRealism(def, level) {
 	if (level.abs !== null) a.abs = level.abs;
 	a.brakeSteerGrip = level.brakeSteerGrip;
 	a.yawDamping = level.yawDamping ?? 0;
+	if (level.yawDampingTime !== undefined) a.yawDampingTime = level.yawDampingTime;
+	if (level.yawAccelerationLimit !== undefined) a.yawAccelerationLimit = level.yawAccelerationLimit;
+	if (level.yawAccelerationLimitSpeed !== undefined) a.yawAccelerationLimitSpeed = level.yawAccelerationLimitSpeed;
 	const lock = level.differentialLock ?? 1;
 	for (const diff of def.drivetrain.differentials) {
 		diff.preloadTorque *= lock;
@@ -1597,9 +1683,11 @@ export function applyWheeledVehiclePreset(def, car, realism, drive, turbo = 'non
 	const levelDrop = level.comDrop * (layer.comDropScale ?? 1);
 	const comDrop = Math.min(levelDrop, Math.max(layer.comDropLimit ?? levelDrop, 0));
 	const height = layer.wheelRadius + layer.comHeight;
-	// Never less than the level's own, and never past the center of mass, whatever the car's numbers
-	const lever = ((1 - level.rollInfluence) * Math.max(height - levelDrop, 0)) / Math.max(height - comDrop, 0.01);
-	const rollInfluence = comDrop < levelDrop ? Math.min(Math.max(1 - lever, level.rollInfluence), 1) : level.rollInfluence;
+	// The level's roll influence, or the car's own for that level (`levels`, see the GR86)
+	const levelRoll = layer.levels?.[realism]?.rollInfluence ?? level.rollInfluence;
+	// Never less than that, and never past the center of mass, whatever the car's numbers
+	const lever = ((1 - levelRoll) * Math.max(height - levelDrop, 0)) / Math.max(height - comDrop, 0.01);
+	const rollInfluence = comDrop < levelDrop ? Math.min(Math.max(1 - lever, levelRoll), 1) : levelRoll;
 	// And its own values for a level's other settings (`levels`, see the kart)
 	applyRealism(def, { ...level, ...layer.levels?.[realism], rearGrip, comDrop, rollInfluence });
 	if (turbo !== 'none') applyTurbo(def, turbo);

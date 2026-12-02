@@ -76,24 +76,24 @@ export const archetypes = {
 		lateralG: [1.1, 1.4],
 		stepRoll: [0.7, 3],
 	},
-	// One car, not a class: Toyota's own figures for the six speed manual (6.3 s to 100 km/h,
-	// 226 km/h), each with a few percent either side. The braking is not the real car's: a road
-	// test read 156 ft from 70 mph, which is 37.5 m from 100 km/h (Car and Driver, 2022, on
-	// Michelin Pilot Sport 4 tires), and the car was first sized to that. It then braked at
-	// 1.05 g and cornered at 1.5 g, and the braking was found very slow, so the range is around
-	// the 26.6 m (1.48 g) it stops in with its forward grip raised to go with the side grip.
-	// FWD and AWD are what-ifs with no figures to match. The FWD floor is the RWD car's: the
-	// front tires that brake that hard also pull the FWD car to 100 km/h in 6.1 to 6.2 s.
-	// The lateral figure is not the real car's: that road test read 0.98 g on the skidpad, and
-	// the car is set to 1.5 g at 60 mph because that was asked for. The floor is 15% under it:
-	// the FWD car reads 1.39 g on the same tires and the AWD car 1.44 g.
+	// One car, not a class, and not the real one: the stock GR86 of Forza Horizon 6, whose figures
+	// were read from the game's telemetry, each with a few percent either side. Flat out from rest
+	// with its wheels spinning it reaches 100 km/h in 6.38 s (Toyota gives 6.3 s for the real
+	// car). It stops from 100 to 20 km/h in 28.7 m, and from 100 km/h in about 29.5 m by its
+	// brakes alone (the real car takes 37.5 m). Its top speed is not known: it was still gaining
+	// at 213 km/h, and the drag that matches its acceleration from 100 to 160 km/h gives
+	// 245 km/h (Toyota: 226). It has no clean lateral figure at 60 mph either: 1.25 to 1.33 g in
+	// circles at 33 to 50 km/h and 1.6 to 1.8 g for half a second at a time on the road at 60 to
+	// 110 km/h, and the car set to its circles and its braking reads 1.67 g here (the real car
+	// made 0.98 g on a skidpad). Its body rolls 0.8 degrees for each g, so 1.4 in the step steer.
+	// FWD and AWD are what-ifs with no figures to match. The FWD floor is the RWD car's.
 	gr86: {
 		title: 'Toyota GR86, six speed manual',
-		zeroTo100: { fwd: [5.9, 8.2], rwd: [5.9, 6.7], awd: [5.0, 6.5] },
-		topSpeed: [220, 232],
-		braking: [25, 29],
-		lateralG: [1.28, 1.55],
-		stepRoll: [1.4, 4],
+		zeroTo100: { fwd: [5.9, 8.2], rwd: [6.0, 6.8], awd: [5.0, 6.5] },
+		topSpeed: [230, 250],
+		braking: [27.5, 30.5],
+		lateralG: [1.5, 1.8],
+		stepRoll: [0.9, 2.2],
 	},
 	// One car, and a front wheel drive one: the figures quoted for the EK9 are 6.6 s to 100 km/h
 	// and 225 km/h. RWD and AWD are what-ifs, with ranges around what the car reads as each

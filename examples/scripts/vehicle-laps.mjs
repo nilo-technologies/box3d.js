@@ -159,11 +159,14 @@ export function driveLap(trackName, basePreset, options = {}) {
 	// speed times the sine of that angle.
 	const frontTire = def.wheels[0].tire;
 	const slideSpeedGrip = frontTire.slideSpeedGrip ?? 0;
+	const speedGrip = frontTire.speedGrip ?? 0;
 	const gripCar = {
 		grip,
 		peakAngle: frontTire.lateralPeakAngle,
 		slideSpeedGrip,
 		slideSpeedReference: frontTire.slideSpeedReference,
+		speedGrip,
+		speedGripReference: frontTire.speedGripReference,
 	};
 	const sideGripAt = (speed) => tireGripAtSpeed(gripCar, speed);
 	const cornerSpeed = line.map((_, i) => {
@@ -177,7 +180,7 @@ export function driveLap(trackName, basePreset, options = {}) {
 					: Number.POSITIVE_INFINITY;
 		let tire = Math.sqrt(pace * grip * 9.81 * radius);
 		// Slide speed grip adds grip at this speed, which raises the speed: a few rounds settle it
-		if (slideSpeedGrip > 0) {
+		if (slideSpeedGrip > 0 || speedGrip !== 0) {
 			for (let k = 0; k < 6; k++) {
 				tire = Math.sqrt(pace * sideGripAt(tire) * 9.81 * radius);
 			}
@@ -192,6 +195,8 @@ export function driveLap(trackName, basePreset, options = {}) {
 					peakAngle: def.wheels[0].tire.lateralPeakAngle,
 					slideSpeedGrip: def.wheels[0].tire.slideSpeedGrip,
 					slideSpeedReference: def.wheels[0].tire.slideSpeedReference,
+					speedGrip: def.wheels[0].tire.speedGrip,
+					speedGripReference: def.wheels[0].tire.speedGripReference,
 					wheelbase,
 					maxAngle,
 					speedReference,

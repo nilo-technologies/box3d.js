@@ -911,16 +911,24 @@ export function buildRaceTrack(name) {
  * the slower the car goes when the tire has slide speed grip (`car.slideSpeedGrip` and
  * `car.slideSpeedReference`, as on b3WheeledVehicleTire; left out, none, and the tire's default
  * reference of 3 m/s). Cornering at its peak slip angle (`car.peakAngle`) a tire slides sideways
- * at the car's speed times the sine of that angle.
+ * at the car's speed times the sine of that angle. A tire with speed grip (`car.speedGrip` and
+ * `car.speedGripReference`; left out, none, and the default reference of 10 m/s) has more or
+ * less of it by the car's speed alone: a negative one takes grip away at low speed.
  */
 export function tireGripAtSpeed(car, speed) {
+	let grip = car.grip;
+	if (car.speedGrip) {
+		const reference = car.speedGripReference > 0 ? car.speedGripReference : 10;
+		const r2 = reference * reference;
+		grip *= 1 + (car.speedGrip * r2) / (r2 + speed * speed);
+	}
 	const slideGrip = car.slideSpeedGrip > 0 ? car.slideSpeedGrip : 0;
-	if (slideGrip === 0) return car.grip;
+	if (slideGrip === 0) return grip;
 	// Left out, the tire's own default (b3DefaultWheeledVehicleDef): 3 m/s
 	const reference = car.slideSpeedReference > 0 ? car.slideSpeedReference : 3;
 	const slide = speed * Math.sin(car.peakAngle);
 	const r2 = reference * reference;
-	return car.grip * (1 + (slideGrip * r2) / (r2 + slide * slide));
+	return grip * (1 + (slideGrip * r2) / (r2 + slide * slide));
 }
 
 /**
@@ -961,7 +969,7 @@ export function racingLineSpeeds(track, car, pace = 0.9) {
 		const kappa = Math.max(Math.abs(line[i].curvature), 1e-6);
 		let v = Math.min(Math.sqrt(lateralAt(0) / kappa), 120);
 		// The grip depends on the speed, which depends on the grip: a few rounds settle it
-		if (car.slideSpeedGrip > 0) {
+		if (car.slideSpeedGrip > 0 || car.speedGrip) {
 			for (let round = 0; round < 6; round++) {
 				v = Math.min(Math.sqrt(lateralAt(v) / kappa), 120);
 			}

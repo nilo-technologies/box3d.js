@@ -1600,6 +1600,8 @@ if ( typeof ENVIRONMENT_IS_PTHREAD === 'undefined' || !ENVIRONMENT_IS_PTHREAD )
 		if ( assists === null || typeof assists !== 'object' ) return;
 		assists.yawDamping ??= 0;
 		assists.yawDampingTime ??= 0.3;
+		assists.yawAccelerationLimit ??= 0;
+		assists.yawAccelerationLimitSpeed ??= 15;
 	};
 	// And for the slide speed grip fields of b3WheeledVehicleTire: left out it is off, with the
 	// tire's default reference speed (b3DefaultWheeledVehicleDef).
@@ -1609,6 +1611,8 @@ if ( typeof ENVIRONMENT_IS_PTHREAD === 'undefined' || !ENVIRONMENT_IS_PTHREAD )
 		if ( tire === null || typeof tire !== 'object' ) return;
 		tire.slideSpeedGrip ??= 0;
 		tire.slideSpeedReference ??= 3;
+		tire.speedGrip ??= 0;
+		tire.speedGripReference ??= 10;
 	};
 	const rawCreateWheeledVehicle = Module.b3CreateWheeledVehicle;
 	Module.b3CreateWheeledVehicle = ( worldId, wheeledVehicleDef ) =>
