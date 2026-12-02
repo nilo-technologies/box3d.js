@@ -499,6 +499,18 @@ export interface WheeledVehicleBodyCrush {
 /** The crush zone createWheeledVehicleChassis gives a car: 27 g over 0.4 m, back at 1.2 m/s */
 export const wheeledVehicleBodyCrush: WheeledVehicleBodyCrush;
 
+/**
+ * The collision category of a car's body as createWheeledVehicleChassis builds it (bit 61). The
+ * presets' wheel casts skip it, so no car's wheel stands on another car: cars meet body to body.
+ */
+export const wheeledVehicleBodyCategory: bigint;
+
+/**
+ * Makes a vehicle def's wheel casts skip other cars' bodies (wheeledVehicleBodyCategory). Every
+ * preset's `apply` does it; call it on a def built by hand. Returns the def.
+ */
+export function wheelsIgnoreCars(def: b3WheeledVehicleDef): b3WheeledVehicleDef;
+
 
 export interface WheeledVehicleBodyShapeOptions {
 	cabin?: WheeledVehicleCabin;
@@ -555,11 +567,14 @@ export interface WheeledVehicleChassisOptions extends WheeledVehicleBodyShapeOpt
 	def?: b3WheeledVehicleDef;
 	/** Bodywork material, over wheeledVehicleBodyMaterial */
 	material?: { friction?: number; restitution?: number };
-	/** A shape definition to start from, for filters and events */
+	/**
+	 * A shape definition to start from, for filters and events. Category bits of its own replace
+	 * wheeledVehicleBodyCategory.
+	 */
 	shapeDef?: b3ShapeDef;
 	/** The crush zone of the nose and the tail, over wheeledVehicleBodyCrush; null for a rigid body */
 	crush?: WheeledVehicleBodyCrush | null;
-	/** The plain box of the preset's half extents, with the same material */
+	/** The plain box of the preset's half extents, with the same material, in every category */
 	box?: boolean;
 }
 
@@ -568,7 +583,8 @@ export interface WheeledVehicleChassisOptions extends WheeledVehicleBodyShapeOpt
  * cabin as four hulls, in that order (see wheeledVehicleBodyShape), with the bodywork material.
  * The nose and the tail are crush zones against the world (walls, buildings, the ground). Call it before b3CreateWheeledVehicle, on
  * a body with no shapes yet. The body takes the mass data of the preset's box, so the car handles
- * as it was tuned.
+ * as it was tuned. The shapes are in wheeledVehicleBodyCategory, which the presets' wheel casts
+ * skip.
  */
 export function createWheeledVehicleChassis(
 	b3: Box3DModule,

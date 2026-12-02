@@ -1931,7 +1931,7 @@ export function applyWheeledVehiclePreset(def, car, realism, drive, turbo = 'non
 	applyRealism(def, { ...level, ...layer.levels?.[realism], rearGrip, comDrop, rollInfluence });
 	if (turbo !== 'none') applyTurbo(def, turbo);
 	if (compound !== 'stock') applyTireCompound(def, compound);
-	return def;
+	return wheelsIgnoreCars(def);
 }
 
 export function buildWheeledVehiclePreset(b3, car, realism, drive, turbo = 'none', compound = 'stock') {
@@ -1964,15 +1964,15 @@ for (const car of Object.keys(wheeledVehicleCars)) {
 }
 
 export const wheeledVehiclePresets = {
-	fwd: { title: 'FWD hatchback', halfExtents: [0.66, 0.32, 1.95], apply: fwd },
-	rwd: { title: 'RWD sports car', halfExtents: [0.7, 0.28, 2.15], apply: rwd },
-	awd: { title: 'AWD road car', halfExtents: [0.7, 0.32, 2.15], apply: awd },
+	fwd: { title: 'FWD hatchback', halfExtents: [0.66, 0.32, 1.95], apply: (def) => wheelsIgnoreCars(fwd(def)) },
+	rwd: { title: 'RWD sports car', halfExtents: [0.7, 0.28, 2.15], apply: (def) => wheelsIgnoreCars(rwd(def)) },
+	awd: { title: 'AWD road car', halfExtents: [0.7, 0.32, 2.15], apply: (def) => wheelsIgnoreCars(awd(def)) },
 	offroad: {
 		title: 'AWD off-roader',
 		halfExtents: [0.78, 0.45, 2.3],
 		// A long, upright cabin set back over the rear axle
 		cabin: { length: 1.25, height: 1.5, center: -0.2 },
-		apply: offroad,
+		apply: (def) => wheelsIgnoreCars(offroad(def)),
 	},
 	...matrixPresets,
 };
@@ -2116,6 +2116,10 @@ export function createPresetWheeledVehicleDef(b3, name) {
 //     of the wheels.
 //   - Bodywork slides on what it hits (friction 0.15, which makes 0.3 against a default wall and
 //     0.15 against another car).
+//   - Another car is not ground. Its wheels stuck out under the body, and the wheels of a car
+//     that hit it stood on its nose or its sill and threw both cars up. The body is in a
+//     category of its own (wheeledVehicleBodyCategory) that the presets' wheel casts skip, so
+//     cars meet body to body.
 // The mass, the center of mass and the inertia stay those of the preset's box, which the presets
 // are tuned with, so the car drives the same.
 // ---------------------------------------------------------------------------
@@ -2163,6 +2167,34 @@ export const wheeledVehicleBodyCrush = { g: 27, depth: 0.4, reboundSpeed: 1.2 };
  * half the body and 87.5% as wide, 1.6 half heights tall, its center a little behind the middle.
  */
 export const wheeledVehicleCabin = { length: 1, width: 0.875, height: 1.6, center: -0.12 };
+
+/**
+ * The collision category of a car's body, as createWheeledVehicleChassis builds it. Other shapes
+ * keep the engine's default (every category), so they collide with it as before.
+ *
+ * Other cars are not ground. A wheel's cast took the bodywork of another car for road and stood
+ * on it: in an offset hit at 50 km/h the front wheels climbed the other car's nose, up to 34 kN
+ * on one wheel, and threw both sports cars 18 cm up and 13 degrees over (42 cm and 20 degrees at
+ * 80 km/h); a kart hit in the side by another was thrown 44 cm up and rolled 27 degrees, and a
+ * kart into a car's rear quarter rolled 49. The presets' wheel casts skip this category (see
+ * wheelsIgnoreCars), so two cars meet body to body: those hits lift the cars a few centimetres at
+ * most, and 17 cm and 4 degrees in the sports cars' offset hit at 80 km/h.
+ */
+export const wheeledVehicleBodyCategory = 1n << 61n;
+
+/**
+ * Makes a vehicle def's wheel casts skip other cars' bodies (wheeledVehicleBodyCategory): a
+ * wheel never stands on another car. Every preset's `apply` does it; call it on a def built by
+ * hand. A car's wheels then go through a car they come down on, and it rests on its own body.
+ */
+export function wheelsIgnoreCars(def) {
+	const filter = def.chassis.castFilter;
+	def.chassis.castFilter = {
+		...filter,
+		maskBits: filter.maskBits & ~wheeledVehicleBodyCategory,
+	};
+	return def;
+}
 
 /** Convex hull of 2D points (monotone chain), counter clockwise */
 function hull2(points) {
@@ -2347,13 +2379,16 @@ export function wheeledVehicleBodyShape(def, halfExtents, options = {}) {
  * Gives a chassis body its collision shapes, in place of a box: the car's nose, middle, tail and
  * cabin as four hulls, in that order (see above). Call it before b3CreateWheeledVehicle, on a
  * body with no shapes yet. `preset` is a preset or its name. The body takes the mass data of the
- * preset's box, so the car handles as it was tuned. Returns the shape ids and the shape's numbers.
+ * preset's box, so the car handles as it was tuned. The shapes are in wheeledVehicleBodyCategory,
+ * which the presets' wheel casts skip, so no car's wheel stands on this one. Returns the shape ids
+ * and the shape's numbers.
  *
  * Options: `def` (the vehicle definition, when it differs from the preset's own), `material`
  * (friction and restitution of the bodywork), `crush` (the crush zone of the nose and the tail,
  * over wheeledVehicleBodyCrush; null for a rigid body), `shapeDef` (a b3ShapeDef to start from,
- * for filters and events), `cabin`, `breakover` and `approach` (see wheeledVehicleBodyShape) and
- * `box: true` for the plain box with the same material and no crush zone.
+ * for filters and events: category bits of its own replace wheeledVehicleBodyCategory), `cabin`,
+ * `breakover` and `approach` (see wheeledVehicleBodyShape) and `box: true` for the plain box with
+ * the same material and no crush zone, in every category as before.
  */
 export function createWheeledVehicleChassis(b3, bodyId, preset, options = {}) {
 	const source = typeof preset === 'string' ? wheeledVehiclePresets[preset] : preset;
@@ -2393,6 +2428,10 @@ export function createWheeledVehicleChassis(b3, bodyId, preset, options = {}) {
 		shapeDef.crush = rigid;
 		shapes.push(b3.b3CreateBoxShape(bodyId, shapeDef, hx, hy, hz));
 	} else {
+		// The car body's own category, which the presets' wheel casts skip, unless the caller's
+		// shape definition gave one. Default shapes are in every category.
+		const filter = shapeDef.filter;
+		if (filter.categoryBits === 0xffffffffffffffffn) shapeDef.filter = { ...filter, categoryBits: wheeledVehicleBodyCategory };
 		for (const [points, partCrush] of [
 			[shape.parts.nose, zone(shape.overhangFront)],
 			[shape.parts.middle, rigid],
