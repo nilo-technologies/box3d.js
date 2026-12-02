@@ -95,20 +95,22 @@ export const archetypes = {
 		lateralG: [1.5, 1.8],
 		stepRoll: [0.9, 2.2],
 	},
-	// One car, and a front wheel drive one: the figures quoted for the EK9 are 6.6 s to 100 km/h
-	// and 225 km/h. RWD and AWD are what-ifs, with ranges around what the car reads as each
-	// (6.9 and 6.5 s): the engine, not the grip, sets most of its launch. No braking distance was found
-	// for it, so that range is around the 33.2 m it stops in on a road tire's forward grip (the
-	// GR86's has since been raised to go with its side grip; this car's has not). The lateral figure
-	// is not the real car's: it is set to 1.5 g at 60 mph because that was asked for, and the
-	// floor is low enough for the three layouts to read a few percent apart.
+	// One car, not a class, and not the real one: the stock Civic Type R EK9 of Forza Horizon 6, whose
+	// figures were read from the game's telemetry, as the GR86's were. Flat out from rest with its
+	// front wheels spinning it reaches 100 km/h in 7.50 s (Honda quotes 6.6 s for the real car). It
+	// stops from 100 to 20 km/h in 32.3 m and from 100 km/h in about 31.2 m by its brakes alone. Its
+	// top speed is not known: it was still gaining at 210 km/h, and the drag that matches its pull
+	// in fourth and fifth gives 242 km/h (Honda: 225). Its lateral figure at 60 mph is not clean
+	// either: 1.13 to 1.15 g in circles at full steering at 29 to 49 km/h with half throttle, 1.2 to
+	// 1.3 g on the road above 40 km/h. Its body rolls 0.73 degrees for each g. RWD and AWD are
+	// what-ifs, with ranges around what the car reads as each.
 	ek9: {
 		title: 'Honda Civic Type R (EK9), five speed manual',
-		zeroTo100: { fwd: [6.2, 7.2], rwd: [6.0, 7.1], awd: [5.8, 6.9] },
-		topSpeed: [219, 231],
-		braking: [34, 43],
-		lateralG: [1.28, 1.55],
-		stepRoll: [1.4, 4],
+		zeroTo100: { fwd: [7.0, 7.9], rwd: [6.4, 7.4], awd: [6.3, 7.3] },
+		topSpeed: [228, 250],
+		braking: [30.5, 34.5],
+		lateralG: [1.15, 1.4],
+		stepRoll: [0.6, 1.8],
 	},
 	// A single speed racing kart with its driver (the Rotax Max and IAME X30 classes: 125 cc,
 	// about 30 PS, 165 kg). No test figures were found for one, so the ranges are around what

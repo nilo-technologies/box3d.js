@@ -902,16 +902,18 @@ export const wheeledVehicleCars = {
 			rearLock: { preload: 0, acceleration: 0.45, deceleration: 0.1 },
 		},
 	},
-	// The Honda Civic Type R of 1997 (EK9, five speed manual) from Honda's catalog figures:
-	// 1.6 litre B16B with 160 N·m at 7500 rpm and 185 PS at 8200, redline 8400; the close ratio
-	// gearbox and 4.4 final drive; 1050 kg; 2620 mm wheelbase and 1480 mm tracks on a 4180 mm
-	// body; 195/55R15 tires; a 5.4 m turning radius; a helical limited slip differential;
-	// front wheel drive. The figures quoted for it are 225 km/h and 6.6 s to 100 km/h. What the
-	// catalog does not give (the weight split, the overhangs, springs, bars, the height of the
-	// center of mass, brake balance) is taken from the GR86 and sized to this car, with 61% of
-	// the weight on the front axle as FWD, which is usual for a transverse engine hatchback.
-	// It is a front wheel drive car: as RWD or AWD it is a what-if. Its side grip is not the
-	// real car's: it is set to 1.5 g, as the GR86's is.
+	// The Honda Civic Type R of 1997 (EK9, five speed manual), as the stock EK9 of Forza Horizon 6
+	// drives. The body is from Honda's catalog: 1050 kg, 2620 mm wheelbase and 1480 mm tracks on a
+	// 4180 mm body, 195/55R15 tires, a helical limited slip differential, front wheel drive. The
+	// engine, the gearbox's shifts, the tire, the steering, the springs, bars and dampers and the
+	// drag were read from the game's telemetry (the Data Out packets it sends), in two drives on a
+	// gamepad with Normal steering, ABS on, traction and stability control off and the automatic
+	// gearbox, as the GR86's were: a test card (two standing starts, two full stops from 177 km/h,
+	// circles at full steering at 21 to 49 km/h, spins, roads to 210 km/h) and a mountain road up
+	// and down. The gear ratios, the final drive and the tire's rolling radius are the catalog's,
+	// and the game's are the same. What neither gives (the weight split, the overhangs, the height
+	// of the center of mass) is taken from the GR86 and sized to this car, with 61% of the weight
+	// on the front axle as FWD. As RWD or AWD it is a what-if.
 	ek9: {
 		title: 'Civic Type R EK9',
 		blurb: 'Honda Civic Type R (EK9): 1050 kg, 185 PS at 8200 rpm, 195/55R15 tires, five speed manual.',
@@ -930,99 +932,136 @@ export const wheeledVehicleCars = {
 		// A 2620 mm wheelbase and 1480 mm tracks. The overhangs are not in the catalog: 835 mm
 		// at the front and 725 mm at the rear, from the car's side view.
 		layout: [0.74, -0.02, 1.255, -1.365],
-		// 195/55R15 is 596 mm across unloaded, on a light 15 inch wheel
+		// 195/55R15 is 596 mm across unloaded, on a light 15 inch wheel (the game's rolls at
+		// 0.298 m)
 		wheelRadius: 0.298,
 		wheelInertia: 0.6,
-		// The GR86's brakes sized to this car's axle loads as FWD: the rear carries 39% of the
-		// weight at rest and takes about 17% of the braking
-		front: { width: 0.195, brake: 2100, frequency: 1.7 },
-		// As on the GR86: the rear tires peak sooner than the fronts (9 degrees against 12) and
-		// grip 10% harder fully sliding, so the tail comes back
-		// Their forward grip is 0.86 (0.79 sliding); the driven fronts have 0.93 (see `tire`).
+		// The springs are the game's, as near as its telemetry tells, measured as the game gives
+		// it, from the suspension's travel, with this car driven through the recordings' own
+		// inputs on flat ground: against the forward g the front travels 19.0 to 19.2 mm a g in
+		// the game and 19.1 to 19.2 here, the rear 10.8 to 11.9 and 10.8 to 11.4 here, pitch 30 to
+		// 31 mm a g in both (with 1.7 and 1.9 Hz: 21.5, 28 and 49). The rear has to be this stiff:
+		// in the game's full stops it hardly lifts (5 mm a g; this one 10), which no spring here
+		// gives without a ride far too hard, and the game may have suspension geometry that holds
+		// it down. The front brake is sized for the front tires' forward grip at the arcade level
+		// (with 2100 N·m the arcade car stopped long), the rear for the RWD and AWD what-ifs, which
+		// stopped long at the less realistic levels with 300 N·m.
+		front: { width: 0.195, brake: 3600, frequency: 1.75 },
+		// The rear tires peak a little sooner than the fronts and keep a little more of their grip
+		// fully sliding (0.95 of it against 0.92). Their forward grip is higher than the fronts',
+		// for the launch of the RWD and AWD what-ifs.
 		rear: {
 			width: 0.195,
-			brake: 300,
-			frequency: 1.9,
-			tire: { latPeakAngle: 9, latSlide: 2.015, longPeak: 1.8, longSlide: 1.656 },
+			brake: 480,
+			frequency: 3.0,
+			tire: { latPeakAngle: 8, latSlide: 1.29, longPeak: 1.6, longSlide: 1.46 },
 		},
 		handbrake: 1300,
+		// Damping 0.8 (0.3): the game's travel against the g, fitted as a second order response,
+		// settles at a damping ratio of 0.76 to 0.96 at the front in pitch and 0.8 to 1.6 in roll;
+		// at 0.3, with these springs, this car's front read 0.37 and its roll 0.3 to 0.45, and at
+		// 0.8 they read 0.85 to 0.87 and 0.73. Its roll stays quicker than the game's (about
+		// 4.9 Hz against 2 to 2.4 at the front), as the GR86's does.
 		suspension: {
 			minLength: 0.15,
 			maxLength: 0.38,
-			compressionDamping: 0.3,
-			reboundDamping: 0.3,
+			compressionDamping: 0.8,
+			reboundDamping: 0.8,
 			bumpStopRestitution: 0.4,
 		},
-		// The GR86's tire: a summer road tire with grip that rises as the contact patch slides
-		// slower. To the side it is set to 1.5 g in the lateral test at 60 mph as FWD, not to the
-		// real car, for which no skidpad figure was found. Forward, the front tires have 0.93
-		// (0.77 on the GR86): with 0.86 the FWD car took 7.05 s to 100 km/h, with 0.93 it takes
-		// 6.88 s against the 6.6 s quoted, and stops from 100 km/h in 33.2 m (35.2 m). No braking
-		// figure was found for the car.
+		// The game's tire, read off its telemetry. It grips harder the faster the car goes, far
+		// less than the GR86's does (`speedGrip` -0.15, the GR86's -0.45): under the full pedal
+		// with ABS the game's car slows at 1.20 g from 30 km/h, 1.26 from 50, 1.27 to 1.31 from 70
+		// to 110 and 1.35 to 1.37 from 130 to 150, and this one at 1.20, 1.24, 1.29 to 1.35 and
+		// 1.37 to 1.39. The friction values are what the tire has at high speed; at 15 m/s it has
+		// 0.925 of them, standing still 0.85. To the side it has 1.36 with its peak at 9.2
+		// degrees, the slip angle the game calls 1.0 (its rear tires' telemetry against their own
+		// sideslip, 9.0 to 9.2 degrees to the unit): at full steering and half throttle the game's
+		// car holds 1.13, 1.13 and 1.15 g round circles of 5.8, 11.5 and 16.3 m at 29, 41 and
+		// 49 km/h, and this one 1.16, 1.15 and 1.15 g round 5.7, 11.2 and 16.3 m. Far past the peak
+		// it keeps 0.92 of its grip: on the mountain road the game's car corners at 95% of its
+		// best with its tires at three times that angle and more.
 		tire: {
 			peakSlip: 0.12,
-			longPeak: 1.575,
+			longPeak: 1.31,
 			slideSlip: 0.4,
-			longSlide: 1.448,
-			latPeakAngle: 12,
-			latPeak: 1.831,
+			longSlide: 1.186,
+			latPeakAngle: 9.2,
+			latPeak: 1.36,
 			latSlideAngle: 25,
-			latSlide: 1.831,
+			latSlide: 1.25,
 			rolling: 0.013,
 			rounding: 1,
-			// Grip that rises with the car's speed, as Forza Horizon 6's cars have it (see the GR86):
-			// the friction values are what the tire has at high speed. They were raised with it so
-			// that this car brakes and corners at 100% as it did, 1.644 times forward and 1.281 sideways.
-			// With less grip at a standstill it then pulled away slower: the fronts have 3% more
-			// forward grip again (1.575), the rears 1.8 (they had 0.86) for the RWD and AWD what-ifs,
-			// and the rear brake is 300 N·m (430) so that the stop stays inside the class.
-			speedGrip: -0.45,
+			speedGrip: -0.15,
 			speedGripReference: 15,
 		},
-		// The published figures are what reaches the flywheel, and the engine's own friction
-		// (angularDamping, 0.08: 63 N·m at 7500 rpm and 69 at 8200) comes off the curve below.
-		// So the curve is 223 N·m at 7500 rpm, for 160 at the flywheel, and rises 2% to the
-		// redline, for 158 N·m and 136 kW (185 PS) at 8200. Low down it has little, as the real
-		// engine does before its cam changes over: about 138 N·m at 3000 rpm.
+		// The game's engine at full throttle: 129 N·m at 3000 rpm, 140 at 4000, 142 at 5000, 147
+		// at 6000, 158 at 7000, 160 at 7500, 159 at 8000 and 155 at 8500, with 136 kW at 8226, and
+		// 140 at 9000, which it reached going downhill: it revs past 9200. The figures are what
+		// reaches the flywheel, and the engine's own friction (angularDamping, 0.08: 42 N·m at
+		// 5000 rpm and 67 at 8000) comes off the curve below. So the curve rises in a straight
+		// line from 124 N·m at idle to 226 at 8000 rpm, which is the game's to within 5 N·m from
+		// 3000 to 8000 (a straight line does not follow the game's cam changeover: its curve is
+		// flat from 4500 to 5500 rpm and climbs again from 6000), and falls to 212 at 9200. The
+		// inertia is 0.12 (0.08): at a standstill the game's engine revs from idle to 5700 rpm in
+		// 0.4 s, which is about that for its torque.
 		engine: {
-			maxTorque: 223,
-			peakTorqueRpm: 7500,
-			idleRpm: 900,
-			maxRpm: 8400,
-			inertia: 0.08,
-			idleTorqueScale: 0.6,
-			maxRpmTorqueScale: 1.02,
+			maxTorque: 226,
+			peakTorqueRpm: 8000,
+			idleRpm: 800,
+			maxRpm: 9200,
+			inertia: 0.12,
+			idleTorqueScale: 0.55,
+			maxRpmTorqueScale: 0.94,
 		},
 		gears: [3.23, 2.105, 1.458, 1.107, 0.848],
 		reverseRatio: 3.0,
 		finalDrive: 4.4,
-		// The engine shifts at 93% of the redline, as the other cars do. Second gear then ends at
-		// 95 km/h, so 100 km/h takes two shifts. The real car reaches it in second, at 8240 rpm,
-		// which is where most of the gap to its quoted 6.6 s is: shifting at 8000 rpm the model
-		// took 0.35 s less.
-		shiftUpRpm: 7550,
-		shiftDownRpm: 3700,
-		// A quick shift by hand, 0.25 s without drive
-		shiftTime: 0.15,
-		clutchReleaseTime: 0.1,
+		// The game's automatic gearbox shifts up at 8430 to 8460 rpm in every gear (62, 98 and
+		// 144 km/h), 92% of the limiter, and this engine does at 8365 with the setting 165 rpm
+		// under it; in first at about 9000, as the engine does not shift up while the front wheels
+		// slip. Going down the game leaves second at 3540 to 4140 rpm and third at 4070 to 4380.
+		shiftUpRpm: 8200,
+		shiftDownRpm: 4000,
+		// The game's shift: 0.36 s with no torque, then 0.23 s for it to come back
+		shiftTime: 0.27,
+		clutchReleaseTime: 0.18,
 		revMatch: true,
-		// The FWD layer takes a fifth off the front bar and adds three fifths to the rear one
-		antiRoll: [22000, 11000],
+		// The FWD layer takes a fifth off the front bar and adds three fifths to the rear one.
+		// The game's car rolls 0.73 degrees for each g of cornering: its left wheels' travel less
+		// its right ones' is 23 mm a g at the front and 15 at the rear, and this one's 19.5 at both
+		// (one rigid body leans as much at either end: the mean is matched). With 22000 and 11000
+		// and the softer springs it was 40.
+		antiRoll: [52000, 30000],
 		steering: {
-			// A 5.4 m turning radius on a 2620 mm wheelbase turns the outer front wheel 29
-			// degrees and the inner one 39; both wheels here turn by their mean
-			maxAngle: 34,
-			speedReference: 15,
+			// The game's lock, from the direction its front axle moves in at full steering input
+			// at walking pace, is 41.2 degrees (the real car's 5.4 m turning radius turns the
+			// wheels 29 and 39). This one has 39: with 41.2, braking into a turn at full lock
+			// ends in a turn so tight that it reads 25 to 26 degrees of sideslip from the
+			// geometry alone, over the 25 the forgiving levels are held to (the game's car shows
+			// 23 in its circle at 21 km/h). With 13 m/s the lock left at speed is the game's to
+			// within 2.5 degrees from 45 km/h up (18.7 for 17 at 44 km/h, 15.3 for 15 at 53, 10.7
+			// for 9.6 at 72, 9.5 for 9.2 at 82, 6.9 for 8.5 at 101). From 10 to 30 km/h the game
+			// still has all of it and this car has 37 to 31: the game limits its steering by the
+			// front tires' slip, not by the speed.
+			maxAngle: 39,
+			speedReference: 13,
 			steerSpeed: 4,
 			returnSpeed: 6,
 			counterSteerLock: 0.5,
 		},
 		// A road car: its spoilers are not modelled
 		downforce: 0,
-		// Sized to the 225 km/h quoted for it, reached in fifth at 7630 rpm
-		drag: 0.323,
-		// Driven without traction control, as the other cars are. The real car has none. ABS stays.
+		// Sized to the game's pull in fourth and fifth gear at full throttle: 1.29, 1.28 and
+		// 1.14 m/s2 at 6000 to 9000 rpm in fourth (the game 1.32, 1.19 and 1.00) and 0.43 at 6000
+		// to 7000 rpm in fifth (0.48), and 100 to 160 km/h in 9.4 s (9.47). The game's car was
+		// still gaining speed at 210 km/h, so its top speed is not known; this one's is 242 km/h.
+		// Honda quotes 225 km/h, which 0.323 gave.
+		drag: 0.26,
+		// Driven as the game's was: no traction control, and no launch control either, so flat
+		// out from rest the front wheels spin for 2.8 s (the game's 2.7). ABS stays.
 		tractionControl: false,
+		launchControl: false,
 		abs: true,
 		absBrakeBias: 0.2,
 		// A helical limited slip differential at the front: torque sensing, no preload, so the
