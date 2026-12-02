@@ -146,7 +146,7 @@ export const archetypes = {
 		lateralKmh: 60,
 	},
 	hatch: {
-		title: 'hot hatch (Golf GTI, Civik Type RS class)',
+		title: 'hot hatch (Golf GTI, Civic Type R class)',
 		zeroTo100: { fwd: [5.6, 7.2], rwd: [5.4, 7.0], awd: [4.8, 6.2] },
 		topSpeed: [235, 275],
 		braking: [33, 40],
