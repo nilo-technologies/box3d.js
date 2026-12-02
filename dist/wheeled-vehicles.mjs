@@ -1562,10 +1562,10 @@ export const wheeledVehicleBodyMaterial = { friction: 0.15, restitution: 0.05 };
  * end does; a faster hit uses the whole depth and loses the rest of its speed there. The car
  * comes back at up to 1.2 m/s: 16% of its speed from 15 km/h, 10% from 50 and 4% from 160.
  *
- * Only against the world, which is the engine's rule: with a crush zone between two cars, their
- * noses overlap and slide under each other (30 cm up, 15 degrees of pitch, nose to nose at
- * 50 km/h each). And only the nose and the tail: a side that gives way lets the wall into the
- * wheels.
+ * Against the world and against other cars: two cars nose to nose at 50 km/h each close at twice
+ * the rate, over both noses (the sports car at 63 g at the end, where a rigid hit took 90 g in one
+ * step), and a nose into a door slows both cars at 26 g and leaves the one that is hit on its wheels.
+ * Only the nose and the tail: a side that gives way lets the wall into the wheels.
  */
 export const wheeledVehicleBodyCrush = { g: 27, depth: 0.4, reboundSpeed: 1.2 };
 
