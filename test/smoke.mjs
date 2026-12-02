@@ -2460,7 +2460,7 @@ function bouncingBox( b3 )
 }
 
 // Vehicle controller: ride height, acceleration, braking, turning, slope hold,
-// determinism, live setters, the presets in box3d.js/wheeled-vehicles (the four originals and the 90 car matrix),
+// determinism, live setters, the presets in box3d.js/wheeled-vehicles (the four originals and the 55 car matrix),
 // the preset layers, and a 50 car perf check.
 async function vehicleScenarios( b3 )
 {

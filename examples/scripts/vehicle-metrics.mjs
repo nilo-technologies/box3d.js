@@ -163,6 +163,10 @@ export function targetRanges({ archetype, realism, drive, compound = 'stock' }) 
 	// A tire compound (--compound) multiplies the tire's grip as a realism level does, so the
 	// figures that follow the grip move with it: braking, lateral g, the launch
 	const level = realismTargets[realism];
+	// Own names only: `toString` is on every object, and would give ranges that are not numbers
+	if (!Object.hasOwn(tireCompounds, compound)) {
+		throw new Error(`no tire compound ${compound}, pick one of ${Object.keys(tireCompounds).join(', ')}`);
+	}
 	const r = { ...level, grip: level.grip * tireCompounds[compound].grip };
 	const arcade = 1 - realism / 100;
 	const [z0, z1] = a.zeroTo100[drive];

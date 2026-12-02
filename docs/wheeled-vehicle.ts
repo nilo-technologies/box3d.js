@@ -183,8 +183,9 @@ for (let i = 0; i < b3.b3WheeledVehicle_GetWheelCount(vehicle); i++) {
     wheel.tire.temperatureRange = 40;
     b3.b3WheeledVehicle_SetWheel(vehicle, i, wheel);
 
-    // Tire warmers: without this the tire starts at wheel.tire.ambientTemperature (20 °C)
-    b3.b3WheeledVehicle_SetTireTemperature(vehicle, i, 70);
+    // Tire warmers: bring the tire to its best temperature. Without this it starts at
+    // wheel.tire.ambientTemperature (20 °C).
+    b3.b3WheeledVehicle_SetTireTemperature(vehicle, i, wheel.tire.optimalTemperature);
 }
 
 b3.b3World_Step(world, 1 / 60, 4);
