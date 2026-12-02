@@ -346,9 +346,9 @@ constexpr int wheeledVehicleI32 = 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1; // 8: gear isSh
                                                           //     isTractionControlActive isAbsActive
 constexpr int wheeledVehicleF32 = 1 + 1 + 1 + 1 + 1 + 1;         // 6: speed engineRpm throttle brake steerAngle boost
 constexpr int wheeledVehicleWheelI32 = 1 + 1 + idW + u64W;       // 7: hasContact isSticky groundShapeId userMaterialId
-constexpr int wheeledVehicleWheelF32 = 4 + 3 + 12;               // 19: rotation contactNormal suspensionLength compression load
+constexpr int wheeledVehicleWheelF32 = 4 + 3 + 13;               // 20: rotation contactNormal suspensionLength compression load
                                                           //     longitudinalForce lateralForce slipRatio slipAngle angularVelocity
-                                                          //     rotationAngle steerAngle driveTorque brakeTorque
+                                                          //     rotationAngle steerAngle driveTorque brakeTorque temperature
 constexpr int wheeledVehicleWheelF64 = 3 + 3;                    // 6: position contactPoint
 // chassis-space wheel readout (b3WheeledVehicle_GetWheelLocalData), one record per wheel
 constexpr int wheeledVehicleWheelLocal = 3 + 4 + 1 + 1 + 1 + 1;  // 11: position rotation(x,y,z,w) rotationAngle angularVelocity
@@ -373,7 +373,7 @@ static_assert( debugShapeI32 == 3 && debugShapeF64 == 7 && debugSegmentF64 == 6 
 	&& debugBoundsF64 == 6 && debugBoundsI32 == 2
 	&& debugTransformF64 == 7 && debugTransformI32 == 1,
 	"debug draw stride changed — update the facade field reads + _layoutMeta" );
-static_assert( wheeledVehicleI32 == 8 && wheeledVehicleF32 == 6 && wheeledVehicleWheelI32 == 7 && wheeledVehicleWheelF32 == 19 && wheeledVehicleWheelF64 == 6,
+static_assert( wheeledVehicleI32 == 8 && wheeledVehicleF32 == 6 && wheeledVehicleWheelI32 == 7 && wheeledVehicleWheelF32 == 20 && wheeledVehicleWheelF64 == 6,
 	"vehicle state stride changed — update the facade field reads + _layoutMeta" );
 static_assert( wheeledVehicleWheelLocal == 11,
 	"vehicle wheel local stride changed — update the facade, the typings + _layoutMeta" );
@@ -2167,7 +2167,7 @@ struct WheeledVehicleStateBuffer
 				w.groundShapeId.generation, (int32_t)( w.userMaterialId & 0xffffffffu ), (int32_t)( w.userMaterialId >> 32 ) } );
 			f32.insert( f32.end(), { xf.q.v.x, xf.q.v.y, xf.q.v.z, xf.q.s, w.contactNormal.x, w.contactNormal.y, w.contactNormal.z,
 				w.suspensionLength, w.compression, w.load, w.longitudinalForce, w.lateralForce, w.slipRatio, w.slipAngle,
-				w.angularVelocity, w.rotationAngle, w.steerAngle, w.driveTorque, w.brakeTorque } );
+				w.angularVelocity, w.rotationAngle, w.steerAngle, w.driveTorque, w.brakeTorque, w.temperature } );
 			f64.insert( f64.end(), { (double)xf.p.x, (double)xf.p.y, (double)xf.p.z, (double)w.contactPoint.x,
 				(double)w.contactPoint.y, (double)w.contactPoint.z } );
 		}
@@ -4288,7 +4288,14 @@ EMSCRIPTEN_BINDINGS( box3d )
 		.field( "referenceLoad", &b3WheeledVehicleTire::referenceLoad )
 		.field( "slideSpeedGrip", &b3WheeledVehicleTire::slideSpeedGrip )
 		.field( "slideSpeedReference", &b3WheeledVehicleTire::slideSpeedReference )
-		.field( "curveRounding", &b3WheeledVehicleTire::curveRounding );
+		.field( "curveRounding", &b3WheeledVehicleTire::curveRounding )
+		.field( "temperatureGrip", &b3WheeledVehicleTire::temperatureGrip )
+		.field( "optimalTemperature", &b3WheeledVehicleTire::optimalTemperature )
+		.field( "temperatureRange", &b3WheeledVehicleTire::temperatureRange )
+		.field( "heatCapacity", &b3WheeledVehicleTire::heatCapacity )
+		.field( "coolingRate", &b3WheeledVehicleTire::coolingRate )
+		.field( "coolingSpeedRate", &b3WheeledVehicleTire::coolingSpeedRate )
+		.field( "ambientTemperature", &b3WheeledVehicleTire::ambientTemperature );
 
 	value_object<b3WheeledVehicleWheelDef>( "b3WheeledVehicleWheelDef" )
 		.field( "position", &b3WheeledVehicleWheelDef::position )
@@ -4466,6 +4473,7 @@ EMSCRIPTEN_BINDINGS( box3d )
 		.field( "steerAngle", &b3WheeledVehicleWheelState::steerAngle )
 		.field( "driveTorque", &b3WheeledVehicleWheelState::driveTorque )
 		.field( "brakeTorque", &b3WheeledVehicleWheelState::brakeTorque )
+		.field( "temperature", &b3WheeledVehicleWheelState::temperature )
 		.field( "isSticky", &b3WheeledVehicleWheelState::isSticky );
 
 	function( "b3DefaultWheeledVehicleDef()", &b3DefaultWheeledVehicleDef );
@@ -4500,6 +4508,7 @@ EMSCRIPTEN_BINDINGS( box3d )
 	function( "b3WheeledVehicle_GetState(wheeledVehicleId)", &b3WheeledVehicle_GetState );
 	function( "b3WheeledVehicle_GetWheelState(wheeledVehicleId, wheelIndex)", &b3WheeledVehicle_GetWheelState );
 	function( "b3WheeledVehicle_GetSprungMass(wheeledVehicleId, wheelIndex)", &b3WheeledVehicle_GetSprungMass );
+	function( "b3WheeledVehicle_SetTireTemperature(wheeledVehicleId, wheelIndex, temperature)", &b3WheeledVehicle_SetTireTemperature );
 	function( "b3World_GetWheeledVehicleCount(worldId)", &b3World_GetWheeledVehicleCount );
 	out_function( "b3WheeledVehicle_GetWheelTransform(outPosition, outRotation, wheeledVehicleId, wheelIndex)", out_desc::Vec3, out_desc::Quat, out_desc::Pass, out_desc::Pass,
 		+[]( uintptr_t outPos, uintptr_t outRot, b3WheeledVehicleId id, int wheelIndex ) { b3WorldTransform t = b3WheeledVehicle_GetWheelTransform( id, wheelIndex ); writeVec3( outPos, t.p ); writeQuat( outRot, t.q ); } );

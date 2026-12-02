@@ -4,15 +4,17 @@
 //
 //   node examples/scripts/vehicle-metrics.mjs --preset rally-50-awd
 //   node examples/scripts/vehicle-metrics.mjs --car super            all 10 supercar presets
-//   node examples/scripts/vehicle-metrics.mjs --all                  all 50 matrix presets (sports, rally, super, gr86 and ek9)
+//   node examples/scripts/vehicle-metrics.mjs --all                  all 55 matrix presets (sports, rally, super, gr86, ek9 and kart)
 //   node examples/scripts/vehicle-metrics.mjs --file my-car.mjs      a preset module (see below)
 //   add --json for machine readable output, --quick to skip the top speed run, --perturb
 //   to rerun each car with the mass 3% and the tire grip 2% off each way, and --turbo <type>
-//   to fit a turbo from turboTypes in src/wheeled-vehicles.js (the rated torque stays the same)
+//   to fit a turbo from turboTypes in src/wheeled-vehicles.js (the rated torque stays the same),
+//   and --compound <name> to fit a tire compound from tireCompounds (the targets that follow
+//   the grip move with it)
 //
 // A --file module exports `preset` ({ title, halfExtents, apply(def) }, the same shape as the
 // entries in src/wheeled-vehicles.js) and `target`
-// ({ archetype: 'sports' | 'rally' | 'super' | 'gr86' | 'ek9' | 'hatch', realism: 100 | 75 | 50 | 25 | 0,
+// ({ archetype: 'sports' | 'rally' | 'super' | 'gr86' | 'ek9' | 'kart' | 'hatch', realism: 100 | 75 | 50 | 25 | 0,
 // drive: 'fwd' | 'rwd' | 'awd' }).
 //
 // Every test runs on flat ground with the default shape friction (0.6, the tire reference).
@@ -26,7 +28,16 @@ const { default: Box3D } = await import(new URL('dist/box3d.mjs', root).href);
 const presetsModule = await import(
 	new URL('src/wheeled-vehicles.js', root).href
 );
-const { wheeledVehiclePresets, realismLevels, turboTypes, applyTurbo, createSteeringLimiter, createSteeringSmoother } =
+const {
+	wheeledVehiclePresets,
+	realismLevels,
+	turboTypes,
+	applyTurbo,
+	tireCompounds,
+	applyTireCompound,
+	createSteeringLimiter,
+	createSteeringSmoother,
+} =
 	presetsModule;
 
 // ---------------------------------------------------------------------------
@@ -66,26 +77,29 @@ export const archetypes = {
 		stepRoll: [0.7, 3],
 	},
 	// One car, not a class: Toyota's own figures for the six speed manual (6.3 s to 100 km/h,
-	// 226 km/h) and a road test's 156 ft from 70 mph, which is 37.5 m from 100 km/h (Car and
-	// Driver, 2022, on Michelin Pilot Sport 4 tires), each with a few percent either side. The
-	// braking range reaches 44 m for the AWD car, which stops 1.4 m longer. FWD and AWD are
-	// what-ifs with no figures to match: FWD loses its launch, AWD gains one.
+	// 226 km/h), each with a few percent either side. The braking is not the real car's: a road
+	// test read 156 ft from 70 mph, which is 37.5 m from 100 km/h (Car and Driver, 2022, on
+	// Michelin Pilot Sport 4 tires), and the car was first sized to that. It then braked at
+	// 1.05 g and cornered at 1.5 g, and the braking was found very slow, so the range is around
+	// the 26.6 m (1.48 g) it stops in with its forward grip raised to go with the side grip.
+	// FWD and AWD are what-ifs with no figures to match. The FWD floor is the RWD car's: the
+	// front tires that brake that hard also pull the FWD car to 100 km/h in 6.1 to 6.2 s.
 	// The lateral figure is not the real car's: that road test read 0.98 g on the skidpad, and
 	// the car is set to 1.5 g at 60 mph because that was asked for. The floor is 15% under it:
 	// the FWD car reads 1.39 g on the same tires and the AWD car 1.44 g.
 	gr86: {
 		title: 'Toyota GR86, six speed manual',
-		zeroTo100: { fwd: [6.2, 8.2], rwd: [5.9, 6.7], awd: [5.0, 6.5] },
+		zeroTo100: { fwd: [5.9, 8.2], rwd: [5.9, 6.7], awd: [5.0, 6.5] },
 		topSpeed: [220, 232],
-		braking: [36, 44],
+		braking: [25, 29],
 		lateralG: [1.28, 1.55],
 		stepRoll: [1.4, 4],
 	},
 	// One car, and a front wheel drive one: the figures quoted for the EK9 are 6.6 s to 100 km/h
 	// and 225 km/h. RWD and AWD are what-ifs, with ranges around what the car reads as each
 	// (6.9 and 6.5 s): the engine, not the grip, sets most of its launch. No braking distance was found
-	// for it, so that range is the GR86's moved 1 to 2 m shorter, around the 33.2 m this lighter
-	// car stops in on a tire of the same kind. The lateral figure
+	// for it, so that range is around the 33.2 m it stops in on a road tire's forward grip (the
+	// GR86's has since been raised to go with its side grip; this car's has not). The lateral figure
 	// is not the real car's: it is set to 1.5 g at 60 mph because that was asked for, and the
 	// floor is low enough for the three layouts to read a few percent apart.
 	ek9: {
@@ -95,6 +109,23 @@ export const archetypes = {
 		braking: [34, 43],
 		lateralG: [1.28, 1.55],
 		stepRoll: [1.4, 4],
+	},
+	// A single speed racing kart with its driver (the Rotax Max and IAME X30 classes: 125 cc,
+	// about 30 PS, 165 kg). No test figures were found for one, so the ranges are around what
+	// this one reads: 5.9 s to 100 km/h as every drivetrain and at every level, because its
+	// engine and not its grip sets the launch, and 131 km/h on its limiter. The braking and
+	// cornering ranges are the tires'. It comes as RWD only. A kart's frame is a hand's width off
+	// the road, so it has its own ride height range.
+	kart: {
+		title: 'single speed racing kart',
+		zeroTo100: { fwd: [5.4, 6.6], rwd: [5.4, 6.6], awd: [5.4, 6.6] },
+		topSpeed: [124, 138],
+		braking: [26, 32],
+		lateralG: [1.6, 2.1],
+		stepRoll: [0.1, 2],
+		rideHeight: [0.12, 0.3],
+		handbrakeRate: [60, 600],
+		lateralKmh: 60,
 	},
 	hatch: {
 		title: 'hot hatch (Golf GTI, Civic Type R class)',
@@ -127,9 +158,16 @@ export const realismTargets = {
 // in the examples.
 export const forgivingSlip = 25;
 
-export function targetRanges({ archetype, realism, drive }) {
+export function targetRanges({ archetype, realism, drive, compound = 'stock' }) {
 	const a = archetypes[archetype];
-	const r = realismTargets[realism];
+	// A tire compound (--compound) multiplies the tire's grip as a realism level does, so the
+	// figures that follow the grip move with it: braking, lateral g, the launch
+	const level = realismTargets[realism];
+	// Own names only: `toString` is on every object, and would give ranges that are not numbers
+	if (!Object.hasOwn(tireCompounds, compound)) {
+		throw new Error(`no tire compound ${compound}, pick one of ${Object.keys(tireCompounds).join(', ')}`);
+	}
+	const r = { ...level, grip: level.grip * tireCompounds[compound].grip };
 	const arcade = 1 - realism / 100;
 	const [z0, z1] = a.zeroTo100[drive];
 	return {
@@ -147,9 +185,9 @@ export function targetRanges({ archetype, realism, drive }) {
 		stepRoll: [a.stepRoll[0] * r.roll[0], a.stepRoll[1] * r.roll[1]],
 		stepTurnG: r.turnShare === null ? null : [a.lateralG[0] * r.grip * r.turnShare, Number.POSITIVE_INFINITY],
 		handbrakeYaw: [45, 360],
-		handbrakeRate: [60, 400],
+		handbrakeRate: a.handbrakeRate ?? [60, 400],
 		shiftShare: [0.87, 0.93],
-		rideHeight: [0.3, 1.2],
+		rideHeight: a.rideHeight ?? [0.3, 1.2],
 		...r,
 	};
 }
@@ -203,6 +241,9 @@ function createCar(world, preset, position, rotation = [0, 0, 0, 1]) {
 	presetsModule.createWheeledVehicleChassis(b3, chassis, preset, { def });
 	def.chassisId = chassis;
 	const vehicle = b3.b3CreateWheeledVehicle(world, def);
+	// Every test starts on tires at their best temperature, as a road test is run on warm
+	// tires: the targets are for the car's figures, not for its first corner on cold tires
+	presetsModule.warmWheeledVehicleTires(b3, vehicle);
 	return { world, vehicle, chassis, def };
 }
 
@@ -481,9 +522,9 @@ function testLateralAt(preset, kmhTarget, timeout = 20) {
 
 // `lateralG` is the 60 mph figure, the one the targets are for. `lateralGHigh` is the 120 mph
 // one: NaN for a car that does not get there in a minute, and when `quick` skips it.
-function testLateral(preset, quick = false) {
+function testLateral(preset, quick = false, lowKmh = lateralSpeeds.low) {
 	return {
-		lateralG: testLateralAt(preset, lateralSpeeds.low),
+		lateralG: testLateralAt(preset, lowKmh),
 		lateralGHigh: quick ? Number.NaN : testLateralAt(preset, lateralSpeeds.high, 60),
 	};
 }
@@ -720,7 +761,7 @@ function roughRun(preset, startX, startZ, phase) {
 	return { finite, minUp, maxSpeed };
 }
 
-export function measure(preset, { quick = false } = {}) {
+export function measure(preset, { quick = false, lateralKmh = lateralSpeeds.low } = {}) {
 	const def = preset.apply(b3.b3DefaultWheeledVehicleDef());
 	const settle = testSettle(preset);
 	const launch = testLaunchAndBrake(preset);
@@ -734,7 +775,8 @@ export function measure(preset, { quick = false } = {}) {
 		...launch,
 		...(quick ? { topSpeed: Number.NaN, topSpeedUpright: 1 } : testTopSpeed(preset)),
 		...testShifts(preset),
-		...testLateral(preset, quick),
+		gearCount: def.transmission.gearCount,
+		...testLateral(preset, quick, lateralKmh),
 		...testStepSteer(preset),
 		...testKeyboard(preset),
 		...testHandbrake(preset),
@@ -780,8 +822,11 @@ export function check(m, target, { quick = false } = {}) {
 		const t = checks[checks.length - 1];
 		t.detail += ` in gear ${m.topGear}/${m.topGearCount} at ${m.topRpm.toFixed(0)} rpm (limiter ${m.topMaxRpm})`;
 	}
-	range('shiftShare', 'of the limiter');
-	checks[checks.length - 1].detail += ` (median upshift at ${m.shiftRpm.toFixed(0)} rpm over ${m.shiftCount} shifts)`;
+	// A car with one gear has no upshift to judge
+	if (m.gearCount > 1) {
+		range('shiftShare', 'of the limiter');
+		checks[checks.length - 1].detail += ` (median upshift at ${m.shiftRpm.toFixed(0)} rpm over ${m.shiftCount} shifts)`;
+	}
 	range('lateralG', 'g');
 	rule('stepReached', m.stepReached, 'reaches 120 km/h');
 	range('stepRoll', 'deg', 1);
@@ -867,7 +912,10 @@ function parseArgs(argv) {
 		else if (a === '--json') args.json = true;
 		else if (a === '--quick') args.quick = true;
 		else if (a === '--perturb') args.perturb = true;
-		else if (a === '--turbo') {
+		else if (a === '--compound') {
+			args.compound = argv[++i];
+			if (!args.compound || args.compound.startsWith('--')) throw new Error('--compound needs a name');
+		} else if (a === '--turbo') {
 			args.turbo = argv[++i];
 			if (!args.turbo || args.turbo.startsWith('--')) throw new Error('--turbo needs a type');
 		}
@@ -902,7 +950,7 @@ if (isMain) {
 		jobs.push({ name: path.basename(args.file), preset: mod.preset, target });
 	}
 	if (jobs.length === 0) {
-		console.error('usage: vehicle-metrics.mjs --preset <name> | --car <sports|rally|super|gr86|ek9> | --all | --file <module> [--json] [--quick] [--perturb] [--turbo <type>]');
+		console.error('usage: vehicle-metrics.mjs --preset <name> | --car <sports|rally|super|gr86|ek9|kart> | --all | --file <module> [--json] [--quick] [--perturb] [--turbo <type>] [--compound <name>]');
 		process.exit(2);
 	}
 
@@ -915,6 +963,20 @@ if (isMain) {
 			const apply = job.preset.apply;
 			job.name = `${job.name} ${args.turbo}`;
 			job.preset = { ...job.preset, apply: (d) => applyTurbo(apply(d), args.turbo) };
+		}
+	}
+
+	// --compound: the same cars on another tire compound, as the fifth preset layer. The targets
+	// that follow the grip move with it.
+	if (args.compound) {
+		if (!tireCompounds[args.compound]) {
+			throw new Error(`no tire compound ${args.compound}, pick one of ${Object.keys(tireCompounds).join(', ')}`);
+		}
+		for (const job of jobs) {
+			const apply = job.preset.apply;
+			job.name = `${job.name} ${args.compound}`;
+			job.target = { ...job.target, compound: args.compound };
+			job.preset = { ...job.preset, apply: (d) => applyTireCompound(apply(d), args.compound) };
 		}
 	}
 
@@ -942,7 +1004,10 @@ if (isMain) {
 
 	const rows = [];
 	for (const job of jobs) {
-		const metrics = measure(job.preset, args);
+		// A car without the power to hold 60 mph at its cornering limit is measured at its
+		// archetype's own speed instead (`lateralKmh`: the kart at 60 km/h)
+		const lateralKmh = archetypes[job.target.archetype].lateralKmh;
+		const metrics = measure(job.preset, lateralKmh ? { ...args, lateralKmh } : args);
 		const checks = check(metrics, job.target, args);
 		rows.push({ ...job, metrics, checks });
 		if (!args.json) {

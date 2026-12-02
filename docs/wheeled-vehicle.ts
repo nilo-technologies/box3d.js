@@ -173,6 +173,25 @@ b3.b3World_Step(world, 1 / 60, 4);
 console.log(`boost +${(b3.b3WheeledVehicle_GetState(vehicle).boost * 100).toFixed(0)}%`);
 /* SNIPPET_END: turbo */
 
+/* SNIPPET_START: tire-temperature */
+// Every tire has a temperature. Its grip depends on it once temperatureGrip is set: here a tire
+// loses up to 20% of its grip away from 85 °C, half of that 40 °C away.
+for (let i = 0; i < b3.b3WheeledVehicle_GetWheelCount(vehicle); i++) {
+    const wheel = b3.b3WheeledVehicle_GetWheel(vehicle, i);
+    wheel.tire.temperatureGrip = 0.2;
+    wheel.tire.optimalTemperature = 85;
+    wheel.tire.temperatureRange = 40;
+    b3.b3WheeledVehicle_SetWheel(vehicle, i, wheel);
+
+    // Tire warmers: bring the tire to its best temperature. Without this it starts at
+    // wheel.tire.ambientTemperature (20 °C).
+    b3.b3WheeledVehicle_SetTireTemperature(vehicle, i, wheel.tire.optimalTemperature);
+}
+
+b3.b3World_Step(world, 1 / 60, 4);
+console.log(`front left tire at ${b3.b3WheeledVehicle_GetWheelState(vehicle, 0).temperature.toFixed(1)} °C`);
+/* SNIPPET_END: tire-temperature */
+
 /* SNIPPET_START: presets */
 // box3d.js/wheeled-vehicles has ready tuned cars. A preset tunes a b3DefaultWheeledVehicleDef() and gives the
 // size of the chassis box it was tuned for (halfExtents, the painted body up to the bonnet line).

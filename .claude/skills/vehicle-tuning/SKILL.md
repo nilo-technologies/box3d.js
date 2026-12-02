@@ -28,7 +28,9 @@ Every field and what the engine really does with it is in [reference/parameters.
 9. **Crash it and land it** when the body, the wheels, the ride height or the center of mass changed: `node examples/scripts/vehicle-crash.mjs --preset <name>` or `--car <name>` (about 15 s a preset). The car's collision body is built from its wheels, suspension and center of mass by `createWheeledVehicleChassis`, so all four move it. See "Crashes and landings" below.
 10. **Done** when every check passes, perturbed runs included. For a set of cars (one car at several realism levels), also run them together so the realism ordering checks run: `--car <name>` for matrix cars, or check by hand that grip and braking improve and roll falls as realism drops.
 
-To work on the committed matrix instead, use `--preset rally-50-awd`, `--car rally` (all 15 rally presets; the cars are `sports` and `rally` with FWD, RWD and AWD, `super` with RWD and AWD, `gr86` with RWD and `ek9` with FWD, the `drives` on each car) or `--all` (50 presets, under a minute with the 120 mph lateral run). Add `--json` for machine readable output and `--quick` to skip the top speed run while iterating.
+A fifth, optional layer is the tire compound (`tireCompounds`: `sport`, `semiSlick`, `slick`), the same car with more grip and what is sized to it. Add `--compound <name>` to run the cars on one: the targets that follow the grip move with it. A change to a car's tire, brakes, bars or steering should still pass on `--compound slick`, apart from the 25% and 50% karts, which spin when braked into a turn on slicks (findings #86).
+
+To work on the committed matrix instead, use `--preset rally-50-awd`, `--car rally` (all 15 rally presets; the cars are `sports` and `rally` with FWD, RWD and AWD, `super` with RWD and AWD, `gr86` with RWD, `ek9` with FWD and `kart` with RWD, the `drives` on each car) or `--all` (55 presets, under a minute with the 120 mph lateral run). Add `--json` for machine readable output and `--quick` to skip the top speed run while iterating.
 
 ## Preset module for `--file`
 
@@ -59,7 +61,7 @@ Rules for `apply(def)`:
 
 ## What the metrics measure
 
-All on flat ground with the default shape friction (0.6, the tire reference, so grip is scaled by 1). The exact ranges for each realism level, and the fixed ranges below, are in [reference/realism.md](reference/realism.md) under "How the targets scale". `--json` prints every check with its range. A car gets 26 checks at 50% realism and below and 17 at 75% and 100% (the spin and righting rules differ); `--quick` drops the top speed check.
+All on flat ground with the default shape friction (0.6, the tire reference, so grip is scaled by 1), and on tires at their best temperature: a car whose tire has `temperatureGrip` (the GR86) starts every test warm, as a road test is run, so its figures are not those of its first corner after a reset. The exact ranges for each realism level, and the fixed ranges below, are in [reference/realism.md](reference/realism.md) under "How the targets scale". `--json` prints every check with its range. A car gets 26 checks at 50% realism and below and 17 at 75% and 100% (the spin and righting rules differ); `--quick` drops the top speed check.
 
 | Metric | Test | Realistic means |
 | --- | --- | --- |

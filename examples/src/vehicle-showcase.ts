@@ -8,11 +8,13 @@ import type { Box3DModule, b3WheeledVehicleId } from 'box3d.js';
 import {
 	drivetrainLayers,
 	realismLevels,
+	tireCompounds,
 	turboTypes,
 	type WheeledVehicleCarName,
 	type WheeledVehicleDrive,
 	type WheeledVehiclePresetName,
 	type WheeledVehicleRealism,
+	type WheeledVehicleTireCompoundName,
 	type WheeledVehicleTurboName,
 	wheeledVehicleCars,
 	wheeledVehiclePresets,
@@ -26,11 +28,12 @@ export type ShowcaseHost = {
 	terrain: WheeledVehicleTerrain;
 	/** The car being driven */
 	current(): { name: WheeledVehiclePresetName; vehicle: b3WheeledVehicleId };
-	/** Replace the car with another preset or turbo where it stands */
+	/** Replace the car with another preset, turbo or tire compound where it stands */
 	swap(
 		name: WheeledVehiclePresetName,
 		color: number,
 		turbo: WheeledVehicleTurboName,
+		compound: WheeledVehicleTireCompoundName,
 	): void;
 	setInfo(title: string, blurb: string, extra?: string): void;
 	/** Key code to handler, for keys the demo does not use itself */
@@ -77,7 +80,7 @@ const terrains: WheeledVehicleTerrain[] = [
 /**
  * The turbo each car gets unless another is picked, so the showcase plays the turbo sound. The
  * presets pass vehicle-metrics.mjs with these (--car <car> --turbo <type>). The engines of the
- * GR86 and the Civic Type R have no turbo, so they get none.
+ * GR86, the Civic Type R and the kart have no turbo, so they get none.
  */
 export const carTurbos: Record<WheeledVehicleCarName, WheeledVehicleTurboName> =
 	{
@@ -86,6 +89,7 @@ export const carTurbos: Record<WheeledVehicleCarName, WheeledVehicleTurboName> =
 		super: 'parallel',
 		gr86: 'none',
 		ek9: 'none',
+		kart: 'none',
 	};
 
 /** 'car' follows the car (carTurbos), anything else is that turbo type on every car */
@@ -99,17 +103,19 @@ export function showcaseTurbo(
 }
 
 /**
- * Reads the start preset, terrain and turbo from the URL, e.g.
- * ?preset=rally-50-awd&terrain=stage&turbo=none
+ * Reads the start preset, terrain, turbo and tire compound from the URL, e.g.
+ * ?preset=rally-50-awd&terrain=stage&turbo=none&tires=semiSlick
  */
 export function showcaseStart(): {
 	preset: WheeledVehiclePresetName;
 	terrain: WheeledVehicleTerrain;
 	turbo: ShowcaseTurbo;
+	compound: WheeledVehicleTireCompoundName;
 } {
 	const params = new URLSearchParams(location.search);
 	const preset = params.get('preset') as WheeledVehiclePresetName | null;
 	const turbo = params.get('turbo') as WheeledVehicleTurboName | null;
+	const tires = params.get('tires') as WheeledVehicleTireCompoundName | null;
 	return {
 		preset:
 			preset && wheeledVehiclePresets[preset]?.matrix
@@ -117,6 +123,7 @@ export function showcaseStart(): {
 				: 'sports-50-rwd',
 		terrain: terrains.find((t) => t === params.get('terrain')) ?? 'track',
 		turbo: turbo && turbo in turboTypes ? turbo : 'car',
+		compound: tires && Object.hasOwn(tireCompounds, tires) ? tires : 'stock',
 	};
 }
 
@@ -124,7 +131,11 @@ function describeRealism(
 	car: WheeledVehicleCarName,
 	realism: WheeledVehicleRealism,
 ): string {
-	const level = realismLevels[realism];
+	// The level, with the car's own values for it where it has any (the kart)
+	const level = {
+		...realismLevels[realism],
+		...wheeledVehicleCars[car].levels?.[realism],
+	};
 	// No level forces traction control any more, so it is the car's own
 	const tractionControl =
 		level.tractionControl ?? wheeledVehicleCars[car].tractionControl;
@@ -226,6 +237,7 @@ export function addShowcase(host: ShowcaseHost): void {
 		model: `${matrix.car}-${matrix.drive}`,
 		realism: matrix.realism,
 		turbo: showcaseStart().turbo,
+		compound: showcaseStart().compound,
 		terrain: host.terrain,
 		copy: async () => {
 			const { name, vehicle } = host.current();
@@ -260,7 +272,7 @@ export function addShowcase(host: ShowcaseHost): void {
 
 	const carController = folder
 		.add(params, 'model', carOptions)
-		.name('car (1-9, 0)')
+		.name('car (1-9, 0, -)')
 		.onChange(apply);
 	const realismController = folder
 		.add(params, 'realism', realismOptions)
@@ -273,6 +285,14 @@ export function addShowcase(host: ShowcaseHost): void {
 	const turboController = folder
 		.add(params, 'turbo', turboOptions)
 		.name('turbo (Y)')
+		.onChange(apply);
+	const compoundOptions: Record<string, WheeledVehicleTireCompoundName> = {};
+	for (const [key, compound] of Object.entries(tireCompounds)) {
+		compoundOptions[compound.title] = key as WheeledVehicleTireCompoundName;
+	}
+	const compoundController = folder
+		.add(params, 'compound', compoundOptions)
+		.name('tires')
 		.onChange(apply);
 	folder
 		.add(params, 'terrain', {
@@ -310,6 +330,8 @@ export function addShowcase(host: ShowcaseHost): void {
 		url.searchParams.set('terrain', params.terrain);
 		if (params.turbo === 'car') url.searchParams.delete('turbo');
 		else url.searchParams.set('turbo', params.turbo);
+		if (params.compound === 'stock') url.searchParams.delete('tires');
+		else url.searchParams.set('tires', params.compound);
 		history.replaceState(null, '', url);
 	}
 
@@ -318,8 +340,11 @@ export function addShowcase(host: ShowcaseHost): void {
 		host.setInfo(
 			wheeledVehiclePresets[presetName()].title,
 			`${wheeledVehicleCars[car].blurb}<br>${realismLevels[params.realism].title}: ${describeRealism(car, params.realism)}.` +
-				`<br>${turboTypes[showcaseTurbo(params.turbo, car)].title}.`,
-			`<br>1-9, 0 ${showcaseModels.map((m) => m.title).join(', ')} · [ ] less or more realistic · Y turbo`,
+				`<br>${turboTypes[showcaseTurbo(params.turbo, car)].title}.` +
+				(params.compound === 'stock'
+					? ''
+					: ` ${tireCompounds[params.compound].title}: ${tireCompounds[params.compound].blurb}`),
+			`<br>1-9, 0, - ${showcaseModels.map((m) => m.title).join(', ')} · [ ] less or more realistic · Y turbo`,
 		);
 	}
 
@@ -331,8 +356,14 @@ export function addShowcase(host: ShowcaseHost): void {
 			presetName(),
 			wheeledVehicleCars[car].color,
 			showcaseTurbo(params.turbo, car),
+			params.compound,
 		);
-		for (const c of [carController, realismController, turboController])
+		for (const c of [
+			carController,
+			realismController,
+			turboController,
+			compoundController,
+		])
 			c.updateDisplay();
 		updateUrl();
 		updateInfo();
@@ -349,9 +380,9 @@ export function addShowcase(host: ShowcaseHost): void {
 		params.realism = next;
 		apply();
 	};
-	// 1 to 9 and then 0 pick the cars in menu order
-	showcaseModels.slice(0, 10).forEach((m, i) => {
-		host.onPress.set(`Digit${(i + 1) % 10}`, setModel(m.key));
+	// 1 to 9, then 0, then the minus key pick the cars in menu order
+	showcaseModels.slice(0, 11).forEach((m, i) => {
+		host.onPress.set(i < 10 ? `Digit${(i + 1) % 10}` : 'Minus', setModel(m.key));
 	});
 	// [ moves toward arcade, ] toward realistic
 	host.onPress.set('BracketLeft', stepRealism(1));

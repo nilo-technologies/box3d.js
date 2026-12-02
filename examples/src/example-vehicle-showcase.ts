@@ -12,7 +12,7 @@ import {
 import { runWheeledVehicleDemo } from './vehicle-demo';
 import { showcaseStart, showcaseTurbo } from './vehicle-showcase';
 
-const { preset, terrain, turbo } = showcaseStart();
+const { preset, terrain, turbo, compound } = showcaseStart();
 const carName = wheeledVehiclePresets[preset].matrix?.car ?? 'sports';
 const car = wheeledVehicleCars[carName];
 
@@ -23,4 +23,5 @@ await runWheeledVehicleDemo({
 	blurb: car.blurb,
 	showcase: true,
 	turbo: showcaseTurbo(turbo, carName),
+	compound,
 });

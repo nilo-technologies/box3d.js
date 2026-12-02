@@ -160,6 +160,18 @@ const controllerTips: Record<string, Record<string, string>> = {
 			'Extra grip while the contact patch slides slowly over the road, as rubber has: 0.3 is 30% more with no sliding. A tire then grips harder in a hairpin than in a fast bend, and harder when it bites than when it spins or locks. 0 makes grip independent of the sliding speed.',
 		slideSpeedReference:
 			'The sliding speed at which half of the slide speed grip is left (m/s). Cornering at its limit a tire slides at the car speed times the sine of its slip angle; braking, at the car speed times its slip ratio.',
+		temperatureGrip:
+			'Share of the grip a tire loses far from its best temperature, cold or overheated: 0.2 is up to 20% less. The tires start at the air temperature, warm with braking, cornering and wheelspin, and cool faster the faster the car goes; the HUD shows them while this is on. 0 makes grip independent of temperature.',
+		optimalTemperature:
+			'The temperature the tire grips best at (°C). The friction values above hold there.',
+		temperatureRange:
+			'How many degrees from the best temperature half of the temperature grip is lost. A small range is a tire that only works in a narrow window.',
+		heatCapacity:
+			'The heat it takes to warm the tire by one degree (J). Lower warms up, and overheats, sooner.',
+		coolingRate:
+			'The share of its heat above the air that the tire loses each second standing still. It is what a parked car cools by.',
+		coolingSpeedRate:
+			'How much faster the tire cools for each m/s of speed. Higher keeps a hard driven tire cooler.',
 		curveRounding:
 			'Shape of the grip curves. 0 is straight lines between their points. 1 is a smooth curve through the same points: grip builds faster from no slip and eases into the peak.',
 	},
@@ -531,6 +543,12 @@ export function createWheeledVehicleSettings(
 			referenceLoad: tireField('referenceLoad'),
 			slideSpeedGrip: tireField('slideSpeedGrip'),
 			slideSpeedReference: tireField('slideSpeedReference'),
+			temperatureGrip: tireField('temperatureGrip'),
+			optimalTemperature: tireField('optimalTemperature'),
+			temperatureRange: tireField('temperatureRange'),
+			heatCapacity: tireField('heatCapacity'),
+			coolingRate: tireField('coolingRate'),
+			coolingSpeedRate: tireField('coolingSpeedRate'),
 			curveRounding: tireField('curveRounding'),
 		});
 		t.add(q, 'longitudinalPeakSlip', 0.02, 0.5, 0.01).name('long. peak slip');
@@ -551,6 +569,12 @@ export function createWheeledVehicleSettings(
 		);
 		t.add(q, 'slideSpeedGrip', 0, 1, 0.01).name('slide speed grip');
 		t.add(q, 'slideSpeedReference', 0.5, 20, 0.1).name('slide speed ref.');
+		t.add(q, 'temperatureGrip', 0, 0.5, 0.01).name('temperature grip');
+		t.add(q, 'optimalTemperature', 20, 150, 1).name('best temperature (°C)');
+		t.add(q, 'temperatureRange', 10, 150, 1).name('temperature range (°C)');
+		t.add(q, 'heatCapacity', 500, 30000, 100).name('heat capacity (J/°C)');
+		t.add(q, 'coolingRate', 0, 0.05, 0.0005).name('cooling at rest');
+		t.add(q, 'coolingSpeedRate', 0, 0.005, 0.0001).name('cooling with speed');
 		t.add(q, 'curveRounding', 0, 1, 0.05).name('curve rounding');
 	}
 

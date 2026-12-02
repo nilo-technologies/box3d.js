@@ -7,7 +7,8 @@
 //   node examples/scripts/vehicle-laps.mjs --track downhill --track uphill --preset sports-50-rwd
 //   add --keys to drive with keys instead, --line to follow the racing line instead of the
 //   centreline, --pace 0.85 for the share of the grip it corners at, --json for machine readable
-//   output
+//   output, --warm to start on tires at their best temperature instead of cold (it only matters
+//   to a car whose tire has temperatureGrip), --compound semiSlick for another tire compound
 //
 // The autopilot steers at a point ahead on the centreline and plans its speed from the corners
 // ahead: as fast as the tires grip and the speed sensitive steering can turn, allowing for the
@@ -34,8 +35,16 @@ import { pathToFileURL } from 'node:url';
 
 const root = new URL('../../', import.meta.url);
 const { default: Box3D } = await import(new URL('dist/box3d.mjs', root).href);
-const { wheeledVehiclePresets, createSteeringLimiter, createSteeringSmoother, createWheeledVehicleChassis, createAirLeveling } =
-	await import(
+const {
+	wheeledVehiclePresets,
+	createSteeringLimiter,
+	createSteeringSmoother,
+	createWheeledVehicleChassis,
+	createAirLeveling,
+	warmWheeledVehicleTires,
+	applyTireCompound,
+	tireCompounds,
+} = await import(
 	new URL('src/wheeled-vehicles.js', root).href
 );
 const { buildRaceTrack, createRaceTrackBodies, racingLineSpeeds, tireGripAtSpeed, wheelsIgnoreRails } = await import(
@@ -48,7 +57,7 @@ const b3 = await Box3D();
 const dt = 1 / 60;
 const tracks = {};
 
-export function driveLap(trackName, preset, options = {}) {
+export function driveLap(trackName, basePreset, options = {}) {
 	const {
 		pace = 0.85,
 		bumpKmh = bumpSpeeds[trackName],
@@ -57,9 +66,18 @@ export function driveLap(trackName, preset, options = {}) {
 		keys = false,
 		// Follow the track's racing line instead of its centreline
 		racingLine = false,
+		// Start on tires at their best temperature. By default they start cold, as after a reset.
+		warmTires = false,
+		// A tire compound from tireCompounds, fitted on top of the preset
+		compound = 'stock',
 		// Called every step with the car's progress and pose, for debugging
 		onStep,
 	} = options;
+	// The same car on another tire compound: everything below reads the preset through apply
+	const preset =
+		compound === 'stock'
+			? basePreset
+			: { ...basePreset, apply: (def) => applyTireCompound(basePreset.apply(def), compound) };
 	// The box3d module to drive with, so a test can run the lap on the build it is testing
 	const api = options.b3 ?? b3;
 	tracks[trackName] ??= buildRaceTrack(trackName);
@@ -79,6 +97,7 @@ export function driveLap(trackName, preset, options = {}) {
 	const def = wheelsIgnoreRails(preset.apply(api.b3DefaultWheeledVehicleDef()));
 	def.chassisId = chassis;
 	const vehicle = api.b3CreateWheeledVehicle(world, def);
+	if (warmTires) warmWheeledVehicleTires(api, vehicle);
 	const limitSteer = createSteeringLimiter(api);
 	// The key eased in, as in the examples. `smooth: false` drives on the bare key, and an
 	// object is createSteeringSmoother's options.
@@ -383,7 +402,14 @@ if (isMain) {
 			args.smooth = { turnInTime, releaseTime };
 		}
 		else if (a === '--line') args.line = true;
-		else if (a === '--pace') {
+		else if (a === '--warm') args.warm = true;
+		else if (a === '--compound') {
+			args.compound = argv[++i];
+			if (!args.compound || args.compound.startsWith('--')) throw new Error('--compound needs a name');
+			if (!Object.hasOwn(tireCompounds, args.compound)) {
+				throw new Error(`no tire compound ${args.compound}, pick one of ${Object.keys(tireCompounds).join(', ')}`);
+			}
+		} else if (a === '--pace') {
 			args.pace = Number(argv[++i]);
 			// A fraction of the grip limit: 0 or less would never move the car
 			if (!(args.pace > 0)) throw new Error(`--pace needs a number above 0, got ${argv[i]}`);
@@ -400,7 +426,7 @@ if (isMain) {
 	});
 	if (names.length === 0) {
 		console.error(
-			'usage: vehicle-laps.mjs [--track circuit|stage|downhill|uphill] --preset <name> | --car <sports|rally|super|gr86|ek9> | --all [--pace 0.85] [--keys [--nosmooth | --smooth 0.25,0.1]] [--line] [--json]',
+			'usage: vehicle-laps.mjs [--track circuit|stage|downhill|uphill] --preset <name> | --car <sports|rally|super|gr86|ek9|kart> | --all [--pace 0.85] [--keys [--nosmooth | --smooth 0.25,0.1]] [--line] [--warm] [--compound <stock|sport|semiSlick|slick>] [--json]',
 		);
 		process.exit(2);
 	}
@@ -411,6 +437,8 @@ if (isMain) {
 				keys: args.keys,
 				smooth: args.smooth,
 				racingLine: args.line,
+				warmTires: args.warm,
+				...(args.compound ? { compound: args.compound } : {}),
 				...(args.pace === undefined ? {} : { pace: args.pace }),
 			});
 			const pass = r.completed && r.minUp > 0.3;

@@ -4,7 +4,7 @@
 //
 //   node examples/scripts/vehicle-wasd.mjs --preset sports-50-rwd
 //   node examples/scripts/vehicle-wasd.mjs --car sports           all 15 sports car presets
-//   node examples/scripts/vehicle-wasd.mjs --all                  all 50 matrix presets (sports, rally, super, gr86 and ek9)
+//   node examples/scripts/vehicle-wasd.mjs --all                  all 55 matrix presets (sports, rally, super, gr86, ek9 and kart)
 //   add --nolimit to drive without createSteeringLimiter, --pace 1.2 for one lap at one pace
 //   (with the driver's view every half second), --json for machine readable output
 //
@@ -30,7 +30,13 @@ import { pathToFileURL } from 'node:url';
 
 const root = new URL('../../', import.meta.url);
 const { default: Box3D } = await import(new URL('dist/box3d.mjs', root).href);
-const { wheeledVehiclePresets, createSteeringLimiter, createSteeringSmoother, createWheeledVehicleChassis } = await import(
+const {
+	wheeledVehiclePresets,
+	createSteeringLimiter,
+	createSteeringSmoother,
+	createWheeledVehicleChassis,
+	warmWheeledVehicleTires,
+} = await import(
 	new URL('src/wheeled-vehicles.js', root).href
 );
 
@@ -92,6 +98,8 @@ export function driveLap(preset, pace, style = driverStyles[1], options = {}) {
 	const def = preset.apply(b3.b3DefaultWheeledVehicleDef());
 	def.chassisId = chassis;
 	const vehicle = b3.b3CreateWheeledVehicle(world, def);
+	// On warm tires, as the metrics are: the pace is the car's, not its first lap's
+	warmWheeledVehicleTires(b3, vehicle);
 	const limitSteer = createSteeringLimiter(b3);
 	const smoothSteer = createSteeringSmoother();
 	const steering = b3.b3WheeledVehicle_GetSteering(vehicle);
@@ -227,7 +235,7 @@ if (isMain) {
 		return args.presets.includes(name) || (m && (args.all || args.cars.includes(m.car)));
 	});
 	if (names.length === 0) {
-		console.error('usage: vehicle-wasd.mjs --preset <name> | --car <sports|rally|super|gr86|ek9> | --all [--nolimit] [--pace <g>] [--json]');
+		console.error('usage: vehicle-wasd.mjs --preset <name> | --car <sports|rally|super|gr86|ek9|kart> | --all [--nolimit] [--pace <g>] [--json]');
 		process.exit(2);
 	}
 	const rows = [];

@@ -1,6 +1,6 @@
-// Vehicle presets for box3d.js: the four original cars and a 50 car matrix (realism
-// 100/75/50/25/0 x sports fwd/rwd/awd, rally fwd/rwd/awd, super rwd/awd, gr86 rwd, ek9 fwd), built in
-// layers: car, then drivetrain, then realism level, then an optional turbo. Each preset tunes a
+// Vehicle presets for box3d.js: the four original cars and a 55 car matrix (realism
+// 100/75/50/25/0 x sports fwd/rwd/awd, rally fwd/rwd/awd, super rwd/awd, gr86 rwd, ek9 fwd, kart rwd),
+// built in layers: car, then drivetrain, then realism level, then an optional turbo. Each preset tunes a
 // b3DefaultWheeledVehicleDef() in place.
 //
 //   import { createPresetWheeledVehicleDef, wheeledVehiclePresets } from 'box3d.js/wheeled-vehicles';
@@ -243,6 +243,14 @@ function setTire(wheel, tire) {
 	// Grip that rises as the contact patch slides slower. Left out, the tire has none.
 	wheel.tire.slideSpeedGrip = tire.slideSpeedGrip ?? 0;
 	wheel.tire.slideSpeedReference = tire.slideSpeedReference ?? 3;
+	// Grip that depends on the tire's temperature. Left out, the tire has none, and warms and
+	// cools as the engine's default tire does.
+	wheel.tire.temperatureGrip = tire.temperatureGrip ?? 0;
+	wheel.tire.optimalTemperature = tire.optimalTemperature ?? 85;
+	wheel.tire.temperatureRange = tire.temperatureRange ?? 40;
+	wheel.tire.heatCapacity = tire.heatCapacity ?? 6000;
+	wheel.tire.coolingRate = tire.coolingRate ?? 0.003;
+	wheel.tire.coolingSpeedRate = tire.coolingSpeedRate ?? 0.0005;
 }
 
 // Shared by every car: geometry, suspension and tire per axle, then the rest of the car
@@ -264,6 +272,8 @@ function applyCar(def, car) {
 			wheel.radius = car.wheelRadius;
 			wheel.width = axleSettings.width;
 			wheel.inertia = car.wheelInertia;
+			// Spin friction: left out, the engine's default, which is sized for a car's wheel
+			if (car.wheelDamping !== undefined) wheel.angularDamping = car.wheelDamping;
 			wheel.steerFactor = front ? 1 : 0;
 			wheel.maxBrakeTorque = axleSettings.brake;
 			wheel.maxHandBrakeTorque = front ? 0 : car.handbrake;
@@ -715,13 +725,15 @@ export const wheeledVehicleCars = {
 		// 215/40R18 is 629 mm across unloaded
 		wheelRadius: 0.31,
 		wheelInertia: 0.85,
-		// The sports car's brakes, sized to this car's axle loads: the rear takes about 22% of the
-		// braking, less than on the sports car, as more of the weight is on the front
-		front: { width: 0.215, brake: 2200, frequency: 1.5 },
+		// The rear takes about 22% of the braking, less than on the sports car, as more of the
+		// weight is on the front. The front brake is sized for the front tires' forward grip at
+		// the arcade level, as the other cars' are: with 2200 the arcade car's brakes, not its
+		// tires, would set its stop.
+		front: { width: 0.215, brake: 3600, frequency: 1.5 },
 		// As on the sports car before its late peaks: the rear tires peak sooner than the fronts
 		// (9 degrees against 12) and grip 10% harder fully sliding, so the tail comes back.
-		// They also have more forward grip than the fronts (1.0 against 0.77, 0.92 against 0.708
-		// sliding). With 0.86 the 100% RWD car spun its wheels for a second at full throttle from
+		// They have their own forward grip (1.0, and 0.92 sliding), set for the launch when the
+		// fronts had 0.77. With 0.86 the 100% RWD car spun its wheels for a second at full throttle from
 		// 25 km/h in first gear and took 6.45 s to 100 km/h, slower than Toyota's 6.3 and the
 		// road test's 5.4 s to 60 mph; with 1.0 it does not spin and takes 6.12 s, and it slides
 		// half as far when thrown about on the throttle. The fronts set the braking distance.
@@ -744,15 +756,17 @@ export const wheeledVehicleCars = {
 		// the car is grippier than the real one, on purpose: 1.37 reads 1.5 g at 60 mph in the
 		// lateral test, where the real car made 0.98 g on a skidpad (0.865 read 0.91 g here; the
 		// test reads a little under a skidpad). Rounded curves with the peaks where a road tire
-		// has them. The forward grip, which on the front tires
-		// sets the braking, is sized to the same road test's stop: 156 ft from 70 mph, which is
-		// 37.5 m from 100 km/h at the same deceleration (0.86 stopped in 34.0 m). The rear tires
-		// have their own forward grip (see `rear`).
+		// has them. The forward grip, which on the front tires sets the braking, is grippier
+		// than the real car's too, to go with the side grip: 1.2 stops the 100% car from
+		// 100 km/h in 26.6 m, at 1.48 g, about what it corners at. Sized to the road test's stop
+		// (156 ft from 70 mph, 37.5 m from 100 km/h, which 0.77 gave) the car braked at 1.05 g
+		// and cornered at 1.51 g, and its braking felt very slow: every other car here but the Civic brakes
+		// at least as hard as it corners. The rear tires have their own forward grip (see `rear`).
 		tire: {
 			peakSlip: 0.12,
-			longPeak: 0.77,
+			longPeak: 1.2,
 			slideSlip: 0.4,
-			longSlide: 0.708,
+			longSlide: 1.104,
 			latPeakAngle: 12,
 			latPeak: 1.37,
 			latSlideAngle: 25,
@@ -761,6 +775,21 @@ export const wheeledVehicleCars = {
 			rounding: 1,
 			slideSpeedGrip: 0.3,
 			slideSpeedReference: 5,
+			// The tire has a temperature it grips best at. The friction values above hold at
+			// 75 degrees; at 100% realism it grips 11% less at 20 degrees, where it starts, 5%
+			// less at 45, under 2% less from 60 to 90, 7% less at 110 and 11% less at 130. The
+			// less realistic levels have less of it and the arcade level none (the level's
+			// tireTemperature). The cooling is fitted to the mountain pass at 100%: the tires
+			// are at 50 degrees after half a minute and 60 after a minute, and driven tidily
+			// they settle at 70 to 85. Pushed past the limit downhill, the fronts reach 105 to
+			// 115 from the braking. With 0.0011 of cooling with speed they never left their
+			// window once warm, and with 0.0014 they never reached it.
+			temperatureGrip: 0.2,
+			optimalTemperature: 75,
+			temperatureRange: 50,
+			heatCapacity: 6000,
+			coolingRate: 0.004,
+			coolingSpeedRate: 0.0009,
 		},
 		// The published figures are what reaches the flywheel, and the engine's own friction
 		// (angularDamping, 0.08: 31 N·m at 3700 rpm and 59 at 7000, which is also its engine
@@ -961,6 +990,141 @@ export const wheeledVehicleCars = {
 			rearLock: { preload: 0, acceleration: 0.1, deceleration: 0 },
 		},
 	},
+	// A go kart with its driver: 165 kg, a 125 cc two stroke with about 30 PS, one gear on a
+	// chain, slicks and no suspension (the size and power of the single speed racing classes,
+	// Rotax Max or IAME X30). A real one brakes its rear axle only; this one has brakes on all
+	// four wheels, or it would take 60 m to stop from 100 km/h and spin when braked in a turn.
+	// A kart has no bodywork to speak of, so the box is its frame, pods and seat. It comes as RWD
+	// only.
+	kart: {
+		title: 'Kart',
+		blurb: 'Go kart: 165 kg with its driver, 30 PS two stroke, one gear, slicks, no suspension.',
+		color: 0xe2382e,
+		drives: ['rwd'],
+		// 1.8 m long and 1.4 m wide over the rear tires. The box is the frame and its pods,
+		// narrower than the tires, as on the other cars.
+		halfExtents: [0.42, 0.1, 0.9],
+		// The driver: a narrow hull as tall as a seated torso and helmet, set back over the seat
+		cabin: { length: 0.45, width: 0.38, height: 7, center: -0.25 },
+		mass: 165,
+		// The driver sits on the floor: the center of mass is 0.225 m above the road, half a
+		// car's, so the levels lower it by 40% of what they lower a car's (10 cm at arcade)
+		comHeight: 0.09,
+		comDropScale: 0.4,
+		// Its own settings at the levels that help a car stay on its wheels. On its roof a kart
+		// lies on its driver and one rear wheel, wide and low: the 50% level's self righting (6)
+		// left it there. And a bump throws a 165 kg kart on 4 cm of travel into the air turning:
+		// with the levels' own air damping and tilt limits 6 of 75 runs on rough ground (mass
+		// and grip varied) tipped past 60 degrees, with these 1.
+		levels: {
+			50: { selfRighting: 8, airAngularDamping: 5, maxTiltAngle: 60 },
+			25: { airAngularDamping: 5, maxTiltAngle: 55 },
+			0: { airAngularDamping: 5, maxTiltAngle: 45 },
+		},
+		// 42% of the weight on the front axle
+		comForward: -0.08,
+		// A 1040 mm wheelbase. One half track for both axles: the mean of the front (0.50 m)
+		// and the rear (0.62 m).
+		layout: [0.56, 0, 0.52, -0.52],
+		// 10x4.50-5 front and 11x7.10-5 rear tires are 254 and 280 mm across: one radius for both
+		wheelRadius: 0.135,
+		wheelInertia: 0.03,
+		// A wheel's spin friction is a torque for its speed, and a kart's small wheels turn 2.3
+		// times as fast as a car's: the default 0.2 held a 44 PS kart to 89 km/h. 0.04 is the
+		// same drag at the road as 0.2 on a 0.31 m wheel, and still took as much of this
+		// engine's power at 123 km/h as the wind did; 0.02 is a kart's light hubs.
+		wheelDamping: 0.02,
+		// Sized as the other cars' brakes are: the fronts for the arcade level's grip, the rears
+		// for what the weight leaves them. The center of mass is 0.216 wheelbases high, so braking
+		// at 1.5 g puts three quarters of the weight on the front axle: 40 N·m at the rear spun
+		// the arcade kart braking into a turn.
+		front: { width: 0.13, brake: 250, frequency: 4 },
+		// The rear slicks peak sooner than the fronts and grip 10% harder fully sliding, so the
+		// tail comes back, as on the other cars
+		rear: {
+			width: 0.21,
+			brake: 30,
+			frequency: 4.5,
+			tire: { latPeakAngle: 4.5, latSlide: 2.2 },
+		},
+		handbrake: 110,
+		// No suspension: 4 cm of travel on stiff springs stands for the frame's flex and the
+		// tires' own give
+		suspension: {
+			minLength: 0.045,
+			maxLength: 0.085,
+			compressionDamping: 0.5,
+			reboundDamping: 0.6,
+		},
+		// Kart slicks: 2.0 to the side reads 1.81 g in the lateral test, reached at a small slip
+		// angle (with 8 degrees the cornering drag was more than the engine could pull against at
+		// the arcade levels' grip). Less forward than to the side: with 1.8 the arcade kart stood
+		// on its nose under braking.
+		tire: {
+			peakSlip: 0.1,
+			longPeak: 1.5,
+			slideSlip: 0.35,
+			longSlide: 1.38,
+			latPeakAngle: 5.5,
+			latPeak: 2.0,
+			latSlideAngle: 14,
+			latSlide: 2.0,
+			rolling: 0.02,
+			rounding: 1,
+		},
+		// 25 N·m at 9500 rpm on the curve, less the engine's own friction (angularDamping, 0.003:
+		// 3.6 N·m at 11500 rpm; the cars' 0.08 would take 96 N·m there, four times what this
+		// engine makes), leaves about 19 N·m and 22.8 kW (31 PS) at 11500 rpm. It revs to
+		// 15500, as these engines do, and the curve is fat low down: with one gear the clutch
+		// takes up at 7000 rpm and the engine has to pull from there (with 35% of its torque
+		// at idle it took 9.7 s to 100 km/h, with 75% it takes 5.9 s).
+		engine: {
+			maxTorque: 25,
+			peakTorqueRpm: 9500,
+			idleRpm: 2500,
+			maxRpm: 15500,
+			inertia: 0.004,
+			idleTorqueScale: 0.75,
+			maxRpmTorqueScale: 0.7,
+			angularDamping: 0.003,
+		},
+		// One gear: a chain and two sprockets, 131 km/h at the limiter. The shift settings
+		// below have nothing to do.
+		gears: [1.0],
+		reverseRatio: 2.5,
+		finalDrive: 6.0,
+		shiftUpRpm: 12500,
+		shiftDownRpm: 9000,
+		shiftTime: 0.05,
+		clutchReleaseTime: 0.05,
+		revMatch: false,
+		antiRoll: [8000, 8000],
+		steering: {
+			maxAngle: 24,
+			speedReference: 18,
+			steerSpeed: 6,
+			returnSpeed: 8,
+			counterSteerLock: 0.5,
+		},
+		downforce: 0,
+		// A driver sitting in the wind, tucked in: 131 km/h, where the engine is on its limiter
+		drag: 0.26,
+		tractionControl: false,
+		abs: false,
+		absBrakeBias: 0.2,
+		// A kart's rear axle is solid. Here a locked axle does not let the kart turn at all: the
+		// tires hold the road without slip until they reach their grip, and a real kart gets
+		// round by lifting its inside rear wheel (full lock at 120 km/h read 0.08 g locked, 0.56 g
+		// with this lock and 0.92 g open). So a clutch type lock, strong for a car's.
+		drive: {
+			frontLsd: 1.0,
+			rearLsd: 1.0,
+			centerLsd: 1.3,
+			awdFront: 0.4,
+			frontLock: { preload: 0, acceleration: 0.1, deceleration: 0 },
+			rearLock: { preload: 8, acceleration: 0.35, deceleration: 0.15 },
+		},
+	},
 };
 
 /**
@@ -1024,6 +1188,9 @@ export const drivetrainLayers = {
  * and out over 0.2 s, and braking in a straight line or cornering off the brake gets none.
  * The rear brakes scale with `tireGrip` too, so the brake balance stays the same share of the
  * grip at every level.
+ * `tireTemperature` multiplies the grip a car's tires lose away from their best temperature
+ * (the tire's `temperatureGrip`): all of it at 100%, none at the arcade level, where a cold or
+ * an overheated tire grips as a warm one. Only a car whose tire sets `temperatureGrip` has any.
  *
  * The less realistic levels are forgiving for a keyboard player, who only ever uses full lock,
  * full brake and full throttle. Every level below 100% has more grip on all four tires, which keeps
@@ -1047,6 +1214,7 @@ export const realismLevels = {
 	100: {
 		title: '100% realistic',
 		tireGrip: 1.0,
+		tireTemperature: 1,
 		rollInfluence: 0,
 		counterSteer: 0,
 		rearGrip: 1,
@@ -1066,6 +1234,7 @@ export const realismLevels = {
 	75: {
 		title: '75% realistic',
 		tireGrip: 1.15,
+		tireTemperature: 0.75,
 		rollInfluence: 0.1,
 		counterSteer: 0.15,
 		rearGrip: 1,
@@ -1085,6 +1254,7 @@ export const realismLevels = {
 	50: {
 		title: '50% realistic',
 		tireGrip: 1.3,
+		tireTemperature: 0.5,
 		rollInfluence: 0.15,
 		counterSteer: 0.2,
 		rearGrip: 1,
@@ -1104,6 +1274,7 @@ export const realismLevels = {
 	25: {
 		title: '25% realistic',
 		tireGrip: 1.45,
+		tireTemperature: 0.25,
 		rollInfluence: 0.2,
 		counterSteer: 0.2,
 		rearGrip: 0.985,
@@ -1123,6 +1294,7 @@ export const realismLevels = {
 	0: {
 		title: 'Arcade',
 		tireGrip: 1.6,
+		tireTemperature: 0,
 		rollInfluence: 0.25,
 		counterSteer: 0.2,
 		rearGrip: 0.975,
@@ -1152,6 +1324,7 @@ function applyRealism(def, level) {
 	for (let i = 0; i < def.wheelCount; i++) {
 		const wheel = def.wheels[i];
 		for (const key of tireFrictionKeys) wheel.tire[key] *= level.tireGrip;
+		wheel.tire.temperatureGrip *= level.tireTemperature;
 		// Front brakes are capped by ABS at the tires' peak anyway; the rears set the balance
 		if (wheel.steerFactor === 0) {
 			wheel.maxBrakeTorque *= level.tireGrip;
@@ -1180,6 +1353,100 @@ function applyRealism(def, level) {
 		diff.accelerationLock *= lock;
 		diff.decelerationLock *= lock;
 	}
+}
+
+/**
+ * Tire compounds, an optional fifth layer: the same car on stickier tires. A compound is written
+ * as changes to the car's own tire, not as a tire of its own, so it fits any car: a whole tire
+ * taken from one car put another out of its class, and left its brakes and its steering sized
+ * for a grip it no longer had.
+ *
+ * `grip` multiplies the four friction values. Where the grip peaks does not move: a smaller
+ * peak angle read 22% more in the lateral test on top of the grip (the test only counts a car
+ * under 12 degrees of sideslip, and the car's own tire peaks at 12).
+ *
+ * The temperature fields only matter to a car whose tire has `temperatureGrip` (see the GR86):
+ * `optimalTemperature` is added to the car's own (degrees), `temperatureRange` and
+ * `temperatureGrip` multiply it, so a stickier compound wants more heat, works in a narrower
+ * window and loses more outside it. A stickier tire also runs hotter by itself, as it takes
+ * more force: on the mountain pass the 100% GR86's tires sit at about 85 degrees on sport
+ * tires, 90 on semi slicks and 97 on slicks, which is where each compound's best temperature is.
+ *
+ * With the grip go the things that are sized to it:
+ *   - every brake and the handbrake, so the brakes can use the grip, the balance stays the same
+ *     share of it and the handbrake still locks the rear wheels;
+ *   - the lock the steering leaves at speed (`speedReference`, by the square root of the grip),
+ *     so full lock at speed still asks for the same share of the grip;
+ *   - the height the cornering forces roll the car from (`rollInfluence`), which shortens as the
+ *     grip rises, as it does for a car lowered onto its track tires: with the grip alone, 15%
+ *     more put the 100% Civic on its roof in the step steer. Shortening it further (by the
+ *     grip to the power 1.5) spun the rally car braking into a turn on slicks;
+ *   - the anti-roll bars, for the roll the extra lock at speed adds: without them the arcade
+ *     GR86 on slicks rolled 1.3 degrees in the step steer where its level allows 1.2.
+ * Lowering the center of mass itself was tried and measured nothing on rough ground.
+ */
+export const tireCompounds = {
+	stock: {
+		title: "The car's own tires",
+		blurb: 'As the car comes.',
+		grip: 1,
+		optimalTemperature: 0,
+		temperatureRange: 1,
+		temperatureGrip: 1,
+	},
+	sport: {
+		title: 'Sport',
+		blurb: 'A little more grip, a little more heat to find it.',
+		grip: 1.07,
+		optimalTemperature: 10,
+		temperatureRange: 0.9,
+		temperatureGrip: 1.25,
+	},
+	semiSlick: {
+		title: 'Semi slick',
+		blurb: 'Track day tires: clearly more grip once warm, clearly less when cold.',
+		grip: 1.15,
+		optimalTemperature: 15,
+		temperatureRange: 0.8,
+		temperatureGrip: 1.5,
+	},
+	slick: {
+		title: 'Slick',
+		blurb: 'Racing tires: the most grip, in a narrow window, and little of it cold.',
+		grip: 1.3,
+		optimalTemperature: 25,
+		temperatureRange: 0.7,
+		temperatureGrip: 2,
+	},
+};
+
+/**
+ * Fits a compound from tireCompounds to a def that has its car, drivetrain and realism layers:
+ * the tires, and the brakes, steering, roll lever and anti-roll bars that are sized to their grip.
+ */
+export function applyTireCompound(def, name) {
+	// Own names only: `toString` is on every object
+	const compound = Object.hasOwn(tireCompounds, name) ? tireCompounds[name] : undefined;
+	if (!compound) throw new Error(`no tire compound ${name}, pick one of ${Object.keys(tireCompounds).join(', ')}`);
+	const wheels = def.wheels;
+	for (let i = 0; i < def.wheelCount; i++) {
+		const wheel = wheels[i];
+		const tire = wheel.tire;
+		for (const key of tireFrictionKeys) tire[key] *= compound.grip;
+		tire.optimalTemperature += compound.optimalTemperature;
+		tire.temperatureRange *= compound.temperatureRange;
+		// The engine caps it at 0.95
+		tire.temperatureGrip = Math.min(tire.temperatureGrip * compound.temperatureGrip, 0.95);
+		wheel.maxBrakeTorque *= compound.grip;
+		wheel.maxHandBrakeTorque *= compound.grip;
+	}
+	def.wheels = wheels;
+	def.steering.speedReference *= Math.sqrt(compound.grip);
+	def.assists.rollInfluence = 1 - (1 - def.assists.rollInfluence) / compound.grip;
+	const antiRoll = def.antiRoll;
+	for (let b = 0; b < antiRoll.barCount; b++) antiRoll.bars[b].stiffness *= compound.grip;
+	def.antiRoll = antiRoll;
+	return def;
 }
 
 /**
@@ -1325,8 +1592,11 @@ export function applyTurbo(def, type) {
 	return def;
 }
 
-/** Tunes a b3DefaultWheeledVehicleDef() in place: car, then drivetrain, then realism, then turbo */
-export function applyWheeledVehiclePreset(def, car, realism, drive, turbo = 'none') {
+/**
+ * Tunes a b3DefaultWheeledVehicleDef() in place: car, then drivetrain, then realism, then turbo,
+ * then tire compound
+ */
+export function applyWheeledVehiclePreset(def, car, realism, drive, turbo = 'none', compound = 'stock') {
 	applyCar(def, wheeledVehicleCars[car]);
 	drivetrainLayers[drive].apply(def, wheeledVehicleCars[car]);
 	const level = realismLevels[realism];
@@ -1337,23 +1607,30 @@ export function applyWheeledVehiclePreset(def, car, realism, drive, turbo = 'non
 	// not lower, it makes up by raising the point the cornering forces act at, so they roll the
 	// car as little as with the whole drop: the center of mass stands on the hubs, a wheel
 	// radius above the road
-	const comDrop = Math.min(level.comDrop, Math.max(layer.comDropLimit ?? level.comDrop, 0));
+	// The levels' drops are sized for a car, whose center of mass is some 0.45 m off the road.
+	// A car that sits far lower takes a share of them (`comDropScale`, see the kart): the
+	// arcade level's 0.25 m is more than the whole height of a kart's.
+	const levelDrop = level.comDrop * (layer.comDropScale ?? 1);
+	const comDrop = Math.min(levelDrop, Math.max(layer.comDropLimit ?? levelDrop, 0));
 	const height = layer.wheelRadius + layer.comHeight;
 	// Never less than the level's own, and never past the center of mass, whatever the car's numbers
-	const lever = ((1 - level.rollInfluence) * Math.max(height - level.comDrop, 0)) / Math.max(height - comDrop, 0.01);
-	const rollInfluence = comDrop < level.comDrop ? Math.min(Math.max(1 - lever, level.rollInfluence), 1) : level.rollInfluence;
-	applyRealism(def, { ...level, rearGrip, comDrop, rollInfluence });
+	const lever = ((1 - level.rollInfluence) * Math.max(height - levelDrop, 0)) / Math.max(height - comDrop, 0.01);
+	const rollInfluence = comDrop < levelDrop ? Math.min(Math.max(1 - lever, level.rollInfluence), 1) : level.rollInfluence;
+	// And its own values for a level's other settings (`levels`, see the kart)
+	applyRealism(def, { ...level, ...layer.levels?.[realism], rearGrip, comDrop, rollInfluence });
 	if (turbo !== 'none') applyTurbo(def, turbo);
+	if (compound !== 'stock') applyTireCompound(def, compound);
 	return def;
 }
 
-export function buildWheeledVehiclePreset(b3, car, realism, drive, turbo = 'none') {
+export function buildWheeledVehiclePreset(b3, car, realism, drive, turbo = 'none', compound = 'stock') {
 	return applyWheeledVehiclePreset(
 		b3.b3DefaultWheeledVehicleDef(),
 		car,
 		realism,
 		drive,
 		turbo,
+		compound,
 	);
 }
 
@@ -1367,6 +1644,7 @@ for (const car of Object.keys(wheeledVehicleCars)) {
 			matrixPresets[wheeledVehiclePresetName(car, realism, drive)] = {
 				title: `${wheeledVehicleCars[car].title}, ${drivetrainLayers[drive].title}, ${realismLevels[realism].title}`,
 				halfExtents: wheeledVehicleCars[car].halfExtents,
+				...(wheeledVehicleCars[car].cabin ? { cabin: wheeledVehicleCars[car].cabin } : {}),
 				matrix: { car, realism: Number(realism), drive },
 				apply: (def) => applyWheeledVehiclePreset(def, car, realism, drive),
 			};
@@ -1667,13 +1945,20 @@ export function wheeledVehicleBodyShape(def, halfExtents, options = {}) {
 	// crest it has to clear, nor than flat ground with the suspension on its bump stops. The
 	// sides start just under the center of mass, above the cut along the lower edge.
 	const crest = ground + ((axleFront - axleRear) / 2) * Math.tan((breakover * Math.PI) / 360);
-	const floor = Math.min(Math.max(centerOfMass[1] - 0.15, groundAtBump + 0.02, crest), belt - 0.2);
-	const sill = Math.min(Math.max(centerOfMass[1] - 0.04, floor + 0.03), belt - 0.1);
+	// How far under the bonnet line the floor, the sides and the bumpers must start at least:
+	// 20, 10 and 15 cm on a car, and in the same proportion on a body under 0.48 m tall (the
+	// kart's frame is 0.2 m), where those would put the bumpers under the sides. A thin body's
+	// sides also start lower under its center of mass, nearly at its floor: with a 12 cm side
+	// over a 9 cm cut, one kart's nose went under the other's side and tipped it over (8 of
+	// the 15 kart presets in vehicle-crash.mjs, 4 with the sides lower).
+	const thin = Math.min(hy / 0.24, 1);
+	const floor = Math.min(Math.max(centerOfMass[1] - 0.15, groundAtBump + 0.02, crest), belt - 0.2 * thin);
+	const sill = Math.min(Math.max(centerOfMass[1] - 0.04 - 0.17 * (1 - thin), floor + 0.03), belt - 0.1 * thin);
 	// The bumpers start higher, so the nose clears the foot of a ramp: `approach` degrees from
 	// where the front tires stand, and the same at the back
 	const slope = Math.tan((approach * Math.PI) / 180);
-	const nose = Math.min(Math.max(sill, ground + (hz - axleFront) * slope), belt - 0.15);
-	const tail = Math.min(Math.max(sill, ground + (hz + axleRear) * slope), belt - 0.15);
+	const nose = Math.min(Math.max(sill, ground + (hz - axleFront) * slope), belt - 0.15 * thin);
+	const tail = Math.min(Math.max(sill, ground + (hz + axleRear) * slope), belt - 0.15 * thin);
 
 	// Seen from above: bumpers as wide as the box with their corners cut, widening to the tires
 	const corner = Math.min(0.2, hx * 0.3);
@@ -1939,4 +2224,18 @@ export function createAirLeveling(b3, vehicle, options = {}) {
 		b3.b3Body_SetAngularVelocity(chassis, angular);
 		return true;
 	};
+}
+
+/**
+ * Sets every tire of a vehicle to the temperature it grips best at (its `optimalTemperature`), as
+ * tire warmers or a warm-up lap would. A tire starts at its ambient temperature, and a reset
+ * returns it there; a car whose tire has `temperatureGrip` then has less grip until it warms up.
+ * The metrics scripts call this before each test, as a road test is run on warm tires.
+ */
+export function warmWheeledVehicleTires(b3, vehicle) {
+	const count = b3.b3WheeledVehicle_GetWheelCount(vehicle);
+	for (let i = 0; i < count; i++) {
+		const { optimalTemperature } = b3.b3WheeledVehicle_GetWheel(vehicle, i).tire;
+		b3.b3WheeledVehicle_SetTireTemperature(vehicle, i, optimalTemperature);
+	}
 }

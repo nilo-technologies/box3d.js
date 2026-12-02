@@ -17,12 +17,14 @@ import type {
 } from 'box3d.js';
 import Box3D from 'box3d.js/inline';
 import {
+	applyTireCompound,
 	applyTurbo,
 	createAirLeveling,
 	createPresetWheeledVehicleDef,
 	createWheeledVehicleChassis,
 	turboGain,
 	type WheeledVehiclePresetName,
+	type WheeledVehicleTireCompoundName,
 	type WheeledVehicleTurboName,
 	wheeledVehicleCabin,
 	wheeledVehiclePresets,
@@ -33,6 +35,7 @@ import { createHarness } from './harness';
 import { quatFromAxisAngle } from './math';
 import { createWheeledVehicleAudio } from './vehicle-audio';
 import { buildGr86Body } from './vehicle-body-gr86';
+import { buildKartBody } from './vehicle-body-kart';
 import {
 	buildCity,
 	type CityCar,
@@ -72,11 +75,6 @@ import {
 	wheelsIgnoreRails,
 } from './vehicle-tracks';
 import { syncSettingsWithUrl, type UrlSettings } from './vehicle-url-settings';
-import {
-	type BodySway,
-	createBodySway,
-	createWeightTransferView,
-} from './vehicle-weight-transfer';
 
 /**
  * track: the test area (slalom, ramp, humps, hill). offroad: rough terrain. city: a small city
@@ -101,6 +99,8 @@ export type WheeledVehicleDemoOptions = {
 	showcase?: boolean;
 	/** Fits a turbo type from box3d.js/wheeled-vehicles on top of the preset. 'none' by default. */
 	turbo?: WheeledVehicleTurboName;
+	/** Fits a tire compound from box3d.js/wheeled-vehicles on top of that. 'stock' by default. */
+	compound?: WheeledVehicleTireCompoundName;
 };
 
 const STEP = 1 / 60;
@@ -511,15 +511,15 @@ export async function runWheeledVehicleDemo(
 	type Car = {
 		name: WheeledVehiclePresetName;
 		turbo: WheeledVehicleTurboName;
+		compound: WheeledVehicleTireCompoundName;
 		chassis: b3BodyId;
 		vehicle: b3WheeledVehicleId;
 		halfExtents: b3Vec3;
 		wheelCount: number;
 		settings: WheeledVehicleSettings;
 		group: THREE.Group;
-		/** The painted body, a child of group that sways over the wheels */
+		/** The painted body, a child of group */
 		body: THREE.Group;
-		sway: BodySway;
 		wheelVisuals: WheelVisual[];
 		lastMark: (THREE.Vector3 | null)[];
 		/**
@@ -548,8 +548,8 @@ export async function runWheeledVehicleDemo(
 	};
 
 	/**
-	 * A car's meshes: the painted body with its cabin, bumpers and lamps, which sways over the
-	 * wheels, and a wheel for each wheel def. `tailLamp` is the shared material unless the car
+	 * A car's meshes: the painted body with its cabin, bumpers and lamps, and a wheel for
+	 * each wheel def. `tailLamp` is the shared material unless the car
 	 * lights its own (the city's traffic brakes).
 	 */
 	function buildCarVisual(
@@ -590,6 +590,19 @@ export async function runWheeledVehicleDemo(
 		if (wheeledVehiclePresets[name].matrix?.car === 'gr86') {
 			// The GR86 has a body of its own shape (vehicle-body-gr86.ts)
 			const built = buildGr86Body({
+				paint,
+				glass,
+				trim,
+				lamp,
+				tail: tailLamp,
+				metal: rimMaterial,
+			});
+			body.add(built.group);
+			geometries.push(...built.geometries);
+			tires.push(...built.materials);
+		} else if (wheeledVehiclePresets[name].matrix?.car === 'kart') {
+			// So has the kart: a frame, a seat and a driver (vehicle-body-kart.ts)
+			const built = buildKartBody({
 				paint,
 				glass,
 				trim,
@@ -703,10 +716,14 @@ export async function runWheeledVehicleDemo(
 		};
 	}
 
-	/** Builds a car from a preset and a turbo type at a pose, with its visuals and settings panel */
+	/**
+	 * Builds a car from a preset, a turbo type and a tire compound at a pose, with its visuals
+	 * and settings panel
+	 */
 	function spawnCar(
 		name: WheeledVehiclePresetName,
 		turbo: WheeledVehicleTurboName,
+		compound: WheeledVehicleTireCompoundName,
 		color: number,
 		position: b3Vec3,
 		rotation: b3Quat = [0, 0, 0, 1],
@@ -723,7 +740,8 @@ export async function runWheeledVehicleDemo(
 		const presetDef = () => {
 			// Wheels never stand on a guardrail; the chassis still hits it
 			const d = wheelsIgnoreRails(createPresetWheeledVehicleDef(b3, name));
-			return turbo === 'none' ? d : applyTurbo(d, turbo);
+			if (turbo !== 'none') applyTurbo(d, turbo);
+			return compound === 'stock' ? d : applyTireCompound(d, compound);
 		};
 		const defaults: b3WheeledVehicleDef = presetDef();
 		// The car's collision body: as wide as its tires, with cut corners and a cabin
@@ -782,6 +800,7 @@ export async function runWheeledVehicleDemo(
 		return {
 			name,
 			turbo,
+			compound,
 			chassis,
 			vehicle,
 			halfExtents,
@@ -789,7 +808,6 @@ export async function runWheeledVehicleDemo(
 			settings,
 			group,
 			body,
-			sway: createBodySway(),
 			wheelVisuals,
 			lastMark: new Array(wheelCount).fill(null),
 			live,
@@ -873,6 +891,7 @@ export async function runWheeledVehicleDemo(
 	let car = spawnCar(
 		options.preset,
 		options.turbo ?? 'none',
+		options.compound ?? 'stock',
 		options.color,
 		spawn,
 		quatFromAxisAngle([0, 1, 0], spawnYaw),
@@ -1124,7 +1143,6 @@ export async function runWheeledVehicleDemo(
 			position,
 			quatFromAxisAngle([0, 1, 0], yaw),
 		);
-		car.sway = createBodySway();
 		clearTrail();
 	}
 
@@ -1139,13 +1157,18 @@ export async function runWheeledVehicleDemo(
 	// Set once the whole panel is built, at the end of setup
 	let urlSettings: UrlSettings | undefined;
 
-	/** Replaces the car with another preset or turbo, upright and at rest where the old one was */
+	/**
+	 * Replaces the car with another preset, turbo or tire compound, upright and at rest where the
+	 * old one was
+	 */
 	function swapCar(
 		name: WheeledVehiclePresetName,
 		color: number,
 		turbo: WheeledVehicleTurboName = car.turbo,
+		compound: WheeledVehicleTireCompoundName = car.compound,
 	): void {
-		if (name === car.name && turbo === car.turbo) return;
+		if (name === car.name && turbo === car.turbo && compound === car.compound)
+			return;
 		const p = b3.b3Body_GetPosition([0, 0, 0], car.chassis);
 		const rotation = quatFromAxisAngle([0, 1, 0], carYaw());
 		car.destroy();
@@ -1161,6 +1184,7 @@ export async function runWheeledVehicleDemo(
 		car = spawnCar(
 			name,
 			turbo,
+			compound,
 			color,
 			[p[0], groundY + spawnClearance, p[2]],
 			rotation,
@@ -1438,6 +1462,10 @@ export async function runWheeledVehicleDemo(
 					: 'tc'
 				: '',
 			car.live.abs ? (state.isAbsActive ? 'ABS ●' : 'abs') : '',
+			// A car whose grip depends on its tire temperatures shows them, front to rear
+			car.live.wheels[0].tire.temperatureGrip > 0
+				? `tires ${Array.from(wheelTemperatures.subarray(0, car.wheelCount), (t) => t.toFixed(0)).join(' ')} °C`
+				: '',
 			state.isLaunching ? 'LAUNCH' : '',
 			state.stuck ? (touchShown ? 'stuck: tap ↻' : 'stuck: press R') : '',
 		];
@@ -1464,7 +1492,8 @@ export async function runWheeledVehicleDemo(
 			b3,
 			terrain: options.terrain,
 			current: () => car,
-			swap: (name, color, turbo) => swapCar(name, color, turbo),
+			swap: (name, color, turbo, compound) =>
+				swapCar(name, color, turbo, compound),
 			setInfo,
 			onPress: pressHandlers,
 		});
@@ -1480,10 +1509,8 @@ export async function runWheeledVehicleDemo(
 	const currQuat = new THREE.Quaternion();
 	const scratchPos: b3Vec3 = [0, 0, 0];
 	const scratchQuat: b3Quat = [0, 0, 0, 1];
-	const scratchVel: b3Vec3 = [0, 0, 0];
-	const velocity = new THREE.Vector3();
-	const weightTransfer = createWeightTransferView(app.gui);
 	const wheelLoads = new Float32Array(8);
+	const wheelTemperatures = new Float32Array(8);
 	// Every panel setting changed from the start goes into the URL, so the link can be shared.
 	// The Preset folder writes its own keys (preset, terrain, turbo).
 	urlSettings = syncSettingsWithUrl(app.gui, ['Preset', 'Stats']);
@@ -1564,15 +1591,6 @@ export async function runWheeledVehicleDemo(
 				simTime += STEP;
 				readPose();
 				readTraffic();
-				b3.b3Body_GetLinearVelocity(scratchVel, car.chassis);
-				velocity.set(scratchVel[0], scratchVel[1], scratchVel[2]);
-				weightTransfer.sample(
-					car.sway,
-					velocity,
-					currQuat,
-					state.wheelsInContact > 0,
-					STEP,
-				);
 				updateLap();
 				accumulator -= STEP;
 				steps++;
@@ -1596,7 +1614,6 @@ export async function runWheeledVehicleDemo(
 		const smoothing = 1 - Math.exp(-dt * 35);
 		let skid = 0;
 		let compression = 0;
-		let axleY = 0;
 		for (let i = 0; i < car.wheelCount; i++) {
 			b3.getWheeledVehicleWheelAt(wheelRecord, stateBuffer, i);
 			const visual = car.wheelVisuals[i];
@@ -1610,8 +1627,8 @@ export async function runWheeledVehicleDemo(
 			}
 			visual.localY += (wheelPos.y - visual.localY) * smoothing;
 			visual.group.position.set(wheelPos.x, visual.localY, wheelPos.z);
-			axleY += visual.localY / car.wheelCount;
 			wheelLoads[i] = wheelRecord.hasContact ? wheelRecord.load : 0;
+			wheelTemperatures[i] = wheelRecord.temperature;
 			visual.group.quaternion.copy(wheelQuat);
 
 			const wheelDef = car.live.wheels[i];
@@ -1644,9 +1661,6 @@ export async function runWheeledVehicleDemo(
 				car.lastMark[i] = null;
 			}
 		}
-
-		weightTransfer.pose(car.sway, car.body, axleY, dt);
-		weightTransfer.showLoads(wheelLoads, car.wheelCount, dt);
 
 		// Chase camera behind the car, flattened to the horizon
 		const [, hy, hz] = car.halfExtents;
@@ -1719,7 +1733,7 @@ export async function runWheeledVehicleDemo(
 
 		// Opt-in readout for scripted test drives: a page script that sets
 		// window.vehicleTelemetry = {} gets the car's sound inputs, pose (position, rotation
-		// as a quaternion and yaw), visual body sway (degrees) and wheel loads (N) every frame
+		// as a quaternion and yaw) and wheel loads (N) every frame
 		const telemetry = (window as { vehicleTelemetry?: object })
 			.vehicleTelemetry;
 		if (telemetry) {
@@ -1729,8 +1743,6 @@ export async function runWheeledVehicleDemo(
 				position: [currPos.x, currPos.y, currPos.z],
 				rotation: [currQuat.x, currQuat.y, currQuat.z, currQuat.w],
 				yaw: carYaw(),
-				bodyRoll: (car.sway.roll * 180) / Math.PI,
-				bodyPitch: (car.sway.pitch * 180) / Math.PI,
 				loads: Array.from(wheelLoads.subarray(0, car.wheelCount)),
 			});
 		}

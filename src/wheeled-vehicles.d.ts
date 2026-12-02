@@ -11,7 +11,7 @@ import type {
 	b3WheeledVehicleWheelDef,
 } from 'box3d.js';
 
-export type WheeledVehicleCarName = 'sports' | 'rally' | 'super' | 'gr86' | 'ek9';
+export type WheeledVehicleCarName = 'sports' | 'rally' | 'super' | 'gr86' | 'ek9' | 'kart';
 export type WheeledVehicleRealism = 100 | 75 | 50 | 25 | 0;
 export type WheeledVehicleDrive = 'fwd' | 'rwd' | 'awd';
 /** The drivetrains each car comes with (`drives` on the car) */
@@ -21,6 +21,7 @@ export type WheeledVehicleCarDrives = {
 	super: 'rwd' | 'awd';
 	gr86: 'rwd';
 	ek9: 'fwd';
+	kart: 'rwd';
 };
 export type WheeledVehicleMatrixPresetName = {
 	[Car in WheeledVehicleCarName]: `${Car}-${WheeledVehicleRealism}-${WheeledVehicleCarDrives[Car]}`;
@@ -87,6 +88,22 @@ export interface WheeledVehicleTire {
 	slideSpeedGrip?: number;
 	/** b3WheeledVehicleTire slideSpeedReference: the sliding speed at which half of it is left (m/s, default 3) */
 	slideSpeedReference?: number;
+	/**
+	 * b3WheeledVehicleTire temperatureGrip: the share of grip lost far from the tire's best
+	 * temperature, at 100% realism (default 0: grip does not depend on temperature). The realism
+	 * level's `tireTemperature` multiplies it.
+	 */
+	temperatureGrip?: number;
+	/** b3WheeledVehicleTire optimalTemperature: where the friction values hold (°C, default 85) */
+	optimalTemperature?: number;
+	/** b3WheeledVehicleTire temperatureRange: the degrees from the optimum at which half of temperatureGrip is lost (default 40) */
+	temperatureRange?: number;
+	/** b3WheeledVehicleTire heatCapacity: joules to warm the tire by one degree (default 6000) */
+	heatCapacity?: number;
+	/** b3WheeledVehicleTire coolingRate: the share of the heat above ambient lost each second standing still (default 0.003) */
+	coolingRate?: number;
+	/** b3WheeledVehicleTire coolingSpeedRate: added to coolingRate per m/s of speed (default 0.0005) */
+	coolingSpeedRate?: number;
 }
 
 export interface WheeledVehicleAxle {
@@ -105,6 +122,8 @@ export interface WheeledVehicleCar {
 	/** The drivetrains the car comes with: one matrix preset per drivetrain and realism level */
 	drives: WheeledVehicleDrive[];
 	blurb: string;
+	/** The cabin of the collision body, when it is not the default coupe's: the kart's is its driver */
+	cabin?: WheeledVehicleCabin;
 	/** Body paint for the examples */
 	color: number;
 	halfExtents: b3Vec3;
@@ -113,12 +132,22 @@ export interface WheeledVehicleCar {
 	comHeight: number;
 	/** The most a realism level's `comDrop` lowers this car's center of mass (m); left out, no limit */
 	comDropLimit?: number;
+	/**
+	 * This car's own values for a realism level's settings, in place of the level's (see the
+	 * kart). `rearGrip` has its own field above, and `comDrop` and `rollInfluence` are worked out
+	 * from `comDropLimit` and `comDropScale`: those three are not taken from here.
+	 */
+	levels?: Partial<Record<WheeledVehicleRealism, Partial<WheeledVehicleRealismLevel>>>;
+	/** The share of a realism level's `comDrop` this car takes (default 1): under 1 for a car whose center of mass is far lower than a road car's, see the kart */
+	comDropScale?: number;
 	/** Center of mass offset along forward (m), negative toward the rear */
 	comForward: number;
 	/** Half track, wheel attachment height, front axle z, rear axle z (m) */
 	layout: [number, number, number, number];
 	wheelRadius: number;
 	wheelInertia: number;
+	/** b3WheeledVehicleWheelDef angularDamping, the wheel's spin friction (default: the engine's 0.2, sized for a car's wheel) */
+	wheelDamping?: number;
 	front: WheeledVehicleAxle;
 	rear: WheeledVehicleAxle;
 	handbrake: number;
@@ -221,6 +250,8 @@ export interface WheeledVehicleRealismLevel {
 	title: string;
 	/** Multiplies every tire friction coefficient, and the rear brake torque */
 	tireGrip: number;
+	/** Multiplies the tires' temperatureGrip: 1 at 100% realism, 0 at the arcade level */
+	tireTemperature: number;
 	rollInfluence: number;
 	counterSteer: number;
 	/** Multiplies the rear tires' lateral friction on top of tireGrip */
@@ -319,13 +350,46 @@ export function applyTurbo(
 	type: WheeledVehicleTurboName,
 ): b3WheeledVehicleDef;
 
-/** Tunes a b3DefaultWheeledVehicleDef() in place: car, then drivetrain, then realism, then turbo */
+export type WheeledVehicleTireCompoundName = 'stock' | 'sport' | 'semiSlick' | 'slick';
+
+/** A tire compound, as changes to the car's own tire */
+export interface WheeledVehicleTireCompound {
+	title: string;
+	blurb: string;
+	/** Multiplies the tire's four friction values, and what is sized to them: the brakes and the handbrake, the anti-roll bars, the steering's lock at speed (by its square root) and the height the cornering forces roll the car from (divided by it) */
+	grip: number;
+	/** Added to the tire's optimalTemperature (degrees) */
+	optimalTemperature: number;
+	/** Multiplies the tire's temperatureRange */
+	temperatureRange: number;
+	/** Multiplies the tire's temperatureGrip. Only a car whose tire has one is affected (the GR86). */
+	temperatureGrip: number;
+}
+
+/** Tire compounds, an optional fifth preset layer: 'stock' is the car's own tire */
+export const tireCompounds: Record<WheeledVehicleTireCompoundName, WheeledVehicleTireCompound>;
+
+/**
+ * Fits a tire compound to a def that has its car, drivetrain and realism layers: the tires, and
+ * the brakes, steering, roll lever and anti-roll bars that are sized to their grip. Throws on a
+ * name that is not in tireCompounds.
+ */
+export function applyTireCompound(
+	def: b3WheeledVehicleDef,
+	name: WheeledVehicleTireCompoundName,
+): b3WheeledVehicleDef;
+
+/**
+ * Tunes a b3DefaultWheeledVehicleDef() in place: car, then drivetrain, then realism, then turbo,
+ * then tire compound
+ */
 export function applyWheeledVehiclePreset(
 	def: b3WheeledVehicleDef,
 	car: WheeledVehicleCarName,
 	realism: WheeledVehicleRealism,
 	drive: WheeledVehicleDrive,
 	turbo?: WheeledVehicleTurboName,
+	compound?: WheeledVehicleTireCompoundName,
 ): b3WheeledVehicleDef;
 
 export function buildWheeledVehiclePreset(
@@ -334,6 +398,7 @@ export function buildWheeledVehiclePreset(
 	realism: WheeledVehicleRealism,
 	drive: WheeledVehicleDrive,
 	turbo?: WheeledVehicleTurboName,
+	compound?: WheeledVehicleTireCompoundName,
 ): b3WheeledVehicleDef;
 
 export function createPresetWheeledVehicleDef(
@@ -491,3 +556,11 @@ export function createAirLeveling(
 	vehicle: b3WheeledVehicleId,
 	options?: { stiffness?: number; ratio?: number; delay?: number; maxAngle?: number },
 ): (dt: number) => boolean;
+
+/**
+ * Sets every tire of a vehicle to the temperature it grips best at (its `optimalTemperature`), as
+ * tire warmers or a warm-up lap would. A tire starts at its ambient temperature, and
+ * `b3WheeledVehicle_Reset` returns it there; a car whose tire has `temperatureGrip` then has less
+ * grip until it warms up.
+ */
+export function warmWheeledVehicleTires(b3: Box3DModule, vehicle: b3WheeledVehicleId): void;
