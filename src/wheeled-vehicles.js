@@ -2551,6 +2551,96 @@ export function warmWheeledVehicleTires(b3, vehicle) {
 	}
 }
 
+/**
+ * Takes a wheel off a vehicle, as a crash tearing it away would. The engine fixes the wheel count
+ * when a vehicle is made, so this destroys the vehicle and makes a new one on the same chassis
+ * body, which keeps its shapes, position and velocity. It returns the new vehicle's id; the old
+ * one is no longer valid. The wheels after `index` move down one.
+ *
+ * Every settings block is read back from the vehicle, so live changes carry over. In the
+ * drivetrain the removed wheel's place becomes -1: a differential left with one wheel sends its
+ * whole share to that wheel, and one left with none is dropped, its share going to the others. An
+ * anti-roll bar on the removed wheel is dropped. The gear, the input and each remaining tire's
+ * temperature carry over; the engine speed, the turbo's boost and the shift in progress start
+ * over.
+ *
+ * `wheels` gives the car's own wheel defs, one per wheel before the removal, in place of reading
+ * them from the vehicle: with ground handling pass `handling.getWheel(i)`, so no surface's changes
+ * are kept as the car's own. Anything that holds the old id (ground handling, air leveling) has to
+ * be made again for the new one.
+ */
+export function removeWheeledVehicleWheel(b3, vehicle, index, options = {}) {
+	const count = b3.b3WheeledVehicle_GetWheelCount(vehicle);
+	if (!Number.isInteger(index) || index < 0 || index >= count) {
+		throw new RangeError(`removeWheeledVehicleWheel: no wheel ${index} on a vehicle with ${count}`);
+	}
+	if (count === 1) throw new RangeError('removeWheeledVehicleWheel: a vehicle needs at least one wheel');
+
+	// The wheel's new index, or -1 for the removed wheel (and for -1)
+	const remap = (i) => (i < 0 || i === index ? -1 : i > index ? i - 1 : i);
+
+	const def = b3.b3DefaultWheeledVehicleDef();
+	def.chassisId = b3.b3WheeledVehicle_GetChassisBody(vehicle);
+	def.chassis = b3.b3WheeledVehicle_GetChassis(vehicle);
+	def.engine = b3.b3WheeledVehicle_GetEngine(vehicle);
+	def.turbo = b3.b3WheeledVehicle_GetTurbo(vehicle);
+	def.transmission = b3.b3WheeledVehicle_GetTransmission(vehicle);
+	def.steering = b3.b3WheeledVehicle_GetSteering(vehicle);
+	def.assists = b3.b3WheeledVehicle_GetAssists(vehicle);
+
+	const temperatures = [];
+	let n = 0;
+	for (let i = 0; i < count; i++) {
+		if (i === index) continue;
+		def.wheels[n] = copyWheel(options.wheels?.[i] ?? b3.b3WheeledVehicle_GetWheel(vehicle, i));
+		temperatures.push(b3.b3WheeledVehicle_GetWheelState(vehicle, i).temperature);
+		n++;
+	}
+	def.wheelCount = n;
+
+	// Fixed length arrays: keep their length, fill the used entries from the front
+	const drivetrain = b3.b3WheeledVehicle_GetDrivetrain(vehicle);
+	const differentials = [];
+	for (let i = 0; i < drivetrain.differentialCount; i++) {
+		const diff = drivetrain.differentials[i];
+		const leftWheel = remap(diff.leftWheel);
+		const rightWheel = remap(diff.rightWheel);
+		if (leftWheel < 0 && rightWheel < 0) continue;
+		differentials.push({ ...diff, leftWheel, rightWheel });
+	}
+	// The default def's unused entries: no wheels, no share
+	const unusedDiff = def.drivetrain.differentials[def.drivetrain.differentials.length - 1];
+	drivetrain.differentials = drivetrain.differentials.map((_, i) => differentials[i] ?? { ...unusedDiff });
+	drivetrain.differentialCount = differentials.length;
+	def.drivetrain = drivetrain;
+
+	const antiRoll = b3.b3WheeledVehicle_GetAntiRoll(vehicle);
+	const bars = [];
+	for (let i = 0; i < antiRoll.barCount; i++) {
+		const bar = antiRoll.bars[i];
+		const leftWheel = remap(bar.leftWheel);
+		const rightWheel = remap(bar.rightWheel);
+		if (leftWheel < 0 || rightWheel < 0) continue;
+		bars.push({ ...bar, leftWheel, rightWheel });
+	}
+	antiRoll.bars = antiRoll.bars.map((bar, i) => bars[i] ?? { leftWheel: -1, rightWheel: -1, stiffness: 0 });
+	antiRoll.barCount = bars.length;
+	def.antiRoll = antiRoll;
+
+	const { gear } = b3.b3WheeledVehicle_GetState(vehicle);
+	const input = b3.b3WheeledVehicle_GetInput(vehicle);
+	const worldId = b3.b3Body_GetWorld(def.chassisId);
+
+	b3.b3DestroyWheeledVehicle(vehicle);
+	const created = b3.b3CreateWheeledVehicle(worldId, def);
+	if (!b3.b3WheeledVehicle_IsValid(created)) throw new Error('removeWheeledVehicleWheel: the new vehicle was not made');
+
+	b3.b3WheeledVehicle_SetGear(created, gear);
+	b3.b3WheeledVehicle_SetInput(created, input);
+	for (let i = 0; i < n; i++) b3.b3WheeledVehicle_SetTireTemperature(created, i, temperatures[i]);
+	return created;
+}
+
 // ---------------------------------------------------------------------------
 // Ground surfaces. The engine already scales every tire coefficient by the friction of the ground
 // a wheel stands on, relative to the default shape friction of 0.6 (B3_VEHICLE_REFERENCE_FRICTION):
