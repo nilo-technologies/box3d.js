@@ -28,7 +28,7 @@ Every field and what the engine really does with it is in [reference/parameters.
 9. **Crash it and land it** when the body, the wheels, the ride height or the center of mass changed: `node examples/scripts/vehicle-crash.mjs --preset <name>` or `--car <name>` (about 15 s a preset). The car's collision body is built from its wheels, suspension and center of mass by `createWheeledVehicleChassis`, so all four move it. See "Crashes and landings" below.
 10. **Done** when every check passes, perturbed runs included. For a set of cars (one car at several realism levels), also run them together so the realism ordering checks run: `--car <name>` for matrix cars, or check by hand that grip and braking improve and roll falls as realism drops.
 
-To work on the committed matrix instead, use `--preset rally-50-awd`, `--car rally` (all 15 rally presets; the cars are `sports`, `rally`, `super`, `gr86` and `ek9`) or `--all` (75 presets, about a minute with the 120 mph lateral run). Add `--json` for machine readable output and `--quick` to skip the top speed run while iterating.
+To work on the committed matrix instead, use `--preset rally-50-awd`, `--car rally` (all 15 rally presets; the cars are `sports` and `rally` with FWD, RWD and AWD, `super` with RWD and AWD, `gr86` with RWD and `ek9` with FWD, the `drives` on each car) or `--all` (50 presets, under a minute with the 120 mph lateral run). Add `--json` for machine readable output and `--quick` to skip the top speed run while iterating.
 
 ## Preset module for `--file`
 
@@ -74,7 +74,7 @@ All on flat ground with the default shape friction (0.6, the tire reference, so 
 | `shiftShare` | flat out through the gears | the engine upshifts at 87-93% of the limiter (median), as racing games do |
 | `handbrakeYaw`, `handbrakeRate` | 60 km/h, full steer and a 0.8 s handbrake pull | at least 45° and 60°/s; less realism rotates faster |
 | `sideRighted`, `roofRighted` | dropped on the side and on the roof, 6 s | 100% stays on its roof; 50% and below get back on their wheels |
-| `rough*` | 15 s flat out over bumps, weaving | finite state always; 50% and below stay upright |
+| `rough*` | 15 s flat out over bumps, weaving, six runs from different starts and steering phases | finite state always; 50% and below go over in at most one of the six |
 | `rideHeight`, `drivesStraight`, `brakesUpright` | settle, launch, braking | 0.3-1.2 m chassis height, under 2 m off line, no tipping |
 
 ## Lateral g
@@ -137,7 +137,7 @@ A car's chassis body is not a box. `createWheeledVehicleChassis` (in `box3d.js/w
 - Lowering `suspension.minLength` raises the floor's limit: the wheels come further up into the body on the bump stops, so flat ground comes closer to it. A longer wheelbase raises the other limit, the crest.
 - `airControl` is also how hard the car levels itself in the air (12 times it). At 0 the car flies as it left the ground: off a ramp that ends in a drop the nose falls about 10 degrees a second.
 - The crush zone's depth is what the car has ahead of its front tires and behind its rear ones, less 8 cm, and at most 0.4 m. A short nose (a wheel moved forward, a shorter `halfExtents` z) crushes less: the rally car has 0.30 m and stops from 50 km/h at up to 49 g where the sports car has 0.40 m and 26 g.
-- About one car in 200 rolls in the metrics' rough ground run whatever the body is, and which one moves with every change to it. A rough ground check that fails after a change to the body still has to be looked into: trace the run and see what tipped the car. Sampling more perturbations only tells you whether the change made rolling more likely or moved the one that rolls; it does not make the failure pass (findings #65).
+- About one car in 200 rolls in a rough ground run whatever the body is, and which one moves with every change to it, so the check drives six runs and a car at 50% and below may go over in one (findings #65, #84). A car that goes over in two still has to be looked into: trace a run and see what tipped it, and fix the car (the Civic's `comHeight` came down 2 cm for it), not the count. To tell a change that makes rolling more likely from one that moves the run that rolls, sample many runs from other starts (48 a preset over eight presets told 9 rollovers from 30); do not raise the count or the number of runs to make a car pass.
 - Do not judge a landing by its peak g. A hard landing bottoms out on the body's floor in one step; what to read is the dip, the hop, and whether the car is upright and still pointing where it was.
 
 ## Symptom to knob cheat sheet
