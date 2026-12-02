@@ -291,7 +291,7 @@ if (isMain) {
 		const rows = [];
 		if (!args.json) {
 			console.log(
-				`${name}${args.compound ? ` on ${args.compound} tires` : ''}${args.sets.length ? ` with ${args.sets.join(', ')}` : ''}`,
+				`${name}${args.compound ? ` on ${args.compound} tires` : ''}${args.warm ? ', tires warm at the start' : ''}${args.sets.length ? ` with ${args.sets.join(', ')}` : ''}`,
 			);
 			console.log(
 				`  ${'run'.padEnd(14)}${columns.map(([title]) => title.padStart(title.length + 2)).join('')}`,
@@ -315,7 +315,14 @@ if (isMain) {
 		}
 		const mean = meanRow(rows);
 		if (!args.json) print('mean', mean);
-		out.push({ preset: name, compound: args.compound ?? 'stock', sets: args.sets, runs: rows, mean });
+		out.push({
+			preset: name,
+			compound: args.compound ?? 'stock',
+			warm: Boolean(args.warm),
+			sets: args.sets,
+			runs: rows,
+			mean,
+		});
 	}
 	if (args.json) console.log(JSON.stringify(out, null, 2));
 }

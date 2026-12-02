@@ -426,7 +426,7 @@ if (isMain) {
 	});
 	if (names.length === 0) {
 		console.error(
-			'usage: vehicle-laps.mjs [--track circuit|stage|downhill|uphill] --preset <name> | --car <sports|rally|super|gr86|ek9|kart> | --all [--pace 0.85] [--keys [--nosmooth | --smooth 0.25,0.1]] [--line] [--json]',
+			'usage: vehicle-laps.mjs [--track circuit|stage|downhill|uphill] --preset <name> | --car <sports|rally|super|gr86|ek9|kart> | --all [--pace 0.85] [--keys [--nosmooth | --smooth 0.25,0.1]] [--line] [--warm] [--compound <stock|sport|semiSlick|slick>] [--json]',
 		);
 		process.exit(2);
 	}

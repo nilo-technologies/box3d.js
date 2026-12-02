@@ -168,6 +168,8 @@ const controllerTips: Record<string, Record<string, string>> = {
 			'How many degrees from the best temperature half of the temperature grip is lost. A small range is a tire that only works in a narrow window.',
 		heatCapacity:
 			'The heat it takes to warm the tire by one degree (J). Lower warms up, and overheats, sooner.',
+		coolingRate:
+			'The share of its heat above the air that the tire loses each second standing still. It is what a parked car cools by.',
 		coolingSpeedRate:
 			'How much faster the tire cools for each m/s of speed. Higher keeps a hard driven tire cooler.',
 		curveRounding:
@@ -545,6 +547,7 @@ export function createWheeledVehicleSettings(
 			optimalTemperature: tireField('optimalTemperature'),
 			temperatureRange: tireField('temperatureRange'),
 			heatCapacity: tireField('heatCapacity'),
+			coolingRate: tireField('coolingRate'),
 			coolingSpeedRate: tireField('coolingSpeedRate'),
 			curveRounding: tireField('curveRounding'),
 		});
@@ -570,6 +573,7 @@ export function createWheeledVehicleSettings(
 		t.add(q, 'optimalTemperature', 20, 150, 1).name('best temperature (°C)');
 		t.add(q, 'temperatureRange', 10, 150, 1).name('temperature range (°C)');
 		t.add(q, 'heatCapacity', 500, 30000, 100).name('heat capacity (J/°C)');
+		t.add(q, 'coolingRate', 0, 0.05, 0.0005).name('cooling at rest');
 		t.add(q, 'coolingSpeedRate', 0, 0.005, 0.0001).name('cooling with speed');
 		t.add(q, 'curveRounding', 0, 1, 0.05).name('curve rounding');
 	}
