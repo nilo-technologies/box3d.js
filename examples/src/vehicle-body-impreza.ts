@@ -273,18 +273,15 @@ export function buildImprezaBody(
 	// The bonnet scoop over the intercooler, sloping up toward the windscreen, with its dark mouth
 	box([0.5, 0.07, 0.5], [0, 0.915, 1.08], source.paint, 0, -0.1);
 	box([0.42, 0.05, 0.03], [0, 0.93, 1.34], source.trim);
-	// Front: the grille between the headlights, the wide lower intake and a fog light each side
-	box([0.5, 0.11, 0.05], [0, 0.66, NOSE - 0.03], source.trim);
-	box([0.86, 0.17, 0.05], [0, 0.42, NOSE - 0.01], source.trim);
+	// Front, on the nose's face (0.24 to 0.63 m off the road, 1.32 m across) and just proud
+	// of it: the grille between the headlights, the wide lower intake and a fog light each side
+	const face = NOSE + 0.01;
+	box([0.36, 0.1, 0.04], [0, 0.55, face], source.trim);
+	box([0.62, 0.15, 0.04], [0, 0.35, face], source.trim);
 	for (const side of [1, -1]) {
-		// The oval headlights, swept back along the wings
-		box(
-			[0.34, 0.11, 0.06],
-			[side * 0.48, 0.69, 2.12],
-			source.lamp,
-			side * 0.45,
-		);
-		box([0.14, 0.1, 0.05], [side * 0.6, 0.4, 2.06], source.lamp, side * 0.6);
+		// The headlights, at the nose's top corners
+		box([0.3, 0.11, 0.04], [side * 0.45, 0.55, face], source.lamp);
+		box([0.13, 0.09, 0.04], [side * 0.52, 0.35, face], source.lamp);
 		// A mirror on each front door
 		box([0.15, 0.03, 0.05], [side * 0.86, 1.0, 0.42], source.paint);
 		box([0.07, 0.09, 0.14], [side * 0.94, 1.02, 0.4], source.paint);
