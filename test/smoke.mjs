@@ -2693,7 +2693,7 @@ async function vehicleScenarios( b3 )
 			`cold and overheated tires stop longer: ${warm.distance.toFixed( 1 )} m at 85 C, ${cold.distance.toFixed( 1 )} m at 20 C, ${hot.distance.toFixed( 1 )} m at 200 C` );
 	}
 
-	// Tire load sensitivity: off by default and on every preset, a car layer's tire or an axle's
+	// Tire load sensitivity: off by default and on every preset but the GR86, a car layer's tire or an axle's
 	// sets it, a tire made by hand may leave it out, and with it the front tires, loaded by the
 	// braking, grip less per newton and the car stops longer
 	{
@@ -2703,7 +2703,10 @@ async function vehicleScenarios( b3 )
 		for ( const name of Object.keys( wheeledVehiclePresets ) )
 		{
 			const def = createPresetWheeledVehicleDef( b3, name );
-			assert.ok( def.wheels.slice( 0, def.wheelCount ).every( ( w ) => w.tire.loadSensitivity === 0 && w.tire.referenceLoad === 0 ), `${name}: no load sensitivity` );
+			const tires = def.wheels.slice( 0, def.wheelCount ).map( ( w ) => w.tire );
+			// The GR86 has it, 0.1 on the front tires and 0.05 on the rear, set to the static load
+			const want = wheeledVehiclePresets[ name ].matrix?.car === 'gr86' ? [ 0.1, 0.1, 0.05, 0.05 ] : tires.map( () => 0 );
+			assert.ok( tires.every( ( t, i ) => Math.abs( t.loadSensitivity - want[ i ] ) < 1e-6 && t.referenceLoad === 0 ), `${name}: load sensitivity ${tires.map( ( t ) => t.loadSensitivity.toFixed( 2 ) )}` );
 		}
 		const layer = wheeledVehicleCars.sports;
 		const saved = { tire: layer.tire, rear: layer.rear };
