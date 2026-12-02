@@ -4,7 +4,7 @@
 
 Tires that grip harder the slower they slide and a clutch type limited slip differential, both settings in the engine; a fourth car in the preset matrix, a Toyota GR86 built from its published figures; and a sports car that turns into hairpins sooner and no longer spins its wheels or loops under power. The lap drivers plan their braking on a friction circle. The vehicle showcase has a small city with parked cars and traffic. Cars hit walls and each other, and land from jumps, as cars and not as boxes.
 
-- Crush zones work between two cars, not only against the world (engine, `vendor/box3d` branch `car-to-car-crush`). A hit between two cars was rigid: the whole change of speed in one step, 45 to 90 g. Now the nose or tail that hits pushes with at most its crush force, so both cars are slowed over a distance, and the noses overlap while that lasts, as against a wall. The sports car (`sports-50-rwd`), rigid against now, peak g of the car that hits:
+- Crush zones work between two cars, not only against the world (engine, nilo-technologies/box3d#28; `vendor/box3d` points at its branch, `89202a4`, until it is merged). A hit between two cars was rigid: the whole change of speed in one step, 45 to 90 g. Now the nose or tail that hits pushes with at most its crush force, so both cars are slowed over a distance, and the noses overlap while that lasts, as against a wall. The sports car (`sports-50-rwd`), rigid against now, peak g of the car that hits:
 
   | Hit | Rigid | Crush zone |
   | --- | ---: | ---: |
