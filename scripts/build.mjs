@@ -574,6 +574,14 @@ export interface b3MeshOptions {
    * Takes about twice as long to build. Default false. */
   identifyEdges?: boolean;
 }
+/** Options of b3CreateHeightField. */
+export interface b3HeightFieldOptions {
+  /** One per grid cell, (countX - 1) * (countZ - 1) of them, row by row along x: the index of
+   * the material, among those b3CreateHeightFieldShape is given, that the cell slides and bounces
+   * as, and that a wheel or a query on it reports (its userMaterialId). Whole numbers from 0 to
+   * 254; 255 makes the cell a hole. Without them every cell is material 0. */
+  materialIndices?: ArrayLike<number>;
+}
 /** Shape ids created from a decomposition (ShapeIdBuffer layout, read with getShapeIdAt),
  * plus the number of pieces that could not become a box3d hull. */
 export interface b3DecompositionShapes extends ShapeIdBuffer { skipped: number; }
@@ -832,6 +840,8 @@ const valParamSigs = {
 	b3SweepConvexDecomposition: 'positions: ArrayLike<number>, indices: ArrayLike<number>, options?: b3ConvexDecompositionSweepOptions',
 	b3CreateMesh: 'positions: ArrayLike<number>, indices: ArrayLike<number>, options?: b3MeshOptions',
 	b3CreateMeshShape: 'bodyId: b3BodyId, shapeDef: b3ShapeDef, mesh: b3MeshData | null, scale: b3Vec3, materials?: b3SurfaceMaterial[]',
+	b3CreateHeightField: 'heights: ArrayLike<number>, countX: number, countZ: number, scale: b3Vec3, options?: b3HeightFieldOptions',
+	b3CreateHeightFieldShape: 'bodyId: b3BodyId, shapeDef: b3ShapeDef, heightField: b3HeightFieldData | null, materials?: b3SurfaceMaterial[]',
 	b3Body_SetConstantForce: 'bodyId: b3BodyId, force: b3Vec3, point: b3Vec3 | null',
 	b3Body_GetTransformsPacked: 'ids: Int32Array',
 	b3World_CollideMoverPacked: 'worldId: b3WorldId, origin: b3Vec3, mover: b3Capsule, filter: b3QueryFilter, options: b3QueryOptions | null',

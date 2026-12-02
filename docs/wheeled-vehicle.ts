@@ -4,10 +4,12 @@ import {
 	applyTurbo,
 	buildWheeledVehiclePreset,
 	createAirLeveling,
+	createGroundHandling,
 	createPresetWheeledVehicleDef,
 	createSteeringLimiter,
 	createSteeringSmoother,
 	createWheeledVehicleChassis,
+	groundSurfaceMaterial,
 	wheeledVehiclePresets,
 } from 'box3d.js/wheeled-vehicles';
 
@@ -232,3 +234,41 @@ const eased = smoothSteer(keys.steer, 1 / 60); // once per step, with the step's
 const steer = limitSteer(rallyChassis, rallySteering, rallyWheels, eased, keys.brake);
 b3.b3WheeledVehicle_SetInput(rally, { ...keys, steer });
 /* SNIPPET_END: presets */
+
+/* SNIPPET_START: ground-surfaces */
+// A ground surface is a material: its friction scales the tires' grip (gravel 0.39 against
+// asphalt's 0.6) and its userMaterialId tells the car which surface a wheel is on.
+const roadDef = b3.b3DefaultShapeDef();
+roadDef.baseMaterial = groundSurfaceMaterial(b3, 'asphalt');
+const roadBodyDef = b3.b3DefaultBodyDef();
+roadBodyDef.position = [0, -0.5, 60];
+b3.b3CreateBoxShape(b3.b3CreateBody(world, roadBodyDef), roadDef, 5, 0.5, 20);
+
+// A height field takes a material per cell (a mesh one per triangle): grass, with a gravel
+// track down the middle
+const n = 21;
+const materialIndices = new Uint8Array((n - 1) * (n - 1)).map((_, cell) =>
+	Math.abs((cell % (n - 1)) - 9.5) < 2 ? 1 : 0,
+);
+const terrain = b3.b3CreateHeightField(new Array(n * n).fill(0), n, n, [4, 1, 4], {
+	materialIndices,
+});
+const terrainBodyDef = b3.b3DefaultBodyDef();
+terrainBodyDef.position = [-40, 0, 80];
+b3.b3CreateHeightFieldShape(b3.b3CreateBody(world, terrainBodyDef), b3.b3DefaultShapeDef(), terrain, [
+	groundSurfaceMaterial(b3, 'grass'),
+	groundSurfaceMaterial(b3, 'gravel'),
+]);
+
+// Before every step: a wheel that has come onto another surface gets the car's own tire changed
+// for it (gravel peaks at a larger slip and keeps its grip in a slide, sand drags at the wheels)
+const ground = createGroundHandling(b3, rally);
+ground.update();
+b3.b3World_Step(world, 1 / 60, 4);
+console.log(ground.surfaces); // the surface under each wheel, such as 'gravel'
+
+// Edit a wheel through it, so the surface's changes stay on top of the edit
+const frontLeft = ground.getWheel(0);
+frontLeft.maxBrakeTorque *= 1.1;
+ground.setWheel(0, frontLeft);
+/* SNIPPET_END: ground-surfaces */

@@ -2890,9 +2890,13 @@ EMSCRIPTEN_BINDINGS( box3d )
 #endif
 
 	class_<b3HeightFieldData>( "b3HeightFieldData" );
-	function( "b3CreateHeightField(heights, countX, countZ, scale)", +[]( val heights, int countX, int countZ, b3Vec3 scale ) -> b3HeightFieldData*
+	// options (the facade lets it be omitted and checks it): materialIndices, one per grid cell
+	// ((countX - 1) * (countZ - 1), row by row along x), index the materials
+	// b3CreateHeightFieldShape takes; 255 makes the cell a hole.
+	function( "b3CreateHeightField(heights, countX, countZ, scale, options)", +[]( val heights, int countX, int countZ, b3Vec3 scale, val options ) -> b3HeightFieldData*
 	{
 		std::vector<float> h = convertJSArrayToNumberVector<float>( heights );
+		std::vector<uint8_t> materialIndices;
 		float mn = h.empty() ? 0.0f : h[0], mx = mn;
 		for ( float v : h ) { mn = v < mn ? v : mn; mx = v > mx ? v : mx; }
 		b3HeightFieldDef def = {};
@@ -2902,11 +2906,34 @@ EMSCRIPTEN_BINDINGS( box3d )
 		def.countZ = countZ;
 		def.globalMinimumHeight = mn;
 		def.globalMaximumHeight = mx;
+		if ( !options.isUndefined() && !options.isNull() )
+		{
+			val given = options["materialIndices"];
+			if ( !given.isUndefined() && !given.isNull() )
+			{
+				materialIndices = convertJSArrayToNumberVector<uint8_t>( given );
+				def.materialIndices = materialIndices.data();
+			}
+		}
 		return b3CreateHeightField( &def );
 	}, allow_raw_pointers() );
 	function( "b3DestroyHeightField(heightField)", &b3DestroyHeightField, allow_raw_pointers() );
-	function( "b3CreateHeightFieldShape(bodyId, shapeDef, heightField)",
-		+[]( b3BodyId bodyId, b3ShapeDef def, b3HeightFieldData* hf ) { return b3CreateHeightFieldShape( bodyId, &def, hf ); },
+	// materials (the facade lets them be omitted): the surface of each material index the height
+	// field's cells carry. Without them every cell has shapeDef.baseMaterial.
+	function( "b3CreateHeightFieldShape(bodyId, shapeDef, heightField, materials)",
+		+[]( b3BodyId bodyId, b3ShapeDef def, b3HeightFieldData* hf, val materials )
+		{
+			std::vector<b3SurfaceMaterial> list;
+			if ( !materials.isUndefined() && !materials.isNull() )
+			{
+				const unsigned count = materials["length"].as<unsigned>();
+				list.reserve( count );
+				for ( unsigned i = 0; i < count; ++i ) list.push_back( materials[i].as<b3SurfaceMaterial>() );
+				def.materials = list.data();
+				def.materialCount = (int)count;
+			}
+			return b3CreateHeightFieldShape( bodyId, &def, hf );
+		},
 		allow_raw_pointers() );
 	function( "b3CreateGrid(rowCount, columnCount, scale, makeHoles)", +[]( int rowCount, int columnCount, b3Vec3 scale, bool makeHoles )
 		{ return b3CreateGrid( rowCount, columnCount, scale, makeHoles ); }, allow_raw_pointers() );

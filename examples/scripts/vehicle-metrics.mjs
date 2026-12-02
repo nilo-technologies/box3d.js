@@ -10,15 +10,19 @@
 //   to rerun each car with the mass 3% and the tire grip 2% off each way, and --turbo <type>
 //   to fit a turbo from turboTypes in src/wheeled-vehicles.js (the rated torque stays the same),
 //   and --compound <name> to fit a tire compound from tireCompounds (the targets that follow
-//   the grip move with it)
+//   the grip move with it), and --surface <name> to run every test on a ground surface from
+//   groundSurfaces instead of asphalt (gravel, grass, snow, ice...), with the car's tires changed
+//   for it by createGroundHandling as in the examples. The targets that follow the grip move
+//   with the surface's (its friction over 0.6); the rest stay asphalt's, so a car on ice is
+//   expected to fail some of them: read those as how the car changes.
 //
 // A --file module exports `preset` ({ title, halfExtents, apply(def) }, the same shape as the
 // entries in src/wheeled-vehicles.js) and `target`
 // ({ archetype: 'sports' | 'rally' | 'super' | 'gr86' | 'ek9' | 'kart' | 'hatch', realism: 100 | 75 | 50 | 25 | 0,
 // drive: 'fwd' | 'rwd' | 'awd' }).
 //
-// Every test runs on flat ground with the default shape friction (0.6, the tire reference).
-// Exits with 1 when any check fails.
+// Every test runs on flat ground with the default shape friction (0.6, the tire reference), or
+// on the --surface given. Exits with 1 when any check fails.
 
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -37,6 +41,10 @@ const {
 	applyTireCompound,
 	createSteeringLimiter,
 	createSteeringSmoother,
+	createGroundHandling,
+	groundSurfaces,
+	groundSurfaceMaterial,
+	groundSurfaceGrip,
 } =
 	presetsModule;
 
@@ -159,7 +167,7 @@ export const realismTargets = {
 // in the examples.
 export const forgivingSlip = 25;
 
-export function targetRanges({ archetype, realism, drive, compound = 'stock' }) {
+export function targetRanges({ archetype, realism, drive, compound = 'stock', surface = 'asphalt' }) {
 	const a = archetypes[archetype];
 	// A tire compound (--compound) multiplies the tire's grip as a realism level does, so the
 	// figures that follow the grip move with it: braking, lateral g, the launch
@@ -168,7 +176,12 @@ export function targetRanges({ archetype, realism, drive, compound = 'stock' }) 
 	if (!Object.hasOwn(tireCompounds, compound)) {
 		throw new Error(`no tire compound ${compound}, pick one of ${Object.keys(tireCompounds).join(', ')}`);
 	}
-	const r = { ...level, grip: level.grip * tireCompounds[compound].grip };
+	if (!Object.hasOwn(groundSurfaces, surface)) {
+		throw new Error(`no ground surface ${surface}, pick one of ${Object.keys(groundSurfaces).join(', ')}`);
+	}
+	// A ground surface (--surface) scales every tire coefficient by its friction over 0.6
+	const surfaceGrip = groundSurfaceGrip(surface);
+	const r = { ...level, grip: level.grip * tireCompounds[compound].grip * surfaceGrip };
 	const arcade = 1 - realism / 100;
 	const [z0, z1] = a.zeroTo100[drive];
 	return {
@@ -178,7 +191,8 @@ export function targetRanges({ archetype, realism, drive, compound = 'stock' }) 
 		// the floors the old 1 - 0.2 * arcade did at the old grips (1.1 to 1.45).
 		// The upper bound is for a car that shifts in a blink; `shiftAllowance` (see check) adds
 		// what a slower gearbox spends without drive
-		zeroTo100: [z0 * r.grip ** -0.6, z1],
+		// On a slippery surface the launch is held back by the grip, so the ceiling rises with it too
+		zeroTo100: [z0 * r.grip ** -0.6, z1 / Math.min(surfaceGrip, 1)],
 		// Downforce loads the tires and adds rolling resistance
 		topSpeed: [a.topSpeed[0] * (1 - 0.05 * arcade), a.topSpeed[1]],
 		braking: [a.braking[0] / r.grip / 1.05, a.braking[1] / r.grip],
@@ -202,6 +216,14 @@ const dt = 1 / 60;
 const kmh = 3.6;
 const toDeg = 180 / Math.PI;
 const GROUND = 2000;
+/** The ground surface every test runs on (--surface): null is the default shape material */
+let groundSurface = null;
+/** A shape def for the ground: the surface's material, or the default */
+function groundShapeDef() {
+	const def = b3.b3DefaultShapeDef();
+	if (groundSurface) def.baseMaterial = groundSurfaceMaterial(b3, groundSurface);
+	return def;
+}
 
 const pos = [0, 0, 0];
 const rot = [0, 0, 0, 1];
@@ -228,7 +250,7 @@ function createWorld() {
 	const groundDef = b3.b3DefaultBodyDef();
 	groundDef.position = [0, -1, 0];
 	const ground = b3.b3CreateBody(world, groundDef);
-	b3.b3CreateBoxShape(ground, b3.b3DefaultShapeDef(), GROUND, 1, GROUND);
+	b3.b3CreateBoxShape(ground, groundShapeDef(), GROUND, 1, GROUND);
 	return world;
 }
 
@@ -245,7 +267,9 @@ function createCar(world, preset, position, rotation = [0, 0, 0, 1]) {
 	// Every test starts on tires at their best temperature, as a road test is run on warm
 	// tires: the targets are for the car's figures, not for its first corner on cold tires
 	presetsModule.warmWheeledVehicleTires(b3, vehicle);
-	return { world, vehicle, chassis, def };
+	// On a --surface the tires change for it, as in the examples
+	const ground = groundSurface ? createGroundHandling(b3, vehicle, { wheels: def.wheels.slice(0, def.wheelCount) }) : null;
+	return { world, vehicle, chassis, def, ground };
 }
 
 // Chassis pose helpers. The car's forward is +z and up is +y in chassis space.
@@ -285,6 +309,7 @@ const input = (forward = 0, brake = 0, steer = 0, handbrake = 0) => ({
 
 function step(car, count = 1) {
 	for (let i = 0; i < count; i++) {
+		car.ground?.update();
 		b3.b3World_Step(car.world, dt, 4);
 		// Wrap the car back along z so long runs stay on the ground box
 		b3.b3Body_GetTransform(pos, rot, car.chassis);
@@ -741,7 +766,7 @@ function roughRun(preset, startX, startZ, phase) {
 	const field = b3.b3CreateHeightField(heights, count, count, [cell, 1, cell]);
 	const groundDef = b3.b3DefaultBodyDef();
 	groundDef.position = [-half, 0, -half];
-	b3.b3CreateHeightFieldShape(b3.b3CreateBody(world, groundDef), b3.b3DefaultShapeDef(), field);
+	b3.b3CreateHeightFieldShape(b3.b3CreateBody(world, groundDef), groundShapeDef(), field);
 	const car = createCar(world, preset, [startX, 1.6, -half + 30 + startZ]);
 	step(car, 60);
 	let minUp = 1;
@@ -916,6 +941,12 @@ function parseArgs(argv) {
 		else if (a === '--compound') {
 			args.compound = argv[++i];
 			if (!args.compound || args.compound.startsWith('--')) throw new Error('--compound needs a name');
+		} else if (a === '--surface') {
+			args.surface = argv[++i];
+			if (!args.surface || args.surface.startsWith('--')) throw new Error('--surface needs a name');
+			if (!Object.hasOwn(groundSurfaces, args.surface)) {
+				throw new Error(`no ground surface ${args.surface}, pick one of ${Object.keys(groundSurfaces).join(', ')}`);
+			}
 		} else if (a === '--turbo') {
 			args.turbo = argv[++i];
 			if (!args.turbo || args.turbo.startsWith('--')) throw new Error('--turbo needs a type');
@@ -954,7 +985,7 @@ if (isMain) {
 		jobs.push({ name: path.basename(args.file), preset: mod.preset, target });
 	}
 	if (jobs.length === 0) {
-		console.error('usage: vehicle-metrics.mjs --preset <name> | --car <sports|rally|super|gr86|ek9|kart> | --all | --file <module> [--json] [--quick] [--perturb] [--turbo <type>] [--compound <name>]');
+		console.error('usage: vehicle-metrics.mjs --preset <name> | --car <sports|rally|super|gr86|ek9|kart> | --all | --file <module> [--json] [--quick] [--perturb] [--turbo <type>] [--compound <name>] [--surface <name>]');
 		process.exit(2);
 	}
 
@@ -981,6 +1012,15 @@ if (isMain) {
 			job.name = `${job.name} ${args.compound}`;
 			job.target = { ...job.target, compound: args.compound };
 			job.preset = { ...job.preset, apply: (d) => applyTireCompound(apply(d), args.compound) };
+		}
+	}
+
+	// --surface: every test on that ground, the targets that follow the grip moved with it
+	if (args.surface) {
+		groundSurface = args.surface;
+		for (const job of jobs) {
+			job.name = `${job.name} on ${args.surface}`;
+			job.target = { ...job.target, surface: args.surface };
 		}
 	}
 

@@ -4,7 +4,11 @@
 // (carTurbos): the sports car, the rally car and the supercar each have one by default, so the
 // showcase plays the turbo whistle, blow-off and stutter, and the GR86 has none.
 
-import type { Box3DModule, b3WheeledVehicleId } from 'box3d.js';
+import type {
+	Box3DModule,
+	b3WheeledVehicleId,
+	b3WheeledVehicleWheelDef,
+} from 'box3d.js';
 import {
 	drivetrainLayers,
 	realismLevels,
@@ -26,8 +30,15 @@ export type ShowcaseHost = {
 	gui: GUI;
 	b3: Box3DModule;
 	terrain: WheeledVehicleTerrain;
-	/** The car being driven */
-	current(): { name: WheeledVehiclePresetName; vehicle: b3WheeledVehicleId };
+	/**
+	 * The car being driven. Its ground handling has the car's own wheels, which the vehicle only
+	 * has on asphalt.
+	 */
+	current(): {
+		name: WheeledVehiclePresetName;
+		vehicle: b3WheeledVehicleId;
+		ground?: { getWheel(index: number): b3WheeledVehicleWheelDef };
+	};
 	/** Replace the car with another preset, turbo or tire compound where it stands */
 	swap(
 		name: WheeledVehiclePresetName,
@@ -156,15 +167,21 @@ function describeRealism(
 	return parts.join(', ');
 }
 
-/** Every live setting of a vehicle as plain JSON, enums by name and 64 bit ids as strings */
+/**
+ * Every live setting of a vehicle as plain JSON, enums by name and 64 bit ids as strings. The
+ * wheels come from `getWheel` when given: a car whose tires follow the ground has the car's own
+ * there, and the vehicle's changed for the surface under each wheel.
+ */
 export function vehicleSettingsJson(
 	b3: Box3DModule,
 	vehicle: b3WheeledVehicleId,
 	name: string,
+	getWheel: (index: number) => b3WheeledVehicleWheelDef = (i) =>
+		b3.b3WheeledVehicle_GetWheel(vehicle, i),
 ): string {
 	const wheels = [];
 	for (let i = 0; i < b3.b3WheeledVehicle_GetWheelCount(vehicle); i++) {
-		wheels.push(b3.b3WheeledVehicle_GetWheel(vehicle, i));
+		wheels.push(getWheel(i));
 	}
 	const enums: Record<string, Record<string, { value: number }>> = {
 		mode: b3.b3WheeledVehicleTransmissionMode,
@@ -240,10 +257,11 @@ export function addShowcase(host: ShowcaseHost): void {
 		compound: showcaseStart().compound,
 		terrain: host.terrain,
 		copy: async () => {
-			const { name, vehicle } = host.current();
-			const ok = await copyText(vehicleSettingsJson(b3, vehicle, name));
+			const { name, vehicle, ground } = host.current();
+			const json = vehicleSettingsJson(b3, vehicle, name, ground?.getWheel);
+			const ok = await copyText(json);
 			toast(ok ? `Copied ${name} settings` : 'Copy failed, see the console');
-			if (!ok) console.log(vehicleSettingsJson(b3, vehicle, name));
+			if (!ok) console.log(json);
 		},
 		// The URL holds the preset and every panel setting changed from it
 		link: async () => {

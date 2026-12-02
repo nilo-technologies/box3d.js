@@ -22,7 +22,7 @@ import { pathToFileURL } from 'node:url';
 
 const root = new URL('../../', import.meta.url);
 const { default: Box3D } = await import(new URL('dist/box3d.mjs', root).href);
-const { wheeledVehiclePresets, createWheeledVehicleChassis, wheeledVehicleBodyShape } = await import(
+const { wheeledVehiclePresets, createWheeledVehicleChassis, wheeledVehicleBodyShape, createGroundHandling, groundSurfaceMaterial } = await import(
 	new URL('src/wheeled-vehicles.js', root).href
 );
 const { buildCity, createCityBodies, createCityTraffic } = await import(
@@ -65,8 +65,9 @@ export function driveCity(options = {}) {
 	const worldDef = api.b3DefaultWorldDef();
 	worldDef.gravity = [0, -9.81, 0];
 	const world = api.b3CreateWorld(worldDef);
-	createCityBodies(api, world, city);
-	const cityTraffic = createCityTraffic(api, world, city, wheeledVehiclePresets, { ...traffic, createChassis: createWheeledVehicleChassis });
+	// The ground surfaces and the tires that follow them, as in the examples
+	createCityBodies(api, world, city, { surfaceMaterial: groundSurfaceMaterial });
+	const cityTraffic = createCityTraffic(api, world, city, wheeledVehiclePresets, { ...traffic, createChassis: createWheeledVehicleChassis, createGroundHandling });
 	const cars = cityTraffic.cars;
 	const drivers = cars.filter((car) => !car.parked);
 	const parked = cars.filter((car) => car.parked);
@@ -220,8 +221,9 @@ export function ramParkedCar(options = {}) {
 	const worldDef = api.b3DefaultWorldDef();
 	worldDef.gravity = [0, -9.81, 0];
 	const world = api.b3CreateWorld(worldDef);
-	createCityBodies(api, world, city);
-	const { cars } = createCityTraffic(api, world, city, wheeledVehiclePresets, { moving: 0, lot: 0, createChassis: createWheeledVehicleChassis });
+	// The ground surfaces and the tires that follow them, as in the examples
+	createCityBodies(api, world, city, { surfaceMaterial: groundSurfaceMaterial });
+	const { cars } = createCityTraffic(api, world, city, wheeledVehiclePresets, { moving: 0, lot: 0, createChassis: createWheeledVehicleChassis, createGroundHandling });
 	// The first parked car with nothing across the street from it, where the other car starts:
 	// `run` metres to the car's left, facing it
 	let target = null;

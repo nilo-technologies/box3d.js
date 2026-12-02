@@ -701,6 +701,23 @@ function checkMeshOptions( indices, options )
 	}
 }
 
+// b3CreateHeightField's material indices must hold one byte for each grid cell, as the binding
+// reads them into a Uint8Array. 255 is a hole.
+function checkHeightFieldOptions( countX, countZ, options )
+{
+	if ( options === undefined || options === null ) return;
+	const values = options.materialIndices;
+	if ( values === undefined || values === null ) return;
+	const cellCount = Math.max( countX - 1, 0 ) * Math.max( countZ - 1, 0 );
+	if ( values.length !== cellCount ) throw new RangeError( `b3CreateHeightField: materialIndices holds ${values.length} values for ${cellCount} cells` );
+	if ( values instanceof Uint8Array ) return;
+	for ( let i = 0; i < cellCount; i++ )
+	{
+		const value = values[ i ];
+		if ( !( Number.isInteger( value ) && value >= 0 && value <= 255 ) ) throw new RangeError( `b3CreateHeightField: materialIndices[${i}] is ${value}, not a whole number from 0 to 255` );
+	}
+}
+
 // Promise of the packed decomposition (or, with `sweep`, of b3SweepConvexDecomposition's result), computed off the
 // calling thread in ST browsers.
 function decomposeOffThread( positions, indices, options, sweep = false )
@@ -1538,6 +1555,15 @@ if ( typeof ENVIRONMENT_IS_PTHREAD === 'undefined' || !ENVIRONMENT_IS_PTHREAD )
 		return rawCreateMesh( positions, indices, options );
 	};
 	Module.b3CreateMeshShape = ( bodyId, shapeDef, mesh, scale, materials ) => rawCreateMeshShape( bodyId, shapeDef, mesh, scale, materials );
+	// The same for height fields: the options and the shape's materials may be omitted.
+	const rawCreateHeightField = Module.b3CreateHeightField;
+	const rawCreateHeightFieldShape = Module.b3CreateHeightFieldShape;
+	Module.b3CreateHeightField = ( heights, countX, countZ, scale, options ) =>
+	{
+		checkHeightFieldOptions( countX, countZ, options );
+		return rawCreateHeightField( heights, countX, countZ, scale, options );
+	};
+	Module.b3CreateHeightFieldShape = ( bodyId, shapeDef, heightField, materials ) => rawCreateHeightFieldShape( bodyId, shapeDef, heightField, materials );
 	Module.b3Shape_GetMeshSurfaceMaterial = ( shapeId, index ) =>
 	{
 		const count = Module.b3Shape_GetMeshMaterialCount( shapeId );

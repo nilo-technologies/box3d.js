@@ -3,6 +3,7 @@ import type {
 	b3BodyId,
 	b3ShapeDef,
 	b3ShapeId,
+	b3SurfaceMaterial,
 	b3Vec3,
 	b3WheeledVehicleDef,
 	b3WheeledVehicleId,
@@ -444,7 +445,7 @@ export function createPresetWheeledVehicleDef(
 export type WheeledVehicleSteeringLimiter = (
 	chassis: b3BodyId,
 	steering: b3WheeledVehicleSteering,
-	wheels: b3WheeledVehicleWheelDef[],
+	wheels: readonly b3WheeledVehicleWheelDef[],
 	steer: number,
 	/** Brake input, 0 to 1. While braking the cap moves to brakingPeakScale. */
 	braking?: number,
@@ -598,3 +599,104 @@ export function createAirLeveling(
  * grip until it warms up.
  */
 export function warmWheeledVehicleTires(b3: Box3DModule, vehicle: b3WheeledVehicleId): void;
+
+/** The ground friction the tire coefficients hold on: the engine's B3_VEHICLE_REFERENCE_FRICTION (0.6) */
+export const groundReferenceFriction: number;
+
+export type WheeledVehicleGroundSurfaceName =
+	| 'asphalt'
+	| 'concrete'
+	| 'wetAsphalt'
+	| 'dirt'
+	| 'gravel'
+	| 'grass'
+	| 'sand'
+	| 'snow'
+	| 'ice';
+
+/**
+ * A ground surface: the friction for the ground shape's material, and changes to the car's own
+ * tire while a wheel stands on it, so a surface fits any car
+ */
+export interface WheeledVehicleGroundSurface {
+	title: string;
+	blurb: string;
+	/** Tags the surface's material, so the vehicle can tell which surface a wheel stands on */
+	userMaterialId: bigint;
+	/** The ground shape's friction. The engine scales every tire coefficient by friction / 0.6. */
+	friction: number;
+	/** Multiplies the tire's longitudinalPeakSlip and longitudinalSlideSlip */
+	slip: number;
+	/** Multiplies the tire's lateralPeakAngle and lateralSlideAngle */
+	slipAngle: number;
+	/** The share of the drop from peak to sliding grip that is left: 1 as on the tire, 0 none, above 1 more */
+	falloff: number;
+	/** Added to the tire's rollingResistance */
+	rollingResistance: number;
+	/** Multiplies the tire's slideSpeedGrip (the engine caps it at 2) */
+	slideSpeedGrip: number;
+	/** A tint for drawing the ground */
+	color: number;
+}
+
+/** Ground surfaces from dry asphalt (the grip the cars are tuned on) to ice, with userMaterialIds 1 to 9 */
+export const groundSurfaces: Record<WheeledVehicleGroundSurfaceName, WheeledVehicleGroundSurface>;
+
+/**
+ * The surface material of a ground surface, for a shape def's `baseMaterial` or the materials of a
+ * mesh or height field shape: its friction and userMaterialId on top of `base`
+ * (b3DefaultSurfaceMaterial() when left out). Throws on a name that is not in groundSurfaces.
+ */
+export function groundSurfaceMaterial(
+	b3: Box3DModule,
+	surface: WheeledVehicleGroundSurfaceName | WheeledVehicleGroundSurface,
+	base?: b3SurfaceMaterial,
+): b3SurfaceMaterial;
+
+/** The grip of a tire on a ground surface against asphalt: its friction over 0.6 */
+export function groundSurfaceGrip(surface: WheeledVehicleGroundSurfaceName | WheeledVehicleGroundSurface): number;
+
+/**
+ * Changes a wheel def's tire for a ground surface in place and returns it: the slips where it
+ * peaks and slides, the grip left when it slides, its rolling resistance and its slide speed grip.
+ * The grip itself is left to the ground's friction, which the engine applies.
+ */
+export function applyGroundSurface(
+	wheel: b3WheeledVehicleWheelDef,
+	surface: WheeledVehicleGroundSurfaceName | WheeledVehicleGroundSurface,
+): b3WheeledVehicleWheelDef;
+
+export interface WheeledVehicleGroundHandling {
+	/**
+	 * Call before every world step. A wheel that stands on another surface than before (by the
+	 * userMaterialId of its ground) gets the car's own tire changed for it; a wheel in the air keeps
+	 * the surface it left, and a sleeping car is left alone. Returns whether a wheel changed.
+	 */
+	update(): boolean;
+	/** The wheel defs on the vehicle now, the car's own changed for the surface under each */
+	readonly wheels: readonly b3WheeledVehicleWheelDef[];
+	/** The name of the surface under each wheel, null before it has touched one or on unknown ground */
+	readonly surfaces: readonly (string | null)[];
+	/** A copy of the car's own wheel def, before any surface */
+	getWheel(index: number): b3WheeledVehicleWheelDef;
+	/** Changes the car's own wheel def, and puts it on the vehicle with the surface under it */
+	setWheel(index: number, wheel: b3WheeledVehicleWheelDef): void;
+	/** Frees the state buffer it reads the wheels with */
+	destroy(): void;
+}
+
+/**
+ * Gives a vehicle the handling of the ground under each wheel, see WheeledVehicleGroundHandling.
+ * The car's own wheels are read from the vehicle when this is made, or taken from `wheels`.
+ * `surfaces` is the table to look surfaces up in by userMaterialId (groundSurfaces by default),
+ * and `fallback` the surface for ground in none of them (null, the default: the car's own tire).
+ */
+export function createGroundHandling(
+	b3: Box3DModule,
+	vehicle: b3WheeledVehicleId,
+	options?: {
+		wheels?: readonly b3WheeledVehicleWheelDef[];
+		surfaces?: Record<string, WheeledVehicleGroundSurface>;
+		fallback?: WheeledVehicleGroundSurfaceName | WheeledVehicleGroundSurface | null;
+	},
+): WheeledVehicleGroundHandling;

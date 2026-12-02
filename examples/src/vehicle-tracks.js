@@ -12,6 +12,12 @@
 // straight bump section, so their shape is exact rather than limited by the height field's grid.
 // Where the ground beside the road drops away or rises into a bank, as between the legs of a
 // mountain pass, a track with `rails` gets guardrails: thin walls along the road edge.
+//
+// Each track has a ground surface for its road (`surface`) and one for the land beside it
+// (`verge`), names from groundSurfaces in box3d.js/wheeled-vehicles: the paved tracks are asphalt
+// with grass beside them, the stage is gravel with grass beside it. The height field carries a
+// material per cell, so a car that runs wide drives on grass, and createRaceTrackBodies gives the
+// road, the bumps and the land their materials.
 
 import { mountainPoints } from './vehicle-track-mountain.js';
 
@@ -62,6 +68,7 @@ export const raceTracks = {
 	circuit: {
 		title: 'Race circuit',
 		surface: 'asphalt',
+		verge: 'grass',
 		width: 12,
 		shoulder: 10,
 		hills: 3,
@@ -139,6 +146,7 @@ export const raceTracks = {
 	stage: {
 		title: 'Off-road stage',
 		surface: 'gravel',
+		verge: 'grass',
 		width: 8,
 		shoulder: 8,
 		hills: 7,
@@ -208,6 +216,7 @@ function mountainPass(title, reverse) {
 	return {
 		title,
 		surface: 'asphalt',
+		verge: 'grass',
 		width: 9,
 		shoulder: 8,
 		hills: 3,
@@ -618,6 +627,8 @@ export function buildRaceTrack(name) {
 		return 1 - smoothstep(0, 5, outside);
 	};
 	const heights = new Array(countX * countZ);
+	// Each height's distance to the centreline, for the cells' ground surfaces below
+	const distances = new Float32Array(countX * countZ);
 	for (let iz = 0; iz < countZ; iz++) {
 		for (let ix = 0; ix < countX; ix++) {
 			const x = x0 + ix * cell;
@@ -625,6 +636,7 @@ export function buildRaceTrack(name) {
 			const base = baseAt(x, z);
 			const road = roadAt(x, z);
 			const d = road ? road.distance : Number.POSITIVE_INFINITY;
+			distances[iz * countX + ix] = d;
 			const away = smoothstep(
 				verge + def.shoulder,
 				verge + def.shoulder + 30,
@@ -648,6 +660,30 @@ export function buildRaceTrack(name) {
 			const edge = Math.min(ix, iz, countX - 1 - ix, countZ - 1 - iz) * cell;
 			h += 12 * (1 - smoothstep(0, 30, edge));
 			heights[iz * countX + ix] = h;
+		}
+	}
+
+	// The ground surface of each height field cell, by how far its centre is from the centreline
+	// (the mean of its corners'): 1 (the road's surface) on the road, 0 (the verge's) beyond. An
+	// unpaved road's loose surface reaches a metre past the edge lines; on a paved track the road
+	// mesh lies over its cells.
+	const roadReach = def.road ? half : half + 1;
+	/** The ground surface at (x, z): the road's or the verge's */
+	function surfaceAt(x, z) {
+		const road = roadAt(x, z);
+		return road && road.distance <= roadReach ? def.surface : def.verge;
+	}
+	const cellSurfaces = new Uint8Array((countX - 1) * (countZ - 1));
+	for (let iz = 0; iz < countZ - 1; iz++) {
+		for (let ix = 0; ix < countX - 1; ix++) {
+			const i = iz * countX + ix;
+			const d =
+				(distances[i] +
+					distances[i + 1] +
+					distances[i + countX] +
+					distances[i + countX + 1]) /
+				4;
+			cellSurfaces[iz * (countX - 1) + ix] = d <= roadReach ? 1 : 0;
 		}
 	}
 
@@ -887,13 +923,22 @@ export function buildRaceTrack(name) {
 		name,
 		title: def.title,
 		surface: def.surface,
+		verge: def.verge,
 		width: def.width,
 		closed,
 		length,
 		centerline,
 		racingLine,
 		bumpSection: hasBumps ? { from: bumpStart, to: bumpEnd } : null,
-		field: { heights, countX, countZ, cell, origin: [x0, z0] },
+		field: {
+			heights,
+			countX,
+			countZ,
+			cell,
+			origin: [x0, z0],
+			materialIndices: cellSurfaces,
+			surfaces: [def.verge, def.surface],
+		},
 		road: roadMesh,
 		bumps,
 		rails,
@@ -903,6 +948,7 @@ export function buildRaceTrack(name) {
 			: pose(centerline[count - 1 - Math.round(def.run.finish)]),
 		roadAt,
 		groundAt,
+		surfaceAt,
 	};
 }
 
@@ -1015,18 +1061,40 @@ export function racingLineSpeeds(track, car, pace = 0.9) {
  * Creates the track's static bodies: the terrain height field, the road mesh (on a paved track)
  * and the bump hulls. The height field and mesh data outlive the world: free them with
  * `b3DestroyHeightField(field)` and `b3DestroyMesh(mesh)` after destroying it.
+ *
+ * Pass groundSurfaceMaterial from box3d.js/wheeled-vehicles as `surfaceMaterial`, so the road,
+ * the bumps and the land beside the road get the friction and the userMaterialId of their ground
+ * surface (see createGroundHandling there). Left out, everything has the default material.
  */
-export function createRaceTrackBodies(b3, world, track) {
-	const { heights, countX, countZ, cell, origin } = track.field;
-	const field = b3.b3CreateHeightField(heights, countX, countZ, [
-		cell,
-		1,
-		cell,
-	]);
+export function createRaceTrackBodies(b3, world, track, options = {}) {
+	const { heights, countX, countZ, cell, origin, materialIndices, surfaces } =
+		track.field;
+	const { surfaceMaterial } = options;
+	const material = (name) =>
+		surfaceMaterial
+			? surfaceMaterial(b3, name)
+			: b3.b3DefaultShapeDef().baseMaterial;
+	const surfaceDef = (name) => {
+		const def = b3.b3DefaultShapeDef();
+		def.baseMaterial = material(name);
+		return def;
+	};
+	const field = b3.b3CreateHeightField(
+		heights,
+		countX,
+		countZ,
+		[cell, 1, cell],
+		{ materialIndices },
+	);
 	const groundDef = b3.b3DefaultBodyDef();
 	groundDef.position = [origin[0], 0, origin[1]];
 	const ground = b3.b3CreateBody(world, groundDef);
-	b3.b3CreateHeightFieldShape(ground, b3.b3DefaultShapeDef(), field);
+	b3.b3CreateHeightFieldShape(
+		ground,
+		surfaceDef(track.verge),
+		field,
+		surfaces.map(material),
+	);
 	let road = null;
 	let mesh = null;
 	if (track.road) {
@@ -1041,7 +1109,7 @@ export function createRaceTrackBodies(b3, world, track) {
 		);
 		road = b3.b3CreateBody(world, b3.b3DefaultBodyDef());
 		// Flush on the surface, so the wheels sit where the road is drawn
-		const shapeDef = b3.b3DefaultShapeDef();
+		const shapeDef = surfaceDef(track.surface);
 		shapeDef.meshRestOffset = 0;
 		b3.b3CreateMeshShape(road, shapeDef, mesh, [1, 1, 1]);
 	}
@@ -1053,7 +1121,7 @@ export function createRaceTrackBodies(b3, world, track) {
 		def.rotation = [0, s, 0, Math.cos(bump.yaw / 2)];
 		const body = b3.b3CreateBody(world, def);
 		const hull = b3.b3CreateHull(bump.points);
-		b3.b3CreateHullShape(body, b3.b3DefaultShapeDef(), hull);
+		b3.b3CreateHullShape(body, surfaceDef(track.surface), hull);
 		b3.b3DestroyHull(hull);
 		bumpBodies.push(body);
 	}

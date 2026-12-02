@@ -337,12 +337,26 @@ export function formatBoost(boost: number, fullBoost: number): string {
 	return `${(share * 100).toFixed(0)}% (${(boost * 1.013).toFixed(2)} bar)`;
 }
 
+/**
+ * How the panel reads and writes a wheel. By default straight from the vehicle; a car whose tires
+ * follow the ground (createGroundHandling in box3d.js/wheeled-vehicles) passes its getWheel and
+ * setWheel, so the panel edits the car's own wheels and the ground's changes stay on top.
+ */
+export type WheeledVehicleWheelAccess = {
+	getWheel(index: number): b3WheeledVehicleWheelDef;
+	setWheel(index: number, wheel: b3WheeledVehicleWheelDef): void;
+};
+
 export function createWheeledVehicleSettings(
 	gui: GUI,
 	b3: Box3DModule,
 	vehicle: b3WheeledVehicleId,
 	defaults: b3WheeledVehicleDef,
 	stateBuffer: WheeledVehicleStateBuffer,
+	wheelAccess: WheeledVehicleWheelAccess = {
+		getWheel: (i) => b3.b3WheeledVehicle_GetWheel(vehicle, i),
+		setWheel: (i, wheel) => b3.b3WheeledVehicle_SetWheel(vehicle, i, wheel),
+	},
 ): WheeledVehicleSettings {
 	const root = gui.addFolder('Vehicle');
 	const wheelCount = b3.b3WheeledVehicle_GetWheelCount(vehicle);
@@ -362,8 +376,7 @@ export function createWheeledVehicleSettings(
 	const assists: b3WheeledVehicleAssists =
 		b3.b3WheeledVehicle_GetAssists(vehicle);
 	const wheels: b3WheeledVehicleWheelDef[] = [];
-	for (let i = 0; i < wheelCount; i++)
-		wheels.push(b3.b3WheeledVehicle_GetWheel(vehicle, i));
+	for (let i = 0; i < wheelCount; i++) wheels.push(wheelAccess.getWheel(i));
 
 	const applyChassis = () => b3.b3WheeledVehicle_SetChassis(vehicle, chassis);
 	const applyEngine = () => b3.b3WheeledVehicle_SetEngine(vehicle, engine);
@@ -396,7 +409,7 @@ export function createWheeledVehicleSettings(
 				set: (value: never) => {
 					for (let i = first; i < first + count; i++) {
 						field.set(wheels[i], value);
-						b3.b3WheeledVehicle_SetWheel(vehicle, i, wheels[i]);
+						wheelAccess.setWheel(i, wheels[i]);
 					}
 				},
 				enumerable: true,
@@ -1106,10 +1119,7 @@ export function createWheeledVehicleSettings(
 		for (let i = 0; i < wheelCount; i++) {
 			copyInto(
 				wheels[i] as unknown as Record<string, unknown>,
-				b3.b3WheeledVehicle_GetWheel(vehicle, i) as unknown as Record<
-					string,
-					unknown
-				>,
+				wheelAccess.getWheel(i) as unknown as Record<string, unknown>,
 			);
 		}
 		for (const c of root.controllersRecursive()) c.updateDisplay();
@@ -1126,7 +1136,7 @@ export function createWheeledVehicleSettings(
 				wheels[i] as unknown as Record<string, unknown>,
 				defaults.wheels[i] as unknown as Record<string, unknown>,
 			);
-			b3.b3WheeledVehicle_SetWheel(vehicle, i, wheels[i]);
+			wheelAccess.setWheel(i, wheels[i]);
 		}
 		applyChassis();
 		applyEngine();
