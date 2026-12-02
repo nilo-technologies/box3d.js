@@ -295,7 +295,7 @@ const controllerTips: Record<string, Record<string, string>> = {
 		yawAccelerationLimit:
 			'Steering aid: the most the yaw rate may change in a second (rad/s²). Unlike yaw damping it never pulls a rotation back, so a swing from lock to lock or a pendulum turn keeps its momentum; the car only rotates more gradually. 0 is off.',
 		yawAccelerationLimitSpeed:
-			'The speed above which the yaw acceleration limit holds in full (m/s). Below it the limit grows with the square of the shortfall.',
+			'The speed above which the yaw acceleration limit holds in full (m/s). Below it the limit is multiplied by (this speed / the speed)², four times as large at half of it.',
 		maxTiltAngle:
 			'Stops the car tilting further than this from upright. 0 turns it off.',
 		stickySpeed: 'Speed below which the sticky tire engages (m/s)',

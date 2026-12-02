@@ -217,7 +217,14 @@ export function driveLap(trackName, basePreset, options = {}) {
 	// overruns a corner that tightens: 300 m into the downhill the road goes from a 200 m
 	// radius to 19 m within 50 m, and cars arrived there 5 km/h too fast at full lock. Braking
 	// is planned with the tire's forward grip, not its side grip: the two need not be the same.
-	const brakeGrip = def.wheels[0].tire.longitudinalPeakFriction;
+	// With speed grip the forward grip changes with the speed too, so it is taken at the speed
+	// the car brakes down to (with speed grip below 0, the less of the two)
+	const brakeCar = {
+		grip: def.wheels[0].tire.longitudinalPeakFriction,
+		speedGrip,
+		speedGripReference: frontTire.speedGripReference,
+	};
+	const brakeGripAt = (speed) => tireGripAtSpeed(brakeCar, speed);
 	const planSpeed = Float64Array.from(cornerSpeed);
 	const radii = line.map((_, i) => pathRadius(i));
 	for (let k = track.closed ? 2 * n - 1 : n - 2; k >= 0; k--) {
@@ -230,7 +237,7 @@ export function driveLap(trackName, basePreset, options = {}) {
 		// Less to brake with downhill
 		const grade = ds > 0 ? (line[j].y - line[i].y) / ds : 0;
 		const braking = Math.max(
-			9.81 * (0.8 * pace * brakeGrip * Math.sqrt(1 - used * used) + Math.min(grade, 0)),
+			9.81 * (0.8 * pace * brakeGripAt(v) * Math.sqrt(1 - used * used) + Math.min(grade, 0)),
 			1,
 		);
 		planSpeed[i] = Math.min(planSpeed[i], Math.sqrt(v * v + 2 * braking * ds));

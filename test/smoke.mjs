@@ -2864,7 +2864,7 @@ async function vehicleScenarios( b3 )
 				assert.ok( Math.abs( drop - Math.min( levelDrop, layer.comDropLimit ?? Infinity ) ) < 1e-5, `${car} ${drive}: arcade center of mass drop (${drop.toFixed( 3 )} m)` );
 				const height = layer.wheelRadius + layer.comHeight;
 				const lever = ( 1 - arcade.assists.rollInfluence ) * ( height - drop );
-				// A car may have its own roll influence for a level (`levels`, the GR86): the lever is then that one's
+				// A car may have its own roll influence for a level (`levels`, the GR86): the lever is then computed with the car's value in place of the level's
 				const levelRoll = layer.levels?.[ 0 ]?.rollInfluence ?? level.rollInfluence;
 				assert.ok( levelDrop < height && Math.abs( lever - ( 1 - levelRoll ) * ( height - levelDrop ) ) < 1e-5, `${car} ${drive}: arcade cornering roll lever (${lever.toFixed( 3 )} m)` );
 				assert.ok( arcade.assists.rollInfluence >= levelRoll && arcade.assists.rollInfluence < 1, `${car} ${drive}: arcade roll influence` );

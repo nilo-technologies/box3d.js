@@ -199,7 +199,8 @@ export interface WheeledVehicleCar {
 	launchControl?: boolean;
 	/**
 	 * b3WheeledVehicleAssists yawAccelerationLimit: the most the yaw rate may change in a second
-	 * (rad/s^2), at every realism level. Left out: none.
+	 * (rad/s^2), at every realism level. Left out: none. The matrix's realism levels set their own and
+	 * overwrite this, so on those presets a car's own goes in its `levels`.
 	 */
 	yawAccelerationLimit?: number;
 	/** b3WheeledVehicleAssists yawAccelerationLimitSpeed: the speed above which it holds in full (m/s, default 15) */

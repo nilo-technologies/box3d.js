@@ -89,7 +89,7 @@ export const archetypes = {
 	// FWD and AWD are what-ifs with no figures to match. The FWD floor is the RWD car's.
 	gr86: {
 		title: 'Toyota GR86, six speed manual',
-		zeroTo100: { fwd: [5.9, 8.2], rwd: [6.0, 6.8], awd: [5.0, 6.5] },
+		zeroTo100: { fwd: [6.0, 8.2], rwd: [6.0, 6.8], awd: [5.0, 6.5] },
 		topSpeed: [230, 250],
 		braking: [27.5, 30.5],
 		lateralG: [1.5, 1.8],
