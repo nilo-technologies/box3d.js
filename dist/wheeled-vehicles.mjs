@@ -777,9 +777,11 @@ export const wheeledVehicleCars = {
 		// g of braking, and the game's, from its travel and those frequencies, about 1940 N.
 		front: { width: 0.215, brake: 5100, frequency: 2.39 },
 		// The rear tires peak a degree sooner than the fronts and keep more of their grip fully
-		// sliding (0.9 of it against 0.8), so the tail comes back. Spinning, they keep 0.94 of
-		// their forward grip: flat out from rest the game's car spins its wheels for two seconds
-		// and still gains speed at 0.62 g. Their side grip is 2.05 (the fronts' 1.93): the game's
+		// sliding (0.85 of it against 0.8), so the tail comes back. Spinning, they keep 0.98 of
+		// their forward grip (1.761 against the fronts' peak of 1.791, which they share): flat out
+		// from rest the game's car spins its wheels for two seconds and still gains speed at
+		// 0.62 g. Their side grip is 2.223 (the fronts' 2.093; 2.05 and 1.93 before the load
+		// sensitivity's refit, see the fronts' \`tire\`): the game's
 		// car is held by its front tires at full steering, and with the yaw damping's short memory
 		// (0.05 s) equal grip let this one's tail step out at full input from 55 km/h up, where the
 		// steering limiter then took the lock away (4.1 degrees at 85 km/h, the game's 8.9). Their load
