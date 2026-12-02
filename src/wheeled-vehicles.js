@@ -775,11 +775,16 @@ export const wheeledVehicleCars = {
 		// suspension is that much shorter at full stretch: the car stands where it stood, 0.60 m.
 		// It then has 43 and 39 mm of droop below its resting height (the game's has 48 and 44)
 		// and 125 and 129 mm of travel to the bump stops (95 to full compression in the game).
+		// Damping 0.75 (0.3): in a drive of the game's car thrown from braking to throttle and
+		// side to side, its pitch against the forward g is a second order response at 2.37 Hz
+		// with a damping ratio of 0.79, and its roll is damped harder still (1.05 to 1.23); at 0.3
+		// this car's pitch and roll overshot at a ratio of 0.37. At 0.75 its pitch is 2.40 Hz
+		// at 0.80, its roll about 0.8, and the travel per g is unchanged.
 		suspension: {
 			minLength: 0.15,
 			maxLength: 0.318,
-			compressionDamping: 0.3,
-			reboundDamping: 0.3,
+			compressionDamping: 0.75,
+			reboundDamping: 0.75,
 			bumpStopRestitution: 0.4,
 		},
 		// The game's tire, read off its telemetry. It grips harder the faster the car goes
