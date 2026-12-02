@@ -97,6 +97,15 @@ export interface WheeledVehicleTire {
 	/** b3WheeledVehicleTire speedGripReference: the speed at which half of it is left (m/s, default 10) */
 	speedGripReference?: number;
 	/**
+	 * b3WheeledVehicleTire loadSensitivity: how fast the grip per newton falls as the load rises.
+	 * Every friction value is scaled by 1 - loadSensitivity * (load / referenceLoad - 1), so moving
+	 * weight onto an axle costs it grip and the bars, springs and center of mass move the balance.
+	 * Road tires are about 0.1 to 0.25 (default 0: grip in proportion to the load)
+	 */
+	loadSensitivity?: number;
+	/** b3WheeledVehicleTire referenceLoad: the load the friction values hold at (N, default 0: the wheel's static load) */
+	referenceLoad?: number;
+	/**
 	 * b3WheeledVehicleTire temperatureGrip: the share of grip lost far from the tire's best
 	 * temperature, at 100% realism (default 0: grip does not depend on temperature). The realism
 	 * level's `tireTemperature` multiplies it.

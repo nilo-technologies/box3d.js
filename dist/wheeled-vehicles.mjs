@@ -246,6 +246,10 @@ function setTire(wheel, tire) {
 	// Grip against the car's speed: negative takes grip away at low speed. Left out, none.
 	wheel.tire.speedGrip = tire.speedGrip ?? 0;
 	wheel.tire.speedGripReference = tire.speedGripReference ?? 10;
+	// Grip per newton that falls as the load on the tire rises, so weight transfer moves the
+	// balance. Left out, none: grip in proportion to the load, as every preset has it.
+	wheel.tire.loadSensitivity = tire.loadSensitivity ?? 0;
+	wheel.tire.referenceLoad = tire.referenceLoad ?? 0;
 	// Grip that depends on the tire's temperature. Left out, the tire has none, and warms and
 	// cools as the engine's default tire does.
 	wheel.tire.temperatureGrip = tire.temperatureGrip ?? 0;
