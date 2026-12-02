@@ -777,17 +777,22 @@ export const wheeledVehicleCars = {
 		// g of braking, and the game's, from its travel and those frequencies, about 1940 N.
 		front: { width: 0.215, brake: 5100, frequency: 2.39 },
 		// The rear tires peak a degree sooner than the fronts and keep more of their grip fully
-		// sliding (0.9 of it against 0.8), so the tail comes back. Spinning, they keep 0.94 of
-		// their forward grip: flat out from rest the game's car spins its wheels for two seconds
-		// and still gains speed at 0.62 g. Their side grip is 2.05 (the fronts' 1.93): the game's
+		// sliding (0.85 of it against 0.8), so the tail comes back. Spinning, they keep 0.98 of
+		// their forward grip (1.761 against the fronts' peak of 1.791, which they share): flat out
+		// from rest the game's car spins its wheels for two seconds and still gains speed at
+		// 0.62 g. Their side grip is 2.223 (the fronts' 2.093; 2.05 and 1.93 before the load
+		// sensitivity's refit, see the fronts' \`tire\`): the game's
 		// car is held by its front tires at full steering, and with the yaw damping's short memory
 		// (0.05 s) equal grip let this one's tail step out at full input from 55 km/h up, where the
-		// steering limiter then took the lock away (4.1 degrees at 85 km/h, the game's 8.9).
+		// steering limiter then took the lock away (4.1 degrees at 85 km/h, the game's 8.9). Their load
+		// sensitivity is half the fronts' (0.05): with 0.1 on them too the keyboard driver left the
+		// pass in 5 of 20 runs (3 at 0.05, 2 with none), the tail stepping out as the
+		// weight came off it.
 		rear: {
 			width: 0.215,
 			brake: 900,
 			frequency: 2.52,
-			tire: { latPeakAngle: 6.5, latPeak: 2.05, latSlide: 1.74, longSlide: 1.72 },
+			tire: { latPeakAngle: 6.5, latPeak: 2.223, latSlide: 1.887, longSlide: 1.761, loadSensitivity: 0.05 },
 		},
 		handbrake: 1900,
 		// The springs above carry the car 6 cm higher than the 1.5 and 1.7 Hz ones did, so the
@@ -821,17 +826,25 @@ export const wheeledVehicleCars = {
 		// car corners at 73% of its best in a slide of three times that angle and more.
 		tire: {
 			peakSlip: 0.12,
-			longPeak: 1.75,
+			longPeak: 1.791,
 			slideSlip: 0.4,
-			longSlide: 1.6,
+			longSlide: 1.638,
 			latPeakAngle: 7.5,
-			latPeak: 1.93,
+			latPeak: 2.093,
 			latSlideAngle: 25,
-			latSlide: 1.54,
+			latSlide: 1.67,
 			rolling: 0.013,
 			rounding: 1,
 			speedGrip: -0.45,
 			speedGripReference: 15,
+			// Grip per newton falls as the load rises, as on a road tire (0.1; the rear tires 0.05, see
+			// `rear`), so the weight moved onto the outside and the front tires costs them grip. The
+			// friction values were raised with it (sideways 1.084 times, forward 1.024) so that the 100%
+			// car brakes and corners at 60 mph as it did: the figures in the comments above are the
+			// values before that. Round the circles at full steering the car now holds 1.19, 1.27 and
+			// 1.33 g at 33, 42 and 53 km/h, where the game's holds 1.25, 1.27 and 1.33 (1.15, 1.23 and
+			// 1.29 without it): the circles are lighter on the outside tires than a 1.7 g corner.
+			loadSensitivity: 0.1,
 			// The tire has a temperature it grips best at. The friction values above hold at
 			// 75 degrees; at 100% realism it grips 11% less at 20 degrees, where it starts, 5%
 			// less at 45, under 2% less from 60 to 90, 7% less at 110 and 11% less at 130. The

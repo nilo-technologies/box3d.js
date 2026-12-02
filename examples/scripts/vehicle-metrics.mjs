@@ -945,8 +945,11 @@ if (isMain) {
 	if (args.file) {
 		const mod = await import(pathToFileURL(path.resolve(args.file)).href);
 		const target = mod.target;
-		if (!mod.preset || !target || !archetypes[target.archetype] || !(target.realism in realismLevels) || !['fwd', 'rwd', 'awd'].includes(target.drive)) {
-			throw new Error('--file needs `preset` and `target` exports, see the header of this script');
+		// Own names only: `__proto__` or `toString` would reach past the tables
+		const archetype = target && Object.hasOwn(archetypes, target.archetype) ? archetypes[target.archetype] : null;
+		if (!mod.preset || !archetype || !Object.hasOwn(realismLevels, target.realism) || !Object.hasOwn(archetype.zeroTo100, target.drive)) {
+			const drives = archetype ? ` (${target.archetype} has targets for ${Object.keys(archetype.zeroTo100).join(', ')})` : '';
+			throw new Error(`--file needs \`preset\` and \`target\` exports, see the header of this script${drives}`);
 		}
 		jobs.push({ name: path.basename(args.file), preset: mod.preset, target });
 	}
