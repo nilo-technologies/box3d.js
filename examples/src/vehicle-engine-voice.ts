@@ -27,6 +27,7 @@ export const carEngines: Record<
 	super: { cylinders: 8, voice: 'flatplaneV8' },
 	gr86: { cylinders: 4, voice: 'boxer4' },
 	ek9: { cylinders: 4, voice: 'inline4' },
+	impreza: { cylinders: 4, voice: 'boxer4' },
 	// A single cylinder two stroke fires once a turn, as a twin four stroke does, which is what
 	// the count is for. There is no one or two cylinder voice: `inline4` is the nearest, and it
 	// fires twice a turn, so the kart's own voice sits an octave above the classic synth.

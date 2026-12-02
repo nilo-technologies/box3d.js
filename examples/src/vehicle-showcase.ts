@@ -80,7 +80,8 @@ const terrains: WheeledVehicleTerrain[] = [
 /**
  * The turbo each car gets unless another is picked, so the showcase plays the turbo sound. The
  * presets pass vehicle-metrics.mjs with these (--car <car> --turbo <type>). The engines of the
- * GR86, the Civic Type R and the kart have no turbo, so they get none.
+ * GR86, the Civic Type R and the kart have no turbo, so they get none. The Impreza has one, but its
+ * torque curve is the boosted engine's as it was measured, so it gets none on top.
  */
 export const carTurbos: Record<WheeledVehicleCarName, WheeledVehicleTurboName> =
 	{
@@ -89,6 +90,7 @@ export const carTurbos: Record<WheeledVehicleCarName, WheeledVehicleTurboName> =
 		super: 'parallel',
 		gr86: 'none',
 		ek9: 'none',
+		impreza: 'none',
 		kart: 'none',
 	};
 
@@ -272,7 +274,7 @@ export function addShowcase(host: ShowcaseHost): void {
 
 	const carController = folder
 		.add(params, 'model', carOptions)
-		.name('car (1-9, 0, -)')
+		.name('car (1-9, 0, -, =)')
 		.onChange(apply);
 	const realismController = folder
 		.add(params, 'realism', realismOptions)
@@ -344,7 +346,7 @@ export function addShowcase(host: ShowcaseHost): void {
 				(params.compound === 'stock'
 					? ''
 					: ` ${tireCompounds[params.compound].title}: ${tireCompounds[params.compound].blurb}`),
-			`<br>1-9, 0, - ${showcaseModels.map((m) => m.title).join(', ')} · [ ] less or more realistic · Y turbo`,
+			`<br>1-9, 0, -, = ${showcaseModels.map((m) => m.title).join(', ')} · [ ] less or more realistic · Y turbo`,
 		);
 	}
 
@@ -380,9 +382,12 @@ export function addShowcase(host: ShowcaseHost): void {
 		params.realism = next;
 		apply();
 	};
-	// 1 to 9, then 0, then the minus key pick the cars in menu order
-	showcaseModels.slice(0, 11).forEach((m, i) => {
-		host.onPress.set(i < 10 ? `Digit${(i + 1) % 10}` : 'Minus', setModel(m.key));
+	// 1 to 9, then 0, then the minus and equals keys pick the cars in menu order
+	showcaseModels.slice(0, 12).forEach((m, i) => {
+		host.onPress.set(
+			i < 10 ? `Digit${(i + 1) % 10}` : i === 10 ? 'Minus' : 'Equal',
+			setModel(m.key),
+		);
 	});
 	// [ moves toward arcade, ] toward realistic
 	host.onPress.set('BracketLeft', stepRealism(1));

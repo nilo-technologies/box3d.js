@@ -4,7 +4,7 @@
 //
 //   node examples/scripts/vehicle-metrics.mjs --preset rally-50-awd
 //   node examples/scripts/vehicle-metrics.mjs --car super            all 10 supercar presets
-//   node examples/scripts/vehicle-metrics.mjs --all                  all 55 matrix presets (sports, rally, super, gr86, ek9 and kart)
+//   node examples/scripts/vehicle-metrics.mjs --all                  all 60 matrix presets (sports, rally, super, gr86, ek9, impreza and kart)
 //   node examples/scripts/vehicle-metrics.mjs --file my-car.mjs      a preset module (see below)
 //   add --json for machine readable output, --quick to skip the top speed run, --perturb
 //   to rerun each car with the mass 3% and the tire grip 2% off each way, and --turbo <type>
@@ -14,7 +14,7 @@
 //
 // A --file module exports `preset` ({ title, halfExtents, apply(def) }, the same shape as the
 // entries in src/wheeled-vehicles.js) and `target`
-// ({ archetype: 'sports' | 'rally' | 'super' | 'gr86' | 'ek9' | 'kart' | 'hatch', realism: 100 | 75 | 50 | 25 | 0,
+// ({ archetype: 'sports' | 'rally' | 'super' | 'gr86' | 'ek9' | 'impreza' | 'kart' | 'hatch', realism: 100 | 75 | 50 | 25 | 0,
 // drive: 'fwd' | 'rwd' | 'awd' }).
 //
 // Every test runs on flat ground with the default shape friction (0.6, the tire reference).
@@ -110,6 +110,23 @@ export const archetypes = {
 		braking: [30.5, 34.5],
 		lateralG: [1.15, 1.4],
 		stepRoll: [0.6, 1.8],
+	},
+	// One car, not a class: a stock 2004 Impreza WRX STi as a driving simulator drives it, whose
+	// figures were read from its telemetry, as the GR86's and the EK9's were. Flat out from rest
+	// with no launch control it reaches 100 km/h in 5.09 to 5.16 s from the throttle going down
+	// (Subaru quotes about 5 s). It brakes at 1.25 g at 40 km/h, 1.39 at 60 to 80, 1.42 at 100 to
+	// 120 and 1.51 at 140 to 160, so it stops from 100 km/h in about 28 to 31 m. It reached
+	// 227 km/h still gaining, and the drag that matches its pull from 100 to 200 km/h gives about
+	// 243 km/h (Subaru: 255). It has no clean lateral figure at 60 mph: 1.19 to 1.23 g in circles
+	// at full steering at 40 to 50 km/h with its front tires past their peak, and 1.7 to 1.9 g for
+	// half a second at a time on the road. It comes as AWD only.
+	impreza: {
+		title: 'Subaru Impreza WRX STi (2004), six speed manual',
+		zeroTo100: { awd: [4.85, 5.4] },
+		topSpeed: [230, 255],
+		braking: [27.5, 31.5],
+		lateralG: [1.25, 1.6],
+		stepRoll: [1.0, 2.6],
 	},
 	// A single speed racing kart with its driver (the Rotax Max and IAME X30 classes: 125 cc,
 	// about 30 PS, 165 kg). No test figures were found for one, so the ranges are around what
@@ -954,7 +971,7 @@ if (isMain) {
 		jobs.push({ name: path.basename(args.file), preset: mod.preset, target });
 	}
 	if (jobs.length === 0) {
-		console.error('usage: vehicle-metrics.mjs --preset <name> | --car <sports|rally|super|gr86|ek9|kart> | --all | --file <module> [--json] [--quick] [--perturb] [--turbo <type>] [--compound <name>]');
+		console.error('usage: vehicle-metrics.mjs --preset <name> | --car <sports|rally|super|gr86|ek9|impreza|kart> | --all | --file <module> [--json] [--quick] [--perturb] [--turbo <type>] [--compound <name>]');
 		process.exit(2);
 	}
 

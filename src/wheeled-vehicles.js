@@ -1,5 +1,5 @@
-// Vehicle presets for box3d.js: the four original cars and a 55 car matrix (realism
-// 100/75/50/25/0 x sports fwd/rwd/awd, rally fwd/rwd/awd, super rwd/awd, gr86 rwd, ek9 fwd, kart rwd),
+// Vehicle presets for box3d.js: the four original cars and a 60 car matrix (realism
+// 100/75/50/25/0 x sports fwd/rwd/awd, rally fwd/rwd/awd, super rwd/awd, gr86 rwd, ek9 fwd, impreza awd, kart rwd),
 // built in layers: car, then drivetrain, then realism level, then an optional turbo. Each preset tunes a
 // b3DefaultWheeledVehicleDef() in place.
 //
@@ -1110,6 +1110,158 @@ export const wheeledVehicleCars = {
 			awdRearGrip: 0.985,
 			frontLock: { preload: 0, acceleration: 0.1, deceleration: 0 },
 			rearLock: { preload: 0, acceleration: 0.1, deceleration: 0 },
+		},
+	},
+	// The Subaru Impreza WRX STi of 2004 (GDB, six speed manual, the 2.5 litre turbocharged flat
+	// four), set to telemetry recorded from a stock 2004 STi in a driving simulator, as the GR86's
+	// and the Civic's were. The body is from Subaru's catalog: 1480 kg, 2525 mm wheelbase and
+	// 1495 mm tracks on a 4465 mm body, 225/45R17 tires, the gear ratios and the 3.9 final drive
+	// (the telemetry's engine and wheel speeds give the same overall ratios to the third digit),
+	// and the driver controlled centre differential at its 41:59 split, with a helical limited
+	// slip at the front and a Torsen at the rear. The engine, the shifts, the braking, the
+	// cornering, the steering and the suspension's travel were read from two drives on a gamepad
+	// with ABS on, traction and stability control off and the automatic gearbox: a test card
+	// (standing starts, full stops from 190 km/h, circles at full steering at 11 to 50 km/h, roads
+	// to 227 km/h) and a rougher drive with slides and spins. What neither gives (the height of the
+	// center of mass) is taken from the GR86 and the Civic, with 59% of the weight on the front
+	// axle.
+	impreza: {
+		title: 'Impreza WRX STi',
+		// As Subaru builds it
+		drives: ['awd'],
+		blurb: 'Subaru Impreza WRX STi (2004): 1480 kg, 280 PS turbo flat four, 225/45R17 tires, six speed manual.',
+		color: 0x1f3d8c,
+		// 4465 mm long, 1740 mm wide. The box is narrower than the body so the tires stand
+		// outside it, as on the other cars.
+		halfExtents: [0.67, 0.3, 2.23],
+		mass: 1480,
+		// What the levels below 100% do differently on this car. From 25% down the cornering forces
+		// act higher up than the levels have them (their rollInfluence is 0.2 and 0.25): with the levels' own the 25% car rolled 1.2
+		// degrees in the step steer and the arcade car 0.8, at their limits. And the arcade level
+		// gives the rear 1.03 of its side grip, not the level's 0.975: with that, braking hard mid
+		// corner slid the arcade car to 30 degrees on slicks.
+		levels: {
+			25: { rollInfluence: 0.3 },
+			0: { rollInfluence: 0.35 },
+		},
+		rearGrip: { 0: 1.03 },
+		// 0.39 m above the road, between the GR86's 0.40 and the Civic's 0.38. At 0.41 the arcade
+		// car on slicks slid to 30 degrees braking mid corner.
+		comHeight: 0.07,
+		comDropLimit: 0.17,
+		// 59% of the weight on the front axle: the flat four sits ahead of it
+		comForward: 0.167,
+		// A 2525 mm wheelbase and 1495 mm tracks. The overhangs are 1030 mm at the front and
+		// 910 mm at the rear, from the car's side view.
+		layout: [0.7475, -0.02, 1.2025, -1.3225],
+		// 225/45R17 is 0.32 m to the tread unloaded; it rolls at 0.317 m in the telemetry
+		wheelRadius: 0.317,
+		wheelInertia: 0.9,
+		// Softer springs than the GR86's and the Civic's: the recorded car travels 20 mm a g at
+		// the front and 21 at the rear under braking and acceleration, and its left wheels' travel
+		// less its right ones' is 33 mm a g in corners, 1.27 degrees of roll a g. This one rolls
+		// 1.21 a g in its circles.
+		front: { width: 0.225, brake: 5000, frequency: 1.75 },
+		// The rear tires peak a little sooner and grip a little harder to the side, and keep
+		// more of it sliding: with the fronts' tire the rear stepped out braking into a turn at
+		// the arcade level
+		rear: {
+			width: 0.225,
+			brake: 1000,
+			frequency: 1.85,
+			tire: { latPeakAngle: 7, latPeak: 1.6, latSlide: 1.53 },
+		},
+		handbrake: 1900,
+		suspension: {
+			minLength: 0.15,
+			maxLength: 0.38,
+			compressionDamping: 0.75,
+			reboundDamping: 0.75,
+			bumpStopRestitution: 0.4,
+		},
+		// The recorded tire grips harder the faster the car goes, between the Civic's and the
+		// GR86's (`speedGrip` -0.25): under the full pedal with ABS the recorded car slows at
+		// 1.25 g at 40 km/h, 1.39 at 60 to 80, 1.42 at 100 to 120 and 1.51 at 140 to 160, and this
+		// one at 1.26, 1.34 to 1.40, 1.44 to 1.47 and 1.50 to 1.53. To the side, at full steering
+		// with the front tires past their peak, the recorded car holds 1.19 g round a 10.6 m circle
+		// at 40 km/h and 1.20 to 1.23 g round 16.0 to 16.2 m at 49 to 50 km/h, and this one 1.20 g
+		// round 10.4 m and 1.23 g round 15.4 m.
+		tire: {
+			peakSlip: 0.12,
+			longPeak: 1.52,
+			slideSlip: 0.4,
+			longSlide: 1.39,
+			latPeakAngle: 8,
+			latPeak: 1.55,
+			latSlideAngle: 25,
+			latSlide: 1.38,
+			rolling: 0.013,
+			rounding: 1,
+			speedGrip: -0.25,
+			speedGripReference: 15,
+		},
+		// The recorded engine at full throttle and full boost: 392 N·m at 4500 rpm, 348 at 5500, 319
+		// at 6000, 274 at 7000, 226 at 8000 and 201 at 8500, with 206 kW from 5500 to 6000 rpm.
+		// Below 4500 rpm the turbo is still building boost: 250 N·m at 3000 rpm, 181 at 2000. The
+		// figures are what reaches the flywheel, and the engine's own friction (angularDamping,
+		// 0.08) comes off the curve below, so it rises in a straight line from 65 N·m at idle to
+		// 430 at 4500 rpm and falls in a straight line to 271 at 8500, the recorded curve to within
+		// 5 N·m from 4500 to 8500 rpm. The boost is in the curve, not in a turbo layer.
+		engine: {
+			maxTorque: 430,
+			peakTorqueRpm: 4500,
+			idleRpm: 800,
+			maxRpm: 8500,
+			inertia: 0.14,
+			idleTorqueScale: 0.15,
+			maxRpmTorqueScale: 0.63,
+		},
+		gears: [3.636, 2.375, 1.761, 1.346, 1.062, 0.842],
+		reverseRatio: 3.545,
+		finalDrive: 3.9,
+		// The recorded gearbox shifts up at 7700 to 7800 rpm in every gear (65, 100, 136 and
+		// 178 km/h), and this one at 7720 to 7740 with the setting 230 rpm under it. Going down it
+		// leaves third at 4500 to 4900 rpm.
+		shiftUpRpm: 7500,
+		shiftDownRpm: 4500,
+		shiftTime: 0.27,
+		clutchReleaseTime: 0.18,
+		revMatch: true,
+		antiRoll: [40000, 34500],
+		steering: {
+			// The recorded car turns its front wheels 36.6 degrees at walking pace (39.4 at the rear
+			// axle's radius, 3.4 m at 11 km/h). This one has 39: it turns round 3.9 m at 13 km/h, as
+			// the speed takes some of it away. More lock read 24 degrees of sideslip braking into
+			// a turn at the forgiving levels, under their 25.
+			maxAngle: 39,
+			speedReference: 13,
+			steerSpeed: 4,
+			returnSpeed: 6,
+			counterSteerLock: 0.5,
+		},
+		// A road car: its wing is not modelled
+		downforce: 0,
+		// Sized to the recorded car's pull: 100 to 160 km/h in 6.8 to 7.2 s (this one 6.9) and 160
+		// to 200 km/h in 9.6 to 10.6 s (9.2). It was still gaining at 227 km/h; this one tops out
+		// at 243.
+		drag: 0.46,
+		// Driven as the recorded car was: no traction control and no launch control, so all four
+		// wheels spin off the line. Timed from the throttle going down it reaches 100 km/h in
+		// 5.13 s, the recorded car in 5.09 and 5.16 s. ABS stays.
+		tractionControl: false,
+		launchControl: false,
+		abs: true,
+		absBrakeBias: 0.2,
+		// A helical limited slip at the front, a Torsen at the rear (more lock under power than
+		// off it), and the centre differential at its 41:59 split
+		drive: {
+			frontLsd: 1.0,
+			rearLsd: 1.0,
+			centerLsd: 1.3,
+			awdFront: 0.41,
+			awdRearGrip: 0.985,
+			frontLock: { preload: 0, acceleration: 0.1, deceleration: 0 },
+			rearLock: { preload: 0, acceleration: 0.3, deceleration: 0.1 },
 		},
 	},
 	// A go kart with its driver: 165 kg, a 125 cc two stroke with about 30 PS, one gear on a
