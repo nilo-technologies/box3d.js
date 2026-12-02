@@ -241,6 +241,65 @@ function eventsAndPlanes( b3 )
 	return { sawSensor, planeCount };
 }
 
+// Contact hit events carry what a damage model needs: the bodies, the impulse (how
+// hard, mass included) and the hit point in each body's frame. A box dropped on a
+// static ground, then a box ten times as dense from the same height.
+function contactHitEvents( b3 )
+{
+	const hitOf = ( density ) =>
+	{
+		const world = b3.b3CreateWorld( b3.b3DefaultWorldDef() );
+		const ground = b3.b3CreateBody( world, b3.b3DefaultBodyDef() );
+		b3.b3CreateBoxShape( ground, b3.b3DefaultShapeDef(), 10, 0.5, 10 );
+		const boxDef = b3.b3DefaultBodyDef();
+		boxDef.type = b3.b3BodyType.b3_dynamicBody;
+		boxDef.position = [ 2, 3, -1 ];
+		const box = b3.b3CreateBody( world, boxDef );
+		const shapeDef = b3.b3DefaultShapeDef();
+		shapeDef.enableHitEvents = true;
+		shapeDef.density = density;
+		b3.b3CreateBoxShape( box, shapeDef, 0.5, 0.5, 0.5 );
+
+		const eb = b3.createEventsBuffer();
+		const hit = b3.createContactHitEvent();
+		let found = null;
+		for ( let i = 0; i < 120 && !found; i++ )
+		{
+			b3.b3World_Step( world, 1 / 60, 4 );
+			b3.getEvents( eb, world );
+			if ( b3.getNumContactHitEvents( eb ) > 0 )
+			{
+				b3.getContactHitEventAt( hit, eb, 0 );
+				found = structuredClone( hit );
+			}
+		}
+		b3.destroyEventsBuffer( eb );
+		const mass = b3.b3Body_GetMass( box );
+		b3.b3DestroyWorld( world );
+		assert.ok( found, `a dropped box reports a hit event (density ${density})` );
+		return { hit: found, ground, box, mass };
+	};
+
+	const { hit, ground, box, mass } = hitOf( 1 );
+	const same = ( a, b ) => a.index1 === b.index1 && a.world0 === b.world0 && a.generation === b.generation;
+	const boxIsA = same( hit.bodyIdA, box );
+	assert.ok( boxIsA ? same( hit.bodyIdB, ground ) : same( hit.bodyIdA, ground ) && same( hit.bodyIdB, box ),
+		'hit event carries the two bodies' );
+	// The box lands at ~4.4 m/s; a plastic hit takes about mass * speed, restitution 0.
+	const expected = mass * hit.approachSpeed;
+	assert.ok( hit.impulse > 0.5 * expected && hit.impulse < 1.5 * expected,
+		`hit impulse ${hit.impulse.toFixed( 2 )} N*s is about mass * approach speed (${expected.toFixed( 2 )})` );
+	// The hit point is on the box's bottom face in its frame and on the ground's top face in its frame.
+	const boxLocal = boxIsA ? hit.localPointA : hit.localPointB;
+	const groundLocal = boxIsA ? hit.localPointB : hit.localPointA;
+	near( boxLocal[ 1 ], -0.5, 0.05, 'hit point in the box frame is on its bottom face' );
+	near( groundLocal[ 1 ], 0.5, 0.05, 'hit point in the ground frame is on its top face' );
+	near( groundLocal[ 0 ] - boxLocal[ 0 ], 2, 0.6, 'the two local points differ by the box offset' );
+
+	const heavy = hitOf( 10 );
+	assert.ok( heavy.hit.impulse > 5 * hit.impulse, `a box ten times as heavy hits harder (${heavy.hit.impulse.toFixed( 1 )} against ${hit.impulse.toFixed( 1 )})` );
+}
+
 // Dynamic character: a rotation-locked capsule that a pogo joint holds above the
 // ground and a mover joint drives sideways, as in box3d's DynamicMover sample.
 function moverAndPogoJoints( b3 )
@@ -3680,6 +3739,7 @@ async function check( label, importPath, decompositionOptions, moduleOptions )
 	assert.ok( worstNormalErr < 1e-3, `manifold normal is unit-length (err ${worstNormalErr.toExponential( 1 )})` );
 
 	const { planeCount } = eventsAndPlanes( b3 );
+	contactHitEvents( b3 );
 	filteredQueries( b3 );
 
 	cylindricalJoint( b3 );
