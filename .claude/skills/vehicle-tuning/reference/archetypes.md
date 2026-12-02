@@ -6,7 +6,7 @@ Starting ranges for the car layer at 100% realism, and the targets the metrics s
 
 | | sports | rally | super | hatch |
 | --- | --- | --- | --- | --- |
-| real cars | Cayman GTS, M2 | Rally2 on gravel tires, on tarmac | 720S, Huracan | Golf GTI, Civic Type R |
+| real cars | Cayman GTS, M2 | Rally2 on gravel tires, on tarmac | 720S, Huracan | Golf GTI, Civik Type RS |
 | 0-100 FWD (s) | 5.0-6.8 | 5.0-7.0 | 4.7-8.0 | 5.6-7.2 |
 | 0-100 RWD (s) | 4.2-5.4 | 4.3-6.0 | 2.9-4.0 | 5.4-7.0 |
 | 0-100 AWD (s) | 3.8-5.0 | 3.8-5.2 | 2.7-3.5 | 4.8-6.2 |

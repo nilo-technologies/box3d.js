@@ -2,7 +2,7 @@
 // the car in place, hotkeys for the same, a terrain switch, and a button that copies the live
 // settings as JSON (including anything changed in the Vehicle folder). The turbo is set per car
 // (carTurbos): the sports car, the rally car and the supercar each have one by default, so the
-// showcase plays the turbo whistle, blow-off and stutter, and the GR86 has none.
+// showcase plays the turbo whistle, blow-off and stutter, and the GT-86R has none.
 
 import type { Box3DModule, b3WheeledVehicleId } from 'box3d.js';
 import {
@@ -80,7 +80,7 @@ const terrains: WheeledVehicleTerrain[] = [
 /**
  * The turbo each car gets unless another is picked, so the showcase plays the turbo sound. The
  * presets pass vehicle-metrics.mjs with these (--car <car> --turbo <type>). The engines of the
- * GR86, the Civic Type R and the kart have no turbo, so they get none. The Impreza has one, but its
+ * GT-86R, the Civik Type RS and the kart have no turbo, so they get none. The Imprezza has one, but its
  * torque curve is the boosted engine's as it was measured, so it gets none on top.
  */
 export const carTurbos: Record<WheeledVehicleCarName, WheeledVehicleTurboName> =
@@ -88,9 +88,9 @@ export const carTurbos: Record<WheeledVehicleCarName, WheeledVehicleTurboName> =
 		sports: 'twinScroll',
 		rally: 'antiLag',
 		super: 'parallel',
-		gr86: 'none',
-		ek9: 'none',
-		impreza: 'none',
+		gt86r: 'none',
+		civik: 'none',
+		imprezza: 'none',
 		kart: 'none',
 	};
 

@@ -11,7 +11,7 @@ import type {
 	b3WheeledVehicleWheelDef,
 } from 'box3d.js';
 
-export type WheeledVehicleCarName = 'sports' | 'rally' | 'super' | 'gr86' | 'ek9' | 'impreza' | 'kart';
+export type WheeledVehicleCarName = 'sports' | 'rally' | 'super' | 'gt86r' | 'civik' | 'imprezza' | 'kart';
 export type WheeledVehicleRealism = 100 | 75 | 50 | 25 | 0;
 export type WheeledVehicleDrive = 'fwd' | 'rwd' | 'awd';
 /** The drivetrains each car comes with (`drives` on the car) */
@@ -19,9 +19,9 @@ export type WheeledVehicleCarDrives = {
 	sports: 'fwd' | 'rwd' | 'awd';
 	rally: 'fwd' | 'rwd' | 'awd';
 	super: 'rwd' | 'awd';
-	gr86: 'rwd';
-	ek9: 'fwd';
-	impreza: 'awd';
+	gt86r: 'rwd';
+	civik: 'fwd';
+	imprezza: 'awd';
 	kart: 'rwd';
 };
 export type WheeledVehicleMatrixPresetName = {
@@ -154,7 +154,7 @@ export interface WheeledVehicleCar {
 	 * This car's own values for a realism level's settings, in place of the level's (see the
 	 * kart). `rearGrip` has its own field above and `comDrop` is worked out from `comDropLimit`
 	 * and `comDropScale`: those two are not taken from here. A `rollInfluence` here stands in
-	 * for the level's, before what a `comDropLimit` adds to it (see the GR86).
+	 * for the level's, before what a `comDropLimit` adds to it (see the GT-86R).
 	 */
 	levels?: Partial<Record<WheeledVehicleRealism, Partial<WheeledVehicleRealismLevel>>>;
 	/** The share of a realism level's `comDrop` this car takes (default 1): under 1 for a car whose center of mass is far lower than a road car's, see the kart */
@@ -217,7 +217,7 @@ export interface WheeledVehicleCar {
 	downforce: number;
 	drag: number;
 	tractionControl: boolean;
-	/** b3WheeledVehicleAssists launchControl. Left out: the engine's default, on. The GR86 has it off. */
+	/** b3WheeledVehicleAssists launchControl. Left out: the engine's default, on. The GT-86R has it off. */
 	launchControl?: boolean;
 	/**
 	 * b3WheeledVehicleAssists yawAccelerationLimit: the most the yaw rate may change in a second
@@ -397,7 +397,7 @@ export interface WheeledVehicleTireCompound {
 	optimalTemperature: number;
 	/** Multiplies the tire's temperatureRange */
 	temperatureRange: number;
-	/** Multiplies the tire's temperatureGrip. Only a car whose tire has one is affected (the GR86). */
+	/** Multiplies the tire's temperatureGrip. Only a car whose tire has one is affected (the GT-86R). */
 	temperatureGrip: number;
 }
 
