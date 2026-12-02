@@ -4,7 +4,7 @@
 //
 //   node examples/scripts/vehicle-wasd.mjs --preset sports-50-rwd
 //   node examples/scripts/vehicle-wasd.mjs --car sports           all 15 sports car presets
-//   node examples/scripts/vehicle-wasd.mjs --all                  all 90 matrix presets (sports, rally, super, gr86, ek9 and kart)
+//   node examples/scripts/vehicle-wasd.mjs --all                  all 55 matrix presets (sports, rally, super, gr86, ek9 and kart)
 //   add --nolimit to drive without createSteeringLimiter, --pace 1.2 for one lap at one pace
 //   (with the driver's view every half second), --json for machine readable output
 //

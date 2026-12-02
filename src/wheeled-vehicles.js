@@ -1,6 +1,7 @@
-// Vehicle presets for box3d.js: the four original cars and a 90 car matrix (sports, rally,
-// super, gr86, ek9, kart x realism 100/75/50/25/0 x fwd/rwd/awd), built in layers: car, then drivetrain, then
-// realism level, then an optional turbo. Each preset tunes a b3DefaultWheeledVehicleDef() in place.
+// Vehicle presets for box3d.js: the four original cars and a 55 car matrix (realism
+// 100/75/50/25/0 x sports fwd/rwd/awd, rally fwd/rwd/awd, super rwd/awd, gr86 rwd, ek9 fwd, kart rwd),
+// built in layers: car, then drivetrain, then realism level, then an optional turbo. Each preset tunes a
+// b3DefaultWheeledVehicleDef() in place.
 //
 //   import { createPresetWheeledVehicleDef, wheeledVehiclePresets } from 'box3d.js/wheeled-vehicles';
 //   const [hx, hy, hz] = wheeledVehiclePresets['rally-50-awd'].halfExtents; // chassis box
@@ -310,12 +311,14 @@ function applyCar(def, car) {
 }
 
 /**
- * The cars, as they would be at 100% realism. `drive` holds the per car numbers the
- * drivetrain layers read: limited slip ratios and the AWD front torque share.
+ * The cars, as they would be at 100% realism. `drives` lists the drivetrains the car comes
+ * with, one matrix preset per drivetrain and realism level. `drive` holds the per car numbers
+ * the drivetrain layers read: limited slip ratios and the AWD front torque share.
  */
 export const wheeledVehicleCars = {
 	sports: {
 		title: 'Sports car',
+		drives: ['fwd', 'rwd', 'awd'],
 		blurb: 'Front engine coupe: 1400 kg, 370 hp, road tires, six gears.',
 		color: 0xff6b6b,
 		halfExtents: [0.72, 0.28, 2.15],
@@ -492,6 +495,7 @@ export const wheeledVehicleCars = {
 	},
 	rally: {
 		title: 'Rally car',
+		drives: ['fwd', 'rwd', 'awd'],
 		blurb:
 			'Gravel spec hatch: 1230 kg, long travel, loose surface tires, hydraulic handbrake, no TC or ABS.',
 		color: 0x4d96ff,
@@ -586,6 +590,8 @@ export const wheeledVehicleCars = {
 	},
 	super: {
 		title: 'Supercar',
+		// A mid engine: no front wheel drive version
+		drives: ['rwd', 'awd'],
 		blurb:
 			'Mid engine: 1550 kg, 720 N·m, sticky tires, seven gears and real downforce.',
 		color: 0xffc94d,
@@ -695,6 +701,8 @@ export const wheeledVehicleCars = {
 	// what-if, like the other cars.
 	gr86: {
 		title: 'GR86',
+		// As Toyota builds it
+		drives: ['rwd'],
 		blurb: 'Toyota GR86: 1276 kg, 234 PS flat four, 215/40R18 road tires, six speed manual.',
 		color: 0x3d7bd9,
 		// 4265 mm long. The box is narrower than the 1775 mm body so the tires stand outside it,
@@ -861,18 +869,22 @@ export const wheeledVehicleCars = {
 	// real car's: it is set to 1.5 g, as the GR86's is.
 	ek9: {
 		title: 'Civic Type R EK9',
+		// As Honda builds it
+		drives: ['fwd'],
 		blurb: 'Honda Civic Type R (EK9): 1050 kg, 185 PS at 8200 rpm, 195/55R15 tires, five speed manual.',
 		color: 0xf2f2ee,
 		// 4180 mm long, 1695 mm wide. The box is narrower than the body so the tires stand
 		// outside it, as on the other cars.
 		halfExtents: [0.65, 0.28, 2.09],
 		mass: 1050,
-		// 0.40 m above the road, as the GR86's and for the same reason
-		comHeight: 0.1,
+		// 0.38 m above the road. It was 0.40 m, as the GR86's: on the metrics' rough ground the 50%
+		// car then went over in 2 of 6 runs, landing a jump nose first and sliding (1 in 48 over
+		// other starts, and at 25% too); 2 cm lower, none of 48 at 25% or 50%
+		comHeight: 0.08,
 		// As on the GR86; this lighter, narrower car needs a little less
 		comDropLimit: 0.15,
 		// The FWD layer moves the center of mass 0.15 m forward: together they put 61% of the
-		// weight on the front axle. As RWD or AWD the car has 55% there.
+		// weight on the front axle
 		comForward: 0.083,
 		// A 2620 mm wheelbase and 1480 mm tracks. The overhangs are not in the catalog: 835 mm
 		// at the front and 725 mm at the rear, from the car's side view.
@@ -982,12 +994,13 @@ export const wheeledVehicleCars = {
 	// chain, slicks and no suspension (the size and power of the single speed racing classes,
 	// Rotax Max or IAME X30). A real one brakes its rear axle only; this one has brakes on all
 	// four wheels, or it would take 60 m to stop from 100 km/h and spin when braked in a turn.
-	// A kart has no bodywork to speak of, so the box is its frame, pods and seat. As FWD or AWD
-	// it is a what-if, like the other cars.
+	// A kart has no bodywork to speak of, so the box is its frame, pods and seat. It comes as RWD
+	// only.
 	kart: {
 		title: 'Kart',
 		blurb: 'Go kart: 165 kg with its driver, 30 PS two stroke, one gear, slicks, no suspension.',
 		color: 0xe2382e,
+		drives: ['rwd'],
 		// 1.8 m long and 1.4 m wide over the rear tires. The box is the frame and its pods,
 		// narrower than the tires, as on the other cars.
 		halfExtents: [0.42, 0.1, 0.9],
@@ -1624,7 +1637,7 @@ export const wheeledVehiclePresetName = (car, realism, drive) =>
 const matrixPresets = {};
 for (const car of Object.keys(wheeledVehicleCars)) {
 	for (const realism of Object.keys(realismLevels)) {
-		for (const drive of Object.keys(drivetrainLayers)) {
+		for (const drive of wheeledVehicleCars[car].drives) {
 			matrixPresets[wheeledVehiclePresetName(car, realism, drive)] = {
 				title: `${wheeledVehicleCars[car].title}, ${drivetrainLayers[drive].title}, ${realismLevels[realism].title}`,
 				halfExtents: wheeledVehicleCars[car].halfExtents,
@@ -1824,10 +1837,10 @@ export const wheeledVehicleBodyMaterial = { friction: 0.15, restitution: 0.05 };
  * end does; a faster hit uses the whole depth and loses the rest of its speed there. The car
  * comes back at up to 1.2 m/s: 16% of its speed from 15 km/h, 10% from 50 and 4% from 160.
  *
- * Only against the world, which is the engine's rule: with a crush zone between two cars, their
- * noses overlap and slide under each other (30 cm up, 15 degrees of pitch, nose to nose at
- * 50 km/h each). And only the nose and the tail: a side that gives way lets the wall into the
- * wheels.
+ * Against the world and against other cars: two cars nose to nose at 50 km/h each close at twice
+ * the rate, over both noses (the sports car at 63 g at the end, where a rigid hit took 90 g in one
+ * step), and a nose into a door slows both cars at 26 g and leaves the one that is hit on its wheels.
+ * Only the nose and the tail: a side that gives way lets the wall into the wheels.
  */
 export const wheeledVehicleBodyCrush = { g: 27, depth: 0.4, reboundSpeed: 1.2 };
 

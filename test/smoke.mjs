@@ -241,6 +241,65 @@ function eventsAndPlanes( b3 )
 	return { sawSensor, planeCount };
 }
 
+// Contact hit events carry what a damage model needs: the bodies, the impulse (how
+// hard, mass included) and the hit point in each body's frame. A box dropped on a
+// static ground, then a box ten times as dense from the same height.
+function contactHitEvents( b3 )
+{
+	const hitOf = ( density ) =>
+	{
+		const world = b3.b3CreateWorld( b3.b3DefaultWorldDef() );
+		const ground = b3.b3CreateBody( world, b3.b3DefaultBodyDef() );
+		b3.b3CreateBoxShape( ground, b3.b3DefaultShapeDef(), 10, 0.5, 10 );
+		const boxDef = b3.b3DefaultBodyDef();
+		boxDef.type = b3.b3BodyType.b3_dynamicBody;
+		boxDef.position = [ 2, 3, -1 ];
+		const box = b3.b3CreateBody( world, boxDef );
+		const shapeDef = b3.b3DefaultShapeDef();
+		shapeDef.enableHitEvents = true;
+		shapeDef.density = density;
+		b3.b3CreateBoxShape( box, shapeDef, 0.5, 0.5, 0.5 );
+
+		const eb = b3.createEventsBuffer();
+		const hit = b3.createContactHitEvent();
+		let found = null;
+		for ( let i = 0; i < 120 && !found; i++ )
+		{
+			b3.b3World_Step( world, 1 / 60, 4 );
+			b3.getEvents( eb, world );
+			if ( b3.getNumContactHitEvents( eb ) > 0 )
+			{
+				b3.getContactHitEventAt( hit, eb, 0 );
+				found = structuredClone( hit );
+			}
+		}
+		b3.destroyEventsBuffer( eb );
+		const mass = b3.b3Body_GetMass( box );
+		b3.b3DestroyWorld( world );
+		assert.ok( found, `a dropped box reports a hit event (density ${density})` );
+		return { hit: found, ground, box, mass };
+	};
+
+	const { hit, ground, box, mass } = hitOf( 1 );
+	const same = ( a, b ) => a.index1 === b.index1 && a.world0 === b.world0 && a.generation === b.generation;
+	const boxIsA = same( hit.bodyIdA, box );
+	assert.ok( boxIsA ? same( hit.bodyIdB, ground ) : same( hit.bodyIdA, ground ) && same( hit.bodyIdB, box ),
+		'hit event carries the two bodies' );
+	// The box lands at ~4.4 m/s; a plastic hit takes about mass * speed, restitution 0.
+	const expected = mass * hit.approachSpeed;
+	assert.ok( hit.impulse > 0.5 * expected && hit.impulse < 1.5 * expected,
+		`hit impulse ${hit.impulse.toFixed( 2 )} N*s is about mass * approach speed (${expected.toFixed( 2 )})` );
+	// The hit point is on the box's bottom face in its frame and on the ground's top face in its frame.
+	const boxLocal = boxIsA ? hit.localPointA : hit.localPointB;
+	const groundLocal = boxIsA ? hit.localPointB : hit.localPointA;
+	near( boxLocal[ 1 ], -0.5, 0.05, 'hit point in the box frame is on its bottom face' );
+	near( groundLocal[ 1 ], 0.5, 0.05, 'hit point in the ground frame is on its top face' );
+	near( groundLocal[ 0 ] - boxLocal[ 0 ], 2, 0.6, 'the two local points differ by the box offset' );
+
+	const heavy = hitOf( 10 );
+	assert.ok( heavy.hit.impulse > 5 * hit.impulse, `a box ten times as heavy hits harder (${heavy.hit.impulse.toFixed( 1 )} against ${hit.impulse.toFixed( 1 )})` );
+}
+
 // Dynamic character: a rotation-locked capsule that a pogo joint holds above the
 // ground and a mover joint drives sideways, as in box3d's DynamicMover sample.
 function moverAndPogoJoints( b3 )
@@ -1956,11 +2015,15 @@ function shapeCrush( b3 )
 	// 400 m/s^2 would need... a zone too shallow for the hit: all of its depth, and no deeper
 	const shallow = hit( { ...zone, depth: 0.1 }, 'wall' );
 	assert.ok( shallow.deepest > 0.08 && shallow.deepest < 0.115, `a zone too shallow for the hit is used up, and no more (${shallow.deepest.toFixed( 3 )} m of 0.1)` );
-	// Against a dynamic body the contact is rigid: one step takes the whole exchange
+	// Against a dynamic body the zone gives way the same, where a rigid contact takes the whole
+	// exchange in one step
 	const pair = hit( zone, 'box' );
 	const rigidPair = hit( null, 'box' );
-	near( pair.hardest, rigidPair.hardest, 0.05, 'against a dynamic body the crush zone changes nothing' );
-	assert.ok( pair.hardest > 5, `which takes the hit in one step (${pair.hardest.toFixed( 2 )} m/s)` );
+	assert.ok( rigidPair.hardest > 5, `a rigid box takes the hit on a dynamic box in one step (${rigidPair.hardest.toFixed( 2 )} m/s)` );
+	// The two end up together at about 0.9 m/s: 9 m/s exchanged, at no more than the zone's force a step
+	assert.ok( pair.hardest < 1.3 * 200 * dt, `a crush zone spreads the hit on a dynamic box over steps, at no more than its force allows (${pair.hardest.toFixed( 2 )} m/s a step)` );
+	// Momentum kept, and parted at no more than the 1 m/s rebound: the box ends between 0 and 0.91 m/s
+	assert.ok( pair.after > -0.05 && pair.after < 0.95, `and the two exchange the hit: the box ends at ${pair.after.toFixed( 2 )} m/s, from 10` );
 
 	// At rest on the ground the zone carries the box without giving way, and SetCrush rebuilds the contact
 	{
@@ -2836,10 +2899,15 @@ async function vehicleScenarios( b3 )
 			for ( const key of rising ) assert.ok( b[ key ] >= a[ key ], `realism ${order[ i ]}: ${key} does not fall` );
 			assert.ok( b.driftGripScale <= a.driftGripScale, `realism ${order[ i ]}: drift grip does not rise` );
 		}
-		assert.equal( Object.keys( wheeledVehiclePresets ).length, 4 + 90, '4 original presets and 90 matrix presets' );
+		// The drivetrain is part of the car: each comes with its own
+		const drives = Object.fromEntries( Object.entries( wheeledVehicleCars ).map( ( [ car, layer ] ) => [ car, layer.drives.join( ' ' ) ] ) );
+		assert.deepEqual( drives, { sports: 'fwd rwd awd', rally: 'fwd rwd awd', super: 'rwd awd', gr86: 'rwd', ek9: 'fwd', kart: 'rwd' }, 'the drivetrains each car comes with' );
+		assert.equal( Object.keys( wheeledVehiclePresets ).length, 4 + 55, '4 original presets and 55 matrix presets' );
 		for ( const car of Object.keys( wheeledVehicleCars ) )
 		{
 			for ( const drive of Object.keys( drivetrainLayers ) )
+				assert.equal( `${car}-50-${drive}` in wheeledVehiclePresets, wheeledVehicleCars[ car ].drives.includes( drive ), `${car} ${drive}: a preset only for a drivetrain the car comes with` );
+			for ( const drive of wheeledVehicleCars[ car ].drives )
 			{
 				const real = buildWheeledVehiclePreset( b3, car, 100, drive );
 				const arcade = buildWheeledVehiclePreset( b3, car, 0, drive );
@@ -3231,7 +3299,7 @@ async function vehicleScenarios( b3 )
 			assert.equal( acted, false, 'a car with no air control is not leveled' );
 			b3.b3DestroyWorld( world );
 		}
-		for ( const test of [ crash.hill( 'fwd', 10 ), crash.hill( 'super-0-fwd', 10 ) ] ) assert.ok( test.over, `the body clears the showcase's 20 degree hill (${test.test})` );
+		for ( const test of [ crash.hill( 'fwd', 10 ), crash.hill( 'super-0-rwd', 10 ) ] ) assert.ok( test.over, `the body clears the showcase's 20 degree hill (${test.test})` );
 		results.crash = { glanceKept: glance.kept, rebound: headOn.restitution, stopMs: headOn.stopMs, landingPitch: leveled.touchPitch };
 	}
 
@@ -3807,6 +3875,7 @@ async function check( label, importPath, decompositionOptions, moduleOptions )
 	assert.ok( worstNormalErr < 1e-3, `manifold normal is unit-length (err ${worstNormalErr.toExponential( 1 )})` );
 
 	const { planeCount } = eventsAndPlanes( b3 );
+	contactHitEvents( b3 );
 	filteredQueries( b3 );
 
 	cylindricalJoint( b3 );
