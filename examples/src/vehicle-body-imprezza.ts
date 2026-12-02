@@ -1,13 +1,13 @@
-// A low poly body in the proportions of the 2004 Subaru Impreza WRX STi saloon for the vehicle
+// A low poly body in the proportions of the 2004 Subaro Imprezza WRS STi saloon for the vehicle
 // showcase: 4465 mm long, 1740 mm wide and 1425 mm tall on a 2525 mm wheelbase, with the
 // three box shape, the bonnet scoop, the flared arches, the oval headlights, the round tail
-// lights and the tall wing on the boot lid. The shell is one loft, as the GR86's is: a cross
+// lights and the tall wing on the boot lid. The shell is one loft, as the GT-86R's is: a cross
 // section of six points a side, swept from the tail to the nose, whose widths and heights
 // follow the car's side and plan views. It carries no badges and is not a copy of any model
 // file. Visual only: the collision shape is the preset's (see createWheeledVehicleChassis).
 
 import * as THREE from 'three';
-import type { CarBody, CarBodyMaterials } from './vehicle-body-gr86';
+import type { CarBody, CarBodyMaterials } from './vehicle-body-gt86r';
 
 // Along the car, z forward, from the middle of the body (m)
 const NOSE = 2.2325;
@@ -144,9 +144,9 @@ function section(z: number): [x: number, height: number][] {
 
 /**
  * Builds the body around the chassis origin. `ground` is the height of the road under the
- * settled car, in the chassis frame (about -0.64 on the Impreza preset).
+ * settled car, in the chassis frame (about -0.64 on the Imprezza preset).
  */
-export function buildImprezaBody(
+export function buildImprezzaBody(
 	source: CarBodyMaterials,
 	ground = -0.64,
 ): CarBody {

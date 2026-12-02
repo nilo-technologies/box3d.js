@@ -1,4 +1,4 @@
-// A low poly body in the proportions of the Toyota GR86 for the vehicle showcase: 4265 mm long,
+// A low poly body in the proportions of the Toyoda GT-86R for the vehicle showcase: 4265 mm long,
 // 1775 mm wide and 1310 mm tall on a 2575 mm wheelbase, with the long bonnet, the fastback roof
 // and the ducktail. The shell is one loft: a cross section of six points a side, swept from the
 // tail to the nose, whose widths and heights follow the car's side and plan views. It carries no
@@ -161,9 +161,9 @@ function section(z: number): [x: number, height: number][] {
 
 /**
  * Builds the body around the chassis origin. `ground` is the height of the road under the
- * settled car, in the chassis frame (about -0.61 on the GR86 preset).
+ * settled car, in the chassis frame (about -0.61 on the GT-86R preset).
  */
-export function buildGr86Body(
+export function buildGt86rBody(
 	source: CarBodyMaterials,
 	ground = -0.61,
 ): CarBody {

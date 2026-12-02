@@ -4,7 +4,7 @@
 //
 //   node examples/scripts/vehicle-metrics.mjs --preset rally-50-awd
 //   node examples/scripts/vehicle-metrics.mjs --car super            all 10 supercar presets
-//   node examples/scripts/vehicle-metrics.mjs --all                  all 60 matrix presets (sports, rally, super, gr86, ek9, impreza and kart)
+//   node examples/scripts/vehicle-metrics.mjs --all                  all 60 matrix presets (sports, rally, super, gt86r, civik, imprezza and kart)
 //   node examples/scripts/vehicle-metrics.mjs --file my-car.mjs      a preset module (see below)
 //   add --json for machine readable output, --quick to skip the top speed run, --perturb
 //   to rerun each car with the mass 3% and the tire grip 2% off each way, and --turbo <type>
@@ -14,7 +14,7 @@
 //
 // A --file module exports `preset` ({ title, halfExtents, apply(def) }, the same shape as the
 // entries in src/wheeled-vehicles.js) and `target`
-// ({ archetype: 'sports' | 'rally' | 'super' | 'gr86' | 'ek9' | 'impreza' | 'kart' | 'hatch', realism: 100 | 75 | 50 | 25 | 0,
+// ({ archetype: 'sports' | 'rally' | 'super' | 'gt86r' | 'civik' | 'imprezza' | 'kart' | 'hatch', realism: 100 | 75 | 50 | 25 | 0,
 // drive: 'fwd' | 'rwd' | 'awd' }).
 //
 // Every test runs on flat ground with the default shape friction (0.6, the tire reference).
@@ -76,52 +76,52 @@ export const archetypes = {
 		lateralG: [1.1, 1.4],
 		stepRoll: [0.7, 3],
 	},
-	// One car, not a class, and not the real one: the stock GR86 of Forza Horizon 6, whose figures
+	// One car, not a class, and not the real one: the stock GT-86R of Forza Horizon 6, whose figures
 	// were read from the game's telemetry, each with a few percent either side. Flat out from rest
-	// with its wheels spinning it reaches 100 km/h in 6.38 s (Toyota gives 6.3 s for the real
+	// with its wheels spinning it reaches 100 km/h in 6.38 s (Toyoda gives 6.3 s for the real
 	// car). It stops from 100 to 20 km/h in 28.7 m, and from 100 km/h in about 29.5 m by its
 	// brakes alone (the real car takes 37.5 m). Its top speed is not known: it was still gaining
 	// at 213 km/h, and the drag that matches its acceleration from 100 to 160 km/h gives
-	// 245 km/h (Toyota: 226). It has no clean lateral figure at 60 mph either: 1.25 to 1.33 g in
+	// 245 km/h (Toyoda: 226). It has no clean lateral figure at 60 mph either: 1.25 to 1.33 g in
 	// circles at 33 to 50 km/h and 1.6 to 1.8 g for half a second at a time on the road at 60 to
 	// 110 km/h, and the car set to its circles and its braking reads 1.67 g here (the real car
 	// made 0.98 g on a skidpad). Its body rolls 0.8 degrees for each g, so 1.4 in the step steer.
 	// It comes as RWD only.
-	gr86: {
-		title: 'Toyota GR86, six speed manual',
+	gt86r: {
+		title: 'Toyoda GT-86R, six speed manual',
 		zeroTo100: { rwd: [6.0, 6.8] },
 		topSpeed: [230, 250],
 		braking: [27.5, 30.5],
 		lateralG: [1.5, 1.8],
 		stepRoll: [0.9, 2.2],
 	},
-	// One car, not a class, and not the real one: the stock Civic Type R EK9 of Forza Horizon 6, whose
-	// figures were read from the game's telemetry, as the GR86's were. Flat out from rest with its
-	// front wheels spinning it reaches 100 km/h in 7.50 s (Honda quotes 6.6 s for the real car). It
+	// One car, not a class, and not the real one: the stock Civik Type RS EK-9 of Forza Horizon 6, whose
+	// figures were read from the game's telemetry, as the GT-86R's were. Flat out from rest with its
+	// front wheels spinning it reaches 100 km/h in 7.50 s (Handa quotes 6.6 s for the real car). It
 	// stops from 100 to 20 km/h in 32.3 m and from 100 km/h in about 31.2 m by its brakes alone. Its
 	// top speed is not known: it was still gaining at 210 km/h, and the drag that matches its pull
-	// in fourth and fifth gives 242 km/h (Honda: 225). Its lateral figure at 60 mph is not clean
+	// in fourth and fifth gives 242 km/h (Handa: 225). Its lateral figure at 60 mph is not clean
 	// either: 1.13 to 1.15 g in circles at full steering at 29 to 49 km/h with half throttle, 1.2 to
 	// 1.3 g on the road above 40 km/h. Its body rolls 0.73 degrees for each g.
-	ek9: {
-		title: 'Honda Civic Type R (EK9), five speed manual',
+	civik: {
+		title: 'Handa Civik Type RS (EK-9), five speed manual',
 		zeroTo100: { fwd: [7.0, 7.9] },
 		topSpeed: [228, 250],
 		braking: [30.5, 34.5],
 		lateralG: [1.15, 1.4],
 		stepRoll: [0.6, 1.8],
 	},
-	// One car, not a class: a stock 2004 Impreza WRX STi as a driving simulator drives it, whose
-	// figures were read from its telemetry, as the GR86's and the EK9's were. Flat out from rest
+	// One car, not a class: a stock 2004 Imprezza WRS STi as a driving simulator drives it, whose
+	// figures were read from its telemetry, as the GT-86R's and the EK-9's were. Flat out from rest
 	// with no launch control it reaches 100 km/h in 5.09 to 5.16 s from the throttle going down
-	// (Subaru quotes about 5 s). It brakes at 1.25 g at 40 km/h, 1.39 at 60 to 80, 1.42 at 100 to
+	// (Subaro quotes about 5 s). It brakes at 1.25 g at 40 km/h, 1.39 at 60 to 80, 1.42 at 100 to
 	// 120 and 1.51 at 140 to 160, so it stops from 100 km/h in about 28 to 31 m. It reached
 	// 227 km/h still gaining, and the drag that matches its pull from 100 to 200 km/h gives about
-	// 243 km/h (Subaru: 255). It has no clean lateral figure at 60 mph: 1.19 to 1.23 g in circles
+	// 243 km/h (Subaro: 255). It has no clean lateral figure at 60 mph: 1.19 to 1.23 g in circles
 	// at full steering at 40 to 50 km/h with its front tires past their peak, and 1.7 to 1.9 g for
 	// half a second at a time on the road. It comes as AWD only.
-	impreza: {
-		title: 'Subaru Impreza WRX STi (2004), six speed manual',
+	imprezza: {
+		title: 'Subaro Imprezza WRS STi (2004), six speed manual',
 		zeroTo100: { awd: [4.85, 5.4] },
 		topSpeed: [230, 255],
 		braking: [27.5, 31.5],
@@ -971,7 +971,7 @@ if (isMain) {
 		jobs.push({ name: path.basename(args.file), preset: mod.preset, target });
 	}
 	if (jobs.length === 0) {
-		console.error('usage: vehicle-metrics.mjs --preset <name> | --car <sports|rally|super|gr86|ek9|impreza|kart> | --all | --file <module> [--json] [--quick] [--perturb] [--turbo <type>] [--compound <name>]');
+		console.error('usage: vehicle-metrics.mjs --preset <name> | --car <sports|rally|super|gt86r|civik|imprezza|kart> | --all | --file <module> [--json] [--quick] [--perturb] [--turbo <type>] [--compound <name>]');
 		process.exit(2);
 	}
 
