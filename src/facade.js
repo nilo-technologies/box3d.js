@@ -1428,6 +1428,8 @@ function getWheeledVehicleWheelAt( out, buf, i )
 	g.friction = f[ fs + 20 ];
 	g.restitution = f[ fs + 21 ];
 	g.rollingResistance = f[ fs + 22 ];
+	// The wheel's id: as of the last step it names one of the ground shape's materials, the one
+	// the binding read. Only materials changed after the step can leave them apart.
 	g.userMaterialId = out.userMaterialId;
 	const p = out.position;
 	p[ 0 ] = d[ ds ]; p[ 1 ] = d[ ds + 1 ]; p[ 2 ] = d[ ds + 2 ];

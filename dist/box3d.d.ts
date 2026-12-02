@@ -1914,8 +1914,9 @@ export interface WheeledVehicleWheelRecord {
   userMaterialId: bigint;
   /** The surface material of the ground under the wheel: the friction, restitution and rolling
    * resistance of the material of the triangle, cell or child it stands on (among the ground
-   * shape's materials, the first with that userMaterialId). All zero while the wheel is in the
-   * air. The same object on every read. */
+   * shape's materials, the first with that userMaterialId; if none has it, which only happens when
+   * the shape's materials were changed after the step, its first material). Its userMaterialId is
+   * the wheel's own. All zero while the wheel is in the air. The same object on every read. */
   groundMaterial: WheeledVehicleGroundMaterial;
   suspensionLength: number;
   /** 0 fully extended, 1 at the bump stop */

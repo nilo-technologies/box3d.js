@@ -265,9 +265,10 @@ b3.b3CreateHeightFieldShape(b3.b3CreateBody(world, terrainBodyDef), b3.b3Default
 const ground = createGroundHandling(b3, rally);
 ground.update();
 b3.b3World_Step(world, 1 / 60, 4);
-// The rally car stands on the default ground (no surface), so its surfaces are null; on the
-// gravel track they would read 'gravel'. The material under each wheel comes from the same read:
-// null for each wheel, and the default friction (0.6) once the wheels have touched down
+// update() reads the wheels as the last step left them, so these describe the ground before the
+// step above. The rally car is on the default ground (no surface): its surfaces are null (on the
+// gravel track they would read 'gravel'), and each material has the default friction, 0.6, once
+// its wheel has touched down, and all zeros before.
 console.log(ground.surfaces, ground.materials[0].friction);
 
 // Edit a wheel through it, so the surface's changes stay on top of the edit

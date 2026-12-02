@@ -1449,7 +1449,7 @@ for (let i = 0; i < b3.getNumWheeledVehicleWheels(stateBuffer); i++) {
 b3.destroyWheeledVehicleStateBuffer(stateBuffer);
 ```
 
-Each wheel record also has the surface material of the ground under the wheel, `groundMaterial`: its `friction`, `restitution`, `rollingResistance` and `userMaterialId`, the material of the triangle, height field cell or compound child the wheel stands on (among the ground shape's materials, the first with that `userMaterialId`), all zero while the wheel is in the air. It comes in the same call as the rest, so reading the ground needs no query per wheel.
+Each wheel record also has the surface material of the ground under the wheel, `groundMaterial`: its `friction`, `restitution`, `rollingResistance` and `userMaterialId`, the material of the triangle, height field cell or compound child the wheel stands on (among the ground shape's materials, the first with that `userMaterialId`; if none has it, which only happens when the shape's materials were changed after the step, its first material), all zero while the wheel is in the air. Its `userMaterialId` is the wheel's own. It comes in the same call as the rest, so reading the ground needs no query per wheel.
 
 To place wheel meshes under the chassis mesh, read the wheels in chassis space instead. `b3WheeledVehicle_GetWheelLocalData(out, wheeledVehicleId)` fills a `Float32Array` with every wheel in one call and returns the wheel count. Each wheel takes `B3_WHEELED_VEHICLE_WHEEL_LOCAL_STRIDE` (11) floats: the position (the attachment point lowered along the chassis up axis by the suspension length), the rotation (steer about the chassis up axis, then spin about the axle), then the raw `rotationAngle`, `angularVelocity`, `steerAngle` and `suspensionLength`. Multiplying this pose by the chassis transform reproduces `b3WheeledVehicle_GetWheelTransform`, for any chassis axes, so a wheel mesh parented to the chassis mesh can take it as is. To draw the wheels between physics steps, keep the previous step's readout, unwrap each wheel's spin with `angularVelocity`, and blend, as below. `b3WheeledVehicle_GetWheelLocalTransform(outPosition, outRotation, wheeledVehicleId, wheelIndex)` reads one wheel.
 
@@ -1620,9 +1620,10 @@ b3.b3CreateHeightFieldShape(b3.b3CreateBody(world, terrainBodyDef), b3.b3Default
 const ground = createGroundHandling(b3, rally);
 ground.update();
 b3.b3World_Step(world, 1 / 60, 4);
-// The rally car stands on the default ground (no surface), so its surfaces are null; on the
-// gravel track they would read 'gravel'. The material under each wheel comes from the same read:
-// null for each wheel, and the default friction (0.6) once the wheels have touched down
+// update() reads the wheels as the last step left them, so these describe the ground before the
+// step above. The rally car is on the default ground (no surface): its surfaces are null (on the
+// gravel track they would read 'gravel'), and each material has the default friction, 0.6, once
+// its wheel has touched down, and all zeros before.
 console.log(ground.surfaces, ground.materials[0].friction);
 
 // Edit a wheel through it, so the surface's changes stay on top of the edit
