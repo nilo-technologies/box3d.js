@@ -3400,7 +3400,7 @@ async function vehicleScenarios( b3 )
 	// tires, with the mass data of the box so the car drives the same, and the air leveling.
 	// Then what they are for: a wall, another car and a landing (examples/scripts/vehicle-crash.mjs).
 	{
-		const { createWheeledVehicleChassis, wheeledVehicleBodyShape, wheeledVehicleBodyMaterial, wheeledVehicleBodyCrush, createAirLeveling, wheeledVehicleBodyCategory } =
+		const { createWheeledVehicleChassis, wheeledVehicleBodyShape, wheeledVehicleBodyMaterial, wheeledVehicleBodyCrush, createAirLeveling } =
 			await import( '../dist/wheeled-vehicles.mjs' );
 		const dynamicBody = ( world, position = [ 0, 1.3, 0 ] ) =>
 		{
@@ -3436,10 +3436,6 @@ async function vehicleScenarios( b3 )
 			assert.ok( Math.abs( material.friction - wheeledVehicleBodyMaterial.friction ) < 1e-6 && Math.abs( material.restitution - wheeledVehicleBodyMaterial.restitution ) < 1e-6,
 				`${name}: bodywork friction and restitution` );
 			const def = createPresetWheeledVehicleDef( b3, name );
-			// Other cars are not ground: the body is in a category of its own, which the wheel casts skip
-			assert.ok( shapes.every( ( id ) => b3.b3Shape_GetFilter( id ).categoryBits === wheeledVehicleBodyCategory ), `${name}: the body is in the car body category` );
-			assert.equal( def.chassis.castFilter.maskBits & wheeledVehicleBodyCategory, 0n, `${name}: the wheel casts skip car bodies` );
-			assert.ok( def.chassis.castFilter.maskBits & 1n, `${name}: and nothing else` );
 			for ( const wheel of def.wheels.slice( 0, def.wheelCount ) )
 			{
 				assert.ok( Math.abs( wheel.position[ 0 ] ) + wheel.width / 2 <= shape.halfWidth, `${name}: the body covers the tires` );
@@ -3488,11 +3484,36 @@ async function vehicleScenarios( b3 )
 		assert.ok( quarter.hit && Math.max( quarter.bullet.lift, quarter.target.lift ) < 0.3 && Math.min( quarter.bullet.upright, quarter.target.upright ) > 0.9,
 			`a hit in the rear quarter at 60 km/h lifts neither car (${( Math.max( quarter.bullet.lift, quarter.target.lift ) * 100 ).toFixed( 0 )} cm)` );
 		assert.ok( Math.abs( quarter.target.yaw ) > 30, `and turns the car that was hit (${quarter.target.yaw.toFixed( 0 )} degrees)` );
-		// Nose to nose half a car apart, the front wheels stood on the other car's nose and threw both
-		// cars 18 cm up and 13 degrees over
+		// Nose to nose half a car apart, the front wheels' casts started inside the other car's nose,
+		// were taken for ground past the bump stop, and threw both cars 18 cm up and 13 degrees over
 		const offset = crash.carToCar( 'sports-50-rwd', 50, 'offset' );
 		assert.ok( offset.hit && Math.max( offset.bullet.lift, offset.target.lift ) < 0.1 && Math.max( Math.abs( offset.bullet.roll ), Math.abs( offset.target.roll ) ) < 5,
 			`an offset hit nose to nose at 50 km/h each lifts neither car (${( Math.max( offset.bullet.lift, offset.target.lift ) * 100 ).toFixed( 0 )} cm, ${Math.max( Math.abs( offset.bullet.roll ), Math.abs( offset.target.roll ) ).toFixed( 1 )} degrees of roll)` );
+		// The wheels still stand on other cars: a kart dropped onto the off-roader's roof stands there on all four
+		{
+			const world = createWorld();
+			const cars = [ [ 'offroad', 1.2 ], [ 'kart-50-rwd', 3.2 ] ].map( ( [ name, y ] ) =>
+			{
+				const chassis = dynamicBody( world, [ 0, y, 0 ] );
+				createWheeledVehicleChassis( b3, chassis, name );
+				const def = createPresetWheeledVehicleDef( b3, name );
+				def.chassisId = chassis;
+				const vehicle = b3.b3CreateWheeledVehicle( world, def );
+				b3.b3WheeledVehicle_SetInput( vehicle, input( 0, 0, 0, 1 ) );
+				return { chassis, vehicle };
+			} );
+			step( world, 180 );
+			const buffer = b3.createWheeledVehicleStateBuffer(), wheel = b3.createWheeledVehicleWheelRecord();
+			b3.getWheeledVehicleStateData( buffer, cars[ 1 ].vehicle );
+			let onCar = 0;
+			for ( let i = 0; i < buffer.wheelCount; i++ )
+			{
+				b3.getWheeledVehicleWheelAt( wheel, buffer, i );
+				if ( wheel.hasContact && b3.b3Shape_GetBody( wheel.groundShapeId ).index1 === cars[ 0 ].chassis.index1 ) onCar++;
+			}
+			b3.b3DestroyWorld( world );
+			assert.equal( onCar, 4, 'a car on another car stands on its four wheels' );
+		}
 		const side = crash.carToCar( 'sports-50-rwd', 60, 'side' );
 		assert.ok( side.hit && Math.abs( side.target.roll ) < 15 && side.target.upright > 0.9, `a hit in the door at 60 km/h does not tip the car (${side.target.roll.toFixed( 1 )} degrees)` );
 
