@@ -47,6 +47,11 @@ type ShowcaseModel = {
 	title: string;
 };
 
+/** Whether a name is one of the presets there are */
+function isPresetName(name: string): name is WheeledVehiclePresetName {
+	return name in wheeledVehiclePresets;
+}
+
 /** Every car with each of its drivetrains, in menu (and hotkey) order */
 const showcaseModels: ShowcaseModel[] = (
 	Object.keys(wheeledVehicleCars) as WheeledVehicleCarName[]
@@ -295,7 +300,8 @@ export function addShowcase(host: ShowcaseHost): void {
 
 	function presetName(): WheeledVehiclePresetName {
 		const { car, drive } = model();
-		return `${car}-${params.realism}-${drive}` as WheeledVehiclePresetName;
+		const name = `${car}-${params.realism}-${drive}`;
+		return isPresetName(name) ? name : 'sports-50-rwd';
 	}
 
 	function updateUrl(): void {
