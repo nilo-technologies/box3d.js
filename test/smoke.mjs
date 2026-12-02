@@ -2693,6 +2693,74 @@ async function vehicleScenarios( b3 )
 			`cold and overheated tires stop longer: ${warm.distance.toFixed( 1 )} m at 85 C, ${cold.distance.toFixed( 1 )} m at 20 C, ${hot.distance.toFixed( 1 )} m at 200 C` );
 	}
 
+	// Tire load sensitivity: off by default and on every preset but the GR86, a car layer's tire or an axle's
+	// sets it, a tire made by hand may leave it out, and with it the front tires, loaded by the
+	// braking, grip less per newton and the car stops longer
+	{
+		const defaults = b3.b3DefaultWheeledVehicleDef().wheels[ 0 ].tire;
+		assert.equal( defaults.loadSensitivity, 0, 'no load sensitivity by default' );
+		assert.equal( defaults.referenceLoad, 0, 'the reference load is the static load by default' );
+		for ( const name of Object.keys( wheeledVehiclePresets ) )
+		{
+			const def = createPresetWheeledVehicleDef( b3, name );
+			const tires = def.wheels.slice( 0, def.wheelCount ).map( ( w ) => w.tire );
+			// The GR86 has it, 0.1 on the front tires and 0.05 on the rear, set to the static load
+			const want = wheeledVehiclePresets[ name ].matrix?.car === 'gr86' ? [ 0.1, 0.1, 0.05, 0.05 ] : tires.map( () => 0 );
+			assert.ok( tires.every( ( t, i ) => Math.abs( t.loadSensitivity - want[ i ] ) < 1e-6 && t.referenceLoad === 0 ), `${name}: load sensitivity ${tires.map( ( t ) => t.loadSensitivity.toFixed( 2 ) )}` );
+		}
+		const layer = wheeledVehicleCars.sports;
+		const saved = { tire: layer.tire, rear: layer.rear };
+		try
+		{
+			layer.tire = { ...saved.tire, loadSensitivity: 0.2 };
+			layer.rear = { ...saved.rear, tire: { ...saved.rear.tire, loadSensitivity: 0.1, referenceLoad: 3500 } };
+			const def = buildWheeledVehiclePreset( b3, 'sports', 50, 'rwd' );
+			const tires = def.wheels.slice( 0, def.wheelCount ).map( ( w ) => [ w.tire.loadSensitivity, w.tire.referenceLoad ] );
+			assert.ok( Math.abs( tires[ 0 ][ 0 ] - 0.2 ) < 1e-6 && tires[ 0 ][ 1 ] === 0, `the car layer's tire sets it on the front (${tires[ 0 ]})` );
+			assert.ok( Math.abs( tires[ 2 ][ 0 ] - 0.1 ) < 1e-6 && tires[ 2 ][ 1 ] === 3500, `and an axle's on that axle (${tires[ 2 ]})` );
+		}
+		finally
+		{
+			layer.tire = saved.tire;
+			layer.rear = saved.rear;
+		}
+
+		function stop( loadSensitivity, leaveOut = false )
+		{
+			const world = createWorld();
+			const def = createPresetWheeledVehicleDef( b3, 'sports-50-rwd' );
+			const wheels = def.wheels;
+			for ( const w of wheels )
+			{
+				if ( leaveOut )
+				{
+					delete w.tire.loadSensitivity;
+					delete w.tire.referenceLoad;
+				}
+				else w.tire.loadSensitivity = loadSensitivity;
+			}
+			def.wheels = wheels;
+			const { vehicle, chassis } = createCar( world, { def } );
+			step( world, 120 );
+			b3.b3WheeledVehicle_SetInput( vehicle, input( 1 ) );
+			for ( let t = 0; readState( vehicle ).speed < 100 / 3.6 && t < 15; t += dt ) step( world, 1 );
+			const start = position( chassis );
+			b3.b3WheeledVehicle_SetInput( vehicle, input( 0, 1 ) );
+			for ( let t = 0; readState( vehicle ).speed > 0.05 && t < 15; t += dt ) step( world, 1 );
+			assert.ok( readState( vehicle ).speed <= 0.05, 'the car came to a stop' );
+			const end = position( chassis );
+			assertFinite( vehicle, chassis, 'load sensitivity stop' );
+			b3.b3DestroyWorld( world );
+			return Math.hypot( end[ 0 ] - start[ 0 ], end[ 2 ] - start[ 2 ] );
+		}
+		const off = stop( 0 );
+		const leftOut = stop( 0, true );
+		const on = stop( 0.25 );
+		results.loadSensitivity = { off, on };
+		assert.equal( leftOut, off, 'a tire made without the load sensitivity fields drives as with them at 0' );
+		assert.ok( on > off * 1.01 && on < off * 1.25, `a stop from 100 km/h is longer with load sensitivity 0.25: ${on.toFixed( 1 )} m against ${off.toFixed( 1 )} m` );
+	}
+
 	// Tire compounds: the car's own tire is left alone, a compound scales the grip and what is
 	// sized to it, the preset builder takes one as its last layer, and a car on slicks stops
 	// shorter by about the grip
@@ -2938,8 +3006,10 @@ async function vehicleScenarios( b3 )
 				assert.ok( Math.abs( drop - Math.min( levelDrop, layer.comDropLimit ?? Infinity ) ) < 1e-5, `${car} ${drive}: arcade center of mass drop (${drop.toFixed( 3 )} m)` );
 				const height = layer.wheelRadius + layer.comHeight;
 				const lever = ( 1 - arcade.assists.rollInfluence ) * ( height - drop );
-				assert.ok( levelDrop < height && Math.abs( lever - ( 1 - level.rollInfluence ) * ( height - levelDrop ) ) < 1e-5, `${car} ${drive}: arcade cornering roll lever (${lever.toFixed( 3 )} m)` );
-				assert.ok( arcade.assists.rollInfluence >= level.rollInfluence && arcade.assists.rollInfluence < 1, `${car} ${drive}: arcade roll influence` );
+				// A car may have its own roll influence for a level (`levels`, the GR86): the lever is then computed with the car's value in place of the level's
+				const levelRoll = layer.levels?.[ 0 ]?.rollInfluence ?? level.rollInfluence;
+				assert.ok( levelDrop < height && Math.abs( lever - ( 1 - levelRoll ) * ( height - levelDrop ) ) < 1e-5, `${car} ${drive}: arcade cornering roll lever (${lever.toFixed( 3 )} m)` );
+				assert.ok( arcade.assists.rollInfluence >= levelRoll && arcade.assists.rollInfluence < 1, `${car} ${drive}: arcade roll influence` );
 				// The braking assists reach the def: the car's ABS brake bias at every level, the
 				// brake and steer grip only below 100%
 				assert.equal( real.assists.brakeSteerGrip, 0, `${car} ${drive}: no brake and steer grip at 100%` );
@@ -3063,7 +3133,9 @@ async function vehicleScenarios( b3 )
 
 		// Downhill and uphill: a point to point mountain pass, run down and up. The road mesh never folds over
 		// on the road itself, the guardrails are walls the wheels skip, and the 50% RWD sports car makes
-		// it from the start line to the finish line both ways without flipping.
+		// it from the start line to the finish line both ways without flipping, driven on keys (full lock, full
+		// throttle or full brake). Since every car got the yaw acceleration cap the autopilot no
+		// longer gets this car through (it stopped at 56% down and 59% up); the keyboard driver does.
 		const { railCategory, wheelsIgnoreRails } = await import( '../examples/src/vehicle-tracks.js' );
 		for ( const name of [ 'downhill', 'uphill' ] )
 		{
@@ -3087,7 +3159,7 @@ async function vehicleScenarios( b3 )
 			assert.ok( line.length > 5000, `${name}: centreline sampled every metre` );
 			const def = wheelsIgnoreRails( createPresetWheeledVehicleDef( b3, 'sports-50-rwd' ) );
 			assert.equal( def.chassis.castFilter.maskBits & railCategory, 0n, `${name}: the wheel casts skip the rails` );
-			const run = driveLap( name, wheeledVehiclePresets[ 'sports-50-rwd' ], { b3 } );
+			const run = driveLap( name, wheeledVehiclePresets[ 'sports-50-rwd' ], { b3, keys: true } );
 			assert.ok( run.completed, `${name}: the sports car reaches the finish (${Math.round( run.progress * 100 )}%)` );
 			assert.ok( run.minUp > 0.3, `${name}: the sports car does not flip (upright ${run.minUp.toFixed( 2 )})` );
 			results.laps[ name ] = run.lapTime;

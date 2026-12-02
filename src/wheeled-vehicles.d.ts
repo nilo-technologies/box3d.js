@@ -89,6 +89,23 @@ export interface WheeledVehicleTire {
 	/** b3WheeledVehicleTire slideSpeedReference: the sliding speed at which half of it is left (m/s, default 3) */
 	slideSpeedReference?: number;
 	/**
+	 * b3WheeledVehicleTire speedGrip: grip against the speed the wheel travels at, as a fraction.
+	 * Negative takes grip away at low speed (-0.4: 0.6 of the tire's grip standing still), and the
+	 * friction values are then what the tire has at high speed (default 0: none)
+	 */
+	speedGrip?: number;
+	/** b3WheeledVehicleTire speedGripReference: the speed at which half of it is left (m/s, default 10) */
+	speedGripReference?: number;
+	/**
+	 * b3WheeledVehicleTire loadSensitivity: how fast the grip per newton falls as the load rises.
+	 * Every friction value is scaled by 1 - loadSensitivity * (load / referenceLoad - 1), so moving
+	 * weight onto an axle costs it grip and the bars, springs and center of mass move the balance.
+	 * Road tires are about 0.1 to 0.25 (default 0: grip in proportion to the load)
+	 */
+	loadSensitivity?: number;
+	/** b3WheeledVehicleTire referenceLoad: the load the friction values hold at (N, default 0: the wheel's static load) */
+	referenceLoad?: number;
+	/**
 	 * b3WheeledVehicleTire temperatureGrip: the share of grip lost far from the tire's best
 	 * temperature, at 100% realism (default 0: grip does not depend on temperature). The realism
 	 * level's `tireTemperature` multiplies it.
@@ -134,8 +151,9 @@ export interface WheeledVehicleCar {
 	comDropLimit?: number;
 	/**
 	 * This car's own values for a realism level's settings, in place of the level's (see the
-	 * kart). `rearGrip` has its own field above, and `comDrop` and `rollInfluence` are worked out
-	 * from `comDropLimit` and `comDropScale`: those three are not taken from here.
+	 * kart). `rearGrip` has its own field above and `comDrop` is worked out from `comDropLimit`
+	 * and `comDropScale`: those two are not taken from here. A `rollInfluence` here stands in
+	 * for the level's, before what a `comDropLimit` adds to it (see the GR86).
 	 */
 	levels?: Partial<Record<WheeledVehicleRealism, Partial<WheeledVehicleRealismLevel>>>;
 	/** The share of a realism level's `comDrop` this car takes (default 1): under 1 for a car whose center of mass is far lower than a road car's, see the kart */
@@ -198,6 +216,16 @@ export interface WheeledVehicleCar {
 	downforce: number;
 	drag: number;
 	tractionControl: boolean;
+	/** b3WheeledVehicleAssists launchControl. Left out: the engine's default, on. The GR86 has it off. */
+	launchControl?: boolean;
+	/**
+	 * b3WheeledVehicleAssists yawAccelerationLimit: the most the yaw rate may change in a second
+	 * (rad/s^2), at every realism level. Left out: none. The matrix's realism levels set their own and
+	 * overwrite this, so on those presets a car's own goes in its `levels`.
+	 */
+	yawAccelerationLimit?: number;
+	/** b3WheeledVehicleAssists yawAccelerationLimitSpeed: the speed above which it holds in full (m/s, default 15) */
+	yawAccelerationLimitSpeed?: number;
 	abs: boolean;
 	/** How much of the side grip ABS keeps free for steering goes to the brake instead, 0 to 1 (default 0) */
 	absBrakeBias?: number;
@@ -275,6 +303,12 @@ export interface WheeledVehicleRealismLevel {
 	differentialLock?: number;
 	/** `assists.yawDamping` at this level: resists sudden changes of the yaw rate (1/s, default 0) */
 	yawDamping?: number;
+	/** `assists.yawDampingTime` at this level (s). Left out: the engine's default, 0.3 s. */
+	yawDampingTime?: number;
+	/** `assists.yawAccelerationLimit` at this level: the most the yaw rate may change in a second (rad/s², default 0, off) */
+	yawAccelerationLimit?: number;
+	/** `assists.yawAccelerationLimitSpeed` at this level: the speed above which that holds in full (m/s, default 15) */
+	yawAccelerationLimitSpeed?: number;
 }
 
 export type WheeledVehicleTurboName =

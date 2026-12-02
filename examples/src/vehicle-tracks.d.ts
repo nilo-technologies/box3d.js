@@ -128,6 +128,12 @@ export interface RacingLineCar {
 	 */
 	slideSpeedGrip?: number;
 	slideSpeedReference?: number;
+	/**
+	 * The front tires' `speedGrip` and `speedGripReference` (m/s). Left out: no speed grip, and
+	 * the tire's default reference of 10 m/s.
+	 */
+	speedGrip?: number;
+	speedGripReference?: number;
 	wheelbase: number;
 	/** The steering's `maxAngle` (radians) and `speedReference` (m/s) */
 	maxAngle: number;
@@ -208,12 +214,18 @@ export function buildRaceTrack(name: RaceTrackName): RaceTrack;
  */
 /**
  * The side grip the car's front tires have cornering at `speed` (m/s): `car.grip`, and more of
- * it the slower the car goes when the tire has slide speed grip.
+ * it the slower the car goes when the tire has slide speed grip, and more or less of it by the
+ * speed alone when it has speed grip.
  */
 export function tireGripAtSpeed(
 	car: Pick<
 		RacingLineCar,
-		'grip' | 'peakAngle' | 'slideSpeedGrip' | 'slideSpeedReference'
+		| 'grip'
+		| 'peakAngle'
+		| 'slideSpeedGrip'
+		| 'slideSpeedReference'
+		| 'speedGrip'
+		| 'speedGripReference'
 	>,
 	speed: number,
 ): number;

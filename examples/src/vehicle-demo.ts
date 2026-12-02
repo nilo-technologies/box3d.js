@@ -1043,6 +1043,8 @@ export async function runWheeledVehicleDemo(
 		peakAngle: 0.1,
 		slideSpeedGrip: 0,
 		slideSpeedReference: 5,
+		speedGrip: 0,
+		speedGripReference: 10,
 		wheelbase: 2.5,
 		maxAngle: 0.6,
 		speedReference: 0,
@@ -1058,6 +1060,8 @@ export async function runWheeledVehicleDemo(
 		lineCar.peakAngle = front.tire.lateralPeakAngle;
 		lineCar.slideSpeedGrip = front.tire.slideSpeedGrip ?? 0;
 		lineCar.slideSpeedReference = front.tire.slideSpeedReference ?? 3;
+		lineCar.speedGrip = front.tire.speedGrip ?? 0;
+		lineCar.speedGripReference = front.tire.speedGripReference ?? 10;
 		lineCar.wheelbase = Math.abs(front.position[2] - rear.position[2]) || 2.5;
 		lineCar.maxAngle = steering.maxAngle;
 		lineCar.speedReference = steering.speedReference;

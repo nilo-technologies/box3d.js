@@ -883,9 +883,9 @@ for ( const re of [ /^\s*b3_getWheeledVehicleWheelLocalScratch\(\): number;\r?\n
 }
 
 // The clutch type limited slip fields of a differential, the yaw damping fields of the assists
-// and the slide speed grip fields of a tire may be left out going in: the facade fills them
+// and the slide speed grip, speed grip and load sensitivity fields of a tire may be left out going in: the facade fills them
 // with their defaults (see fillDifferentials, fillAssists and fillTire in src/facade.js).
-for ( const field of [ 'preloadTorque', 'accelerationLock', 'decelerationLock', 'yawDamping', 'yawDampingTime', 'slideSpeedGrip', 'slideSpeedReference' ] )
+for ( const field of [ 'preloadTorque', 'accelerationLock', 'decelerationLock', 'yawDamping', 'yawDampingTime', 'yawAccelerationLimit', 'yawAccelerationLimitSpeed', 'slideSpeedGrip', 'slideSpeedReference', 'speedGrip', 'speedGripReference', 'loadSensitivity', 'referenceLoad' ] )
 {
 	const re = new RegExp( `^(\\s*)${field}: number`, 'm' );
 	if ( !re.test( tsd ) ) throw new Error( `tsd: no \`${field}: number\` line to make optional: binding renamed/removed?` );

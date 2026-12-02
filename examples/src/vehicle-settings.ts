@@ -160,6 +160,10 @@ const controllerTips: Record<string, Record<string, string>> = {
 			'Extra grip while the contact patch slides slowly over the road, as rubber has: 0.3 is 30% more with no sliding. A tire then grips harder in a hairpin than in a fast bend, and harder when it bites than when it spins or locks. 0 makes grip independent of the sliding speed.',
 		slideSpeedReference:
 			'The sliding speed at which half of the slide speed grip is left (m/s). Cornering at its limit a tire slides at the car speed times the sine of its slip angle; braking, at the car speed times its slip ratio.',
+		speedGrip:
+			'Grip against the speed of the car, whether the tire slides or not: -0.4 leaves a tire standing still 60% of its grip, and the friction values are then what it has at high speed. The cars of some racing games brake and corner harder the faster they go; this is that. Positive values do the opposite. 0 makes grip independent of the speed.',
+		speedGripReference:
+			'The speed at which half of the speed grip is left (m/s).',
 		temperatureGrip:
 			'Share of the grip a tire loses far from its best temperature, cold or overheated: 0.2 is up to 20% less. The tires start at the air temperature, warm with braking, cornering and wheelspin, and cool faster the faster the car goes; the HUD shows them while this is on. 0 makes grip independent of temperature.',
 		optimalTemperature:
@@ -290,6 +294,10 @@ const controllerTips: Record<string, Record<string, string>> = {
 			'Steering aid: resists sudden changes of the yaw rate and leaves a steady turn alone (1/s). The car turns in a little later and swings less when the steering is thrown from lock to lock. 0 is off, as a simulation steering setting would have it.',
 		yawDampingTime:
 			"How long a yaw rate takes to count as the car's own, so that yaw damping stops resisting it (s)",
+		yawAccelerationLimit:
+			'Steering aid: the most the yaw rate may change in a second (rad/s²). Unlike yaw damping it never pulls a rotation back, so a swing from lock to lock or a pendulum turn keeps its momentum; the car only rotates more gradually. 0 is off.',
+		yawAccelerationLimitSpeed:
+			'The speed above which the yaw acceleration limit holds in full (m/s). Below it the limit is multiplied by (this speed / the speed)², four times as large at half of it.',
 		maxTiltAngle:
 			'Stops the car tilting further than this from upright. 0 turns it off.',
 		stickySpeed: 'Speed below which the sticky tire engages (m/s)',
@@ -543,6 +551,8 @@ export function createWheeledVehicleSettings(
 			referenceLoad: tireField('referenceLoad'),
 			slideSpeedGrip: tireField('slideSpeedGrip'),
 			slideSpeedReference: tireField('slideSpeedReference'),
+			speedGrip: tireField('speedGrip'),
+			speedGripReference: tireField('speedGripReference'),
 			temperatureGrip: tireField('temperatureGrip'),
 			optimalTemperature: tireField('optimalTemperature'),
 			temperatureRange: tireField('temperatureRange'),
@@ -569,6 +579,8 @@ export function createWheeledVehicleSettings(
 		);
 		t.add(q, 'slideSpeedGrip', 0, 1, 0.01).name('slide speed grip');
 		t.add(q, 'slideSpeedReference', 0.5, 20, 0.1).name('slide speed ref.');
+		t.add(q, 'speedGrip', -0.9, 1, 0.01).name('speed grip');
+		t.add(q, 'speedGripReference', 1, 60, 0.5).name('speed grip ref. (m/s)');
 		t.add(q, 'temperatureGrip', 0, 0.5, 0.01).name('temperature grip');
 		t.add(q, 'optimalTemperature', 20, 150, 1).name('best temperature (°C)');
 		t.add(q, 'temperatureRange', 10, 150, 1).name('temperature range (°C)');
@@ -947,6 +959,14 @@ export function createWheeledVehicleSettings(
 	assistsFolder
 		.add(assists, 'yawDampingTime', 0.05, 1, 0.05)
 		.name('yaw damping time')
+		.onChange(applyAssists);
+	assistsFolder
+		.add(assists, 'yawAccelerationLimit', 0, 10, 0.05)
+		.name('yaw accel. limit')
+		.onChange(applyAssists);
+	assistsFolder
+		.add(assists, 'yawAccelerationLimitSpeed', 1, 40, 0.5)
+		.name('yaw accel. limit speed')
 		.onChange(applyAssists);
 	const assistsDeg = degreeProxy(assists, ['maxTiltAngle']);
 	assistsFolder
