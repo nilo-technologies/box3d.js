@@ -2899,6 +2899,17 @@ async function vehicleScenarios( b3 )
 		assert.ok( onGravel.longitudinalPeakFriction - onGravel.longitudinalSlideFriction < own[ 0 ].tire.longitudinalPeakFriction - own[ 0 ].tire.longitudinalSlideFriction, 'and keeps more of its grip when it slides' );
 		near( onGravel.lateralPeakFriction, own[ 0 ].tire.lateralPeakFriction, 1e-6, 'the grip itself is left to the ground friction' );
 		near( ground.wheels[ 0 ].tire.lateralPeakAngle, onGravel.lateralPeakAngle, 1e-6, 'the handling has the wheels the vehicle has' );
+		// The surface material under each wheel, from the state buffer: the cell's own, on a shape with two
+		near( ground.materials[ 0 ].friction, groundSurfaces.gravel.friction, 1e-6, 'update() reads the friction of the gravel cell under the wheel' );
+		assert.equal( ground.materials[ 0 ].userMaterialId, groundSurfaces.gravel.userMaterialId, 'and its userMaterialId' );
+		{
+			const record = b3.createWheeledVehicleWheelRecord();
+			b3.getWheeledVehicleStateData( buf, vehicle );
+			b3.getWheeledVehicleWheelAt( record, buf, 0 );
+			near( record.groundMaterial.friction, groundSurfaces.gravel.friction, 1e-6, 'the wheel record carries the friction of the ground material' );
+			assert.ok( record.groundMaterial.restitution === 0 && record.groundMaterial.rollingResistance === 0, 'and its restitution and rolling resistance' );
+			assert.equal( record.groundMaterial.userMaterialId, record.userMaterialId, 'and its userMaterialId' );
+		}
 		// A setting made through it is the car's own: the surface's changes go on top of it
 		const edited = ground.getWheel( 0 );
 		near( edited.tire.lateralPeakAngle, own[ 0 ].tire.lateralPeakAngle, 1e-6, 'getWheel gives the car\'s own wheel' );
@@ -2939,6 +2950,7 @@ async function vehicleScenarios( b3 )
 			for ( let t = 0; readState( vehicle ).speed > 0.05 && t < 30; t += dt ) run( 1 );
 			assert.ok( readState( vehicle ).speed <= 0.05, `the car stops on ${surface}` );
 			assert.equal( ground.surfaces[ 0 ], surface, `the wheels know they are on ${surface}` );
+			near( ground.materials[ 0 ].friction, groundSurfaces[ surface ].friction, 1e-6, `and the friction of the ${surface} under them` );
 			const end = position( chassis );
 			assertFinite( vehicle, chassis, `stop on ${surface}` );
 			ground.destroy();

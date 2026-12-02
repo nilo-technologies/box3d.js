@@ -190,6 +190,11 @@ export interface CityTraffic {
 	reset(): void;
 	/** The index of the car that has each junction, -1 for none */
 	holders(): number[];
+	/**
+	 * Frees what the cars hold outside the world: their ground handling's state buffers. Call it
+	 * when the city is done with, before or after destroying the world.
+	 */
+	destroy(): void;
 }
 
 /**

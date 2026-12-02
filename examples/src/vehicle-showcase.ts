@@ -31,8 +31,8 @@ export type ShowcaseHost = {
 	b3: Box3DModule;
 	terrain: WheeledVehicleTerrain;
 	/**
-	 * The car being driven. Its ground handling has the car's own wheels, which the vehicle only
-	 * has on asphalt.
+	 * The car being driven. Its ground handling has the car's own wheels; the vehicle has them only
+	 * on asphalt, on ground in no surface table, and before the first update.
 	 */
 	current(): {
 		name: WheeledVehiclePresetName;
@@ -171,8 +171,9 @@ function describeRealism(
 
 /**
  * Every live setting of a vehicle as plain JSON, enums by name and 64 bit ids as strings. The
- * wheels come from `getWheel` when given: a car whose tires follow the ground has the car's own
- * there, and the vehicle's changed for the surface under each wheel.
+ * wheels come from `getWheel` when given. For a car whose tires follow the ground, pass its ground
+ * handling's getWheel: that gives the car's own tires, while the vehicle's are changed for the
+ * surface under each wheel.
  */
 export function vehicleSettingsJson(
 	b3: Box3DModule,

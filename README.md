@@ -1449,6 +1449,8 @@ for (let i = 0; i < b3.getNumWheeledVehicleWheels(stateBuffer); i++) {
 b3.destroyWheeledVehicleStateBuffer(stateBuffer);
 ```
 
+Each wheel record also has the surface material of the ground under the wheel, `groundMaterial`: its `friction`, `restitution`, `rollingResistance` and `userMaterialId`, the material of the triangle, height field cell or compound child the wheel stands on (among the ground shape's materials, the first with that `userMaterialId`), all zero while the wheel is in the air. It comes in the same call as the rest, so reading the ground needs no query per wheel.
+
 To place wheel meshes under the chassis mesh, read the wheels in chassis space instead. `b3WheeledVehicle_GetWheelLocalData(out, wheeledVehicleId)` fills a `Float32Array` with every wheel in one call and returns the wheel count. Each wheel takes `B3_WHEELED_VEHICLE_WHEEL_LOCAL_STRIDE` (11) floats: the position (the attachment point lowered along the chassis up axis by the suspension length), the rotation (steer about the chassis up axis, then spin about the axle), then the raw `rotationAngle`, `angularVelocity`, `steerAngle` and `suspensionLength`. Multiplying this pose by the chassis transform reproduces `b3WheeledVehicle_GetWheelTransform`, for any chassis axes, so a wheel mesh parented to the chassis mesh can take it as is. To draw the wheels between physics steps, keep the previous step's readout, unwrap each wheel's spin with `angularVelocity`, and blend, as below. `b3WheeledVehicle_GetWheelLocalTransform(outPosition, outRotation, wheeledVehicleId, wheelIndex)` reads one wheel.
 
 ```ts
@@ -1586,7 +1588,7 @@ console.log(`front left tire at ${b3.b3WheeledVehicle_GetWheelState(vehicle, 0).
 
 ### Ground Surfaces
 
-A car handles as the ground under each wheel. The engine scales every tire coefficient by the friction of the ground shape a wheel stands on, against the default friction of 0.6 (the grip the tires are tuned on): on a shape with friction 0.3 a tire has half its grip. Loose and soft ground changes more than the grip, so `box3d.js/wheeled-vehicles` has ground surfaces (`groundSurfaces`): `asphalt`, `concrete`, `wetAsphalt`, `dirt`, `gravel`, `grass`, `sand`, `snow` and `ice`. Each is a friction for the ground's material and changes to the car's own tire: on gravel it peaks at a larger slip and keeps most of its grip when it slides, sand and grass drag at the wheels, ice lets go early and at once. `groundSurfaceMaterial(b3, name)` makes the material, with the surface's `userMaterialId` so the car can tell where it is. `createGroundHandling(b3, vehicle)` returns an object whose `update()` you call before each world step: a wheel that has come onto another surface gets its tire changed for it, and `surfaces` names the surface under each wheel. Change a wheel afterwards through its `setWheel`, so the surface's changes stay on top. `b3CreateHeightField` takes `materialIndices`, one per cell, and `b3CreateHeightFieldShape` the materials they pick from, as a mesh does per triangle, so one terrain can be a gravel road through grass. Your own surfaces work the same way: give `createGroundHandling` a table of them as `surfaces`.
+A car handles as the ground under each wheel. The engine scales every tire coefficient by the friction of the ground shape a wheel stands on, against the default friction of 0.6 (the grip the tires are tuned on): on a shape with friction 0.3 a tire has half its grip. Loose and soft ground changes more than the grip, so `box3d.js/wheeled-vehicles` has ground surfaces (`groundSurfaces`): `asphalt`, `concrete`, `wetAsphalt`, `dirt`, `gravel`, `grass`, `sand`, `snow` and `ice`. Each is a friction for the ground's material and changes to the car's own tire: on gravel it peaks at a larger slip and keeps most of its grip when it slides, sand and grass drag at the wheels, ice lets go early and at once. `groundSurfaceMaterial(b3, name)` makes the material, with the surface's `userMaterialId` so the car can tell where it is. `createGroundHandling(b3, vehicle)` returns an object whose `update()` you call before each world step: a wheel that has come onto another surface gets its tire changed for it, `surfaces` names the surface under each wheel, and `materials` holds the surface material under each wheel (friction, restitution, rolling resistance and userMaterialId, on any ground), all from the one state buffer read `update()` makes. Change a wheel afterwards through its `setWheel`, so the surface's changes stay on top. `b3CreateHeightField` takes `materialIndices`, one per cell, and `b3CreateHeightFieldShape` the materials they pick from, as a mesh does per triangle, so one terrain can be a gravel road through grass. Your own surfaces work the same way: give `createGroundHandling` a table of them as `surfaces`.
 
 ```ts
 // A ground surface is a material: its friction scales the tires' grip (gravel 0.39 against
@@ -1618,7 +1620,10 @@ b3.b3CreateHeightFieldShape(b3.b3CreateBody(world, terrainBodyDef), b3.b3Default
 const ground = createGroundHandling(b3, rally);
 ground.update();
 b3.b3World_Step(world, 1 / 60, 4);
-console.log(ground.surfaces); // the surface under each wheel, such as 'gravel'
+// The rally car stands on the default ground (no surface), so its surfaces are null; on the
+// gravel track they would read 'gravel'. The material under each wheel comes from the same read:
+// null for each wheel, and the default friction (0.6) once the wheels have touched down
+console.log(ground.surfaces, ground.materials[0].friction);
 
 // Edit a wheel through it, so the surface's changes stay on top of the edit
 const frontLeft = ground.getWheel(0);

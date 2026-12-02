@@ -2585,7 +2585,9 @@ export const groundReferenceFriction = 0.6;
  *
  * The grips are those usually quoted for road tires (dry asphalt about 1, wet 0.7, gravel and
  * grass 0.5 to 0.7, packed snow 0.3, ice 0.1 to 0.15), and the rolling resistances on top of the
- * tire's own about 0.01 to 0.02 on dirt and gravel, 0.05 on grass and 0.1 to 0.3 in loose sand.
+ * tire's own 0.01 to 0.015 on dirt and gravel, 0.04 on grass and 0.12 in loose sand (published
+ * figures run from 0.1 to 0.3). `slideSpeedGrip` only matters to a tire that has some: the matrix
+ * presets have none since they moved to `speedGrip`.
  */
 export const groundSurfaces = {
 	asphalt: {
@@ -2758,6 +2760,12 @@ function copyWheel(wheel) {
  * on) gets the car's own tire changed for that surface, through b3WheeledVehicle_SetWheel; a wheel
  * in the air keeps the surface it left. A sleeping car is left alone.
  *
+ * `update()` reads every wheel in one call (the vehicle state buffer), and from the same read
+ * `materials` holds the surface material of the ground under each wheel: its friction,
+ * restitution, rolling resistance and userMaterialId, on any ground, in the surface table or not.
+ * Like `surfaces`, a wheel in the air keeps the material it left. Read them after `update()`
+ * instead of querying the ground shapes.
+ *
  * The car's own wheels are read from the vehicle when this is made, so make it before anything
  * else changes them, or pass them as `wheels`. Change a wheel afterwards through `setWheel`, not
  * b3WheeledVehicle_SetWheel, or the next surface change undoes it; `getWheel` returns the car's own.
@@ -2782,6 +2790,13 @@ export function createGroundHandling(b3, vehicle, options = {}) {
 	const wheels = base.map(copyWheel);
 	const current = new Array(count).fill(null);
 	const names = new Array(count).fill(null);
+	// The surface material under each wheel, filled from the same read as the surfaces
+	const materials = Array.from({ length: count }, () => ({
+		friction: 0,
+		restitution: 0,
+		rollingResistance: 0,
+		userMaterialId: 0n,
+	}));
 	let buffer = null;
 	let record = null;
 
@@ -2794,6 +2809,7 @@ export function createGroundHandling(b3, vehicle, options = {}) {
 	return {
 		wheels,
 		surfaces: names,
+		materials,
 		update() {
 			if (!b3.b3Body_IsAwake(chassis)) return false;
 			buffer ??= b3.createWheeledVehicleStateBuffer();
@@ -2803,6 +2819,12 @@ export function createGroundHandling(b3, vehicle, options = {}) {
 			for (let i = 0; i < count; i++) {
 				b3.getWheeledVehicleWheelAt(record, buffer, i);
 				if (!record.hasContact) continue;
+				const ground = record.groundMaterial;
+				const material = materials[i];
+				material.friction = ground.friction;
+				material.restitution = ground.restitution;
+				material.rollingResistance = ground.rollingResistance;
+				material.userMaterialId = ground.userMaterialId;
 				const found = byId.get(record.userMaterialId) ?? fallback;
 				const surface = found ? found.surface : null;
 				if (surface === current[i]) continue;

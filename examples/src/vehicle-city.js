@@ -1033,5 +1033,9 @@ export function createCityTraffic(b3, world, city, presets, options = {}) {
 		/** The junction each driver holds, for tests: car index or -1 per junction */
 		holders: () =>
 			holders.map((holder) => (holder.car ? holder.car.index : -1)),
+		/** Frees what the cars hold outside the world (their ground handling's state buffers) */
+		destroy() {
+			for (const car of cars) car.ground?.destroy();
+		},
 	};
 }

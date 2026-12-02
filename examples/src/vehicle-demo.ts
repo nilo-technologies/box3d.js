@@ -1578,22 +1578,28 @@ export async function runWheeledVehicleDemo(
 	const clock = (t: number) =>
 		`${Math.floor(t / 60)}:${(t % 60).toFixed(1).padStart(4, '0')}`;
 
-	/** The ground under the car, front wheels first: "gravel", or "grass / asphalt" astride two */
+	/**
+	 * The ground under the car, front wheels first, with its friction from the material the ground
+	 * handling read on its last update: "gravel μ0.39", or "grass μ0.33 / asphalt μ0.60" astride
+	 * two. Ground in no surface table shows its friction alone.
+	 */
 	function surfaceLabel(): string {
-		const names: string[] = [];
-		for (const name of car.ground.surfaces) {
-			if (name === null || names.includes(name)) continue;
-			names.push(name);
+		const labels: string[] = [];
+		const { surfaces, materials } = car.ground;
+		for (let i = 0; i < surfaces.length; i++) {
+			const name = surfaces[i];
+			const friction = materials[i].friction;
+			if (name === null && friction === 0) continue;
+			const title =
+				name === null
+					? ''
+					: name in groundSurfaces
+						? `${groundSurfaces[name as WheeledVehicleGroundSurfaceName].title.toLowerCase()} `
+						: `${name} `;
+			const label = `${title}μ${friction.toFixed(2)}`;
+			if (!labels.includes(label)) labels.push(label);
 		}
-		return names
-			.map((name) =>
-				name in groundSurfaces
-					? groundSurfaces[
-							name as WheeledVehicleGroundSurfaceName
-						].title.toLowerCase()
-					: name,
-			)
-			.join(' / ');
+		return labels.join(' / ');
 	}
 
 	function updateHud(): void {

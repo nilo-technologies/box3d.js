@@ -668,10 +668,14 @@ export function buildRaceTrack(name) {
 	// unpaved road's loose surface reaches a metre past the edge lines; on a paved track the road
 	// mesh lies over its cells.
 	const roadReach = def.road ? half : half + 1;
-	/** The ground surface at (x, z): the road's or the verge's */
+	/**
+	 * The ground surface a wheel at (x, z) drives on: on a paved track the road mesh's (out to the
+	 * foot of its ramp, `verge`), on an unpaved one the cell's, by the same reach as the cells
+	 */
 	function surfaceAt(x, z) {
 		const road = roadAt(x, z);
-		return road && road.distance <= roadReach ? def.surface : def.verge;
+		const reach = def.road ? verge : roadReach;
+		return road && road.distance <= reach ? def.surface : def.verge;
 	}
 	const cellSurfaces = new Uint8Array((countX - 1) * (countZ - 1));
 	for (let iz = 0; iz < countZ - 1; iz++) {

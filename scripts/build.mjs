@@ -611,6 +611,13 @@ export interface WheeledVehicleStateRecord {
   /** ABS held a wheel's brake torque below what the brake asked for in the last step */
   isAbsActive: boolean;
 }
+/** The surface material under a wheel, in WheeledVehicleWheelRecord */
+export interface WheeledVehicleGroundMaterial {
+  friction: number;
+  restitution: number;
+  rollingResistance: number;
+  userMaterialId: bigint;
+}
 export interface WheeledVehicleWheelRecord {
   /** Wheel center, world space */
   position: b3Vec3;
@@ -622,6 +629,11 @@ export interface WheeledVehicleWheelRecord {
   contactNormal: b3Vec3;
   groundShapeId: b3ShapeId;
   userMaterialId: bigint;
+  /** The surface material of the ground under the wheel: the friction, restitution and rolling
+   * resistance of the material of the triangle, cell or child it stands on (among the ground
+   * shape's materials, the first with that userMaterialId). All zero while the wheel is in the
+   * air. The same object on every read. */
+  groundMaterial: WheeledVehicleGroundMaterial;
   suspensionLength: number;
   /** 0 fully extended, 1 at the bump stop */
   compression: number;

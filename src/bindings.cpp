@@ -346,9 +346,10 @@ constexpr int wheeledVehicleI32 = 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1; // 8: gear isSh
                                                           //     isTractionControlActive isAbsActive
 constexpr int wheeledVehicleF32 = 1 + 1 + 1 + 1 + 1 + 1;         // 6: speed engineRpm throttle brake steerAngle boost
 constexpr int wheeledVehicleWheelI32 = 1 + 1 + idW + u64W;       // 7: hasContact isSticky groundShapeId userMaterialId
-constexpr int wheeledVehicleWheelF32 = 4 + 3 + 13;               // 20: rotation contactNormal suspensionLength compression load
+constexpr int wheeledVehicleWheelF32 = 4 + 3 + 13 + 3;           // 23: rotation contactNormal suspensionLength compression load
                                                           //     longitudinalForce lateralForce slipRatio slipAngle angularVelocity
                                                           //     rotationAngle steerAngle driveTorque brakeTorque temperature
+                                                          //     ground material: friction restitution rollingResistance
 constexpr int wheeledVehicleWheelF64 = 3 + 3;                    // 6: position contactPoint
 // chassis-space wheel readout (b3WheeledVehicle_GetWheelLocalData), one record per wheel
 constexpr int wheeledVehicleWheelLocal = 3 + 4 + 1 + 1 + 1 + 1;  // 11: position rotation(x,y,z,w) rotationAngle angularVelocity
@@ -373,7 +374,7 @@ static_assert( debugShapeI32 == 3 && debugShapeF64 == 7 && debugSegmentF64 == 6 
 	&& debugBoundsF64 == 6 && debugBoundsI32 == 2
 	&& debugTransformF64 == 7 && debugTransformI32 == 1,
 	"debug draw stride changed — update the facade field reads + _layoutMeta" );
-static_assert( wheeledVehicleI32 == 8 && wheeledVehicleF32 == 6 && wheeledVehicleWheelI32 == 7 && wheeledVehicleWheelF32 == 20 && wheeledVehicleWheelF64 == 6,
+static_assert( wheeledVehicleI32 == 8 && wheeledVehicleF32 == 6 && wheeledVehicleWheelI32 == 7 && wheeledVehicleWheelF32 == 23 && wheeledVehicleWheelF64 == 6,
 	"vehicle state stride changed — update the facade field reads + _layoutMeta" );
 static_assert( wheeledVehicleWheelLocal == 11,
 	"vehicle wheel local stride changed — update the facade, the typings + _layoutMeta" );
@@ -2140,6 +2141,23 @@ struct WheeledVehicleStateBuffer
 	std::vector<double> f64;
 	int wheelCount = 0;
 
+	// The surface material of the ground under a wheel: among the ground shape's materials, the
+	// first with the userMaterialId the wheel reports (the material of the triangle, cell or child
+	// it stands on), else the shape's first. All zero for a wheel in the air.
+	static b3SurfaceMaterial wheelGroundMaterial( const b3WheeledVehicleWheelState& w )
+	{
+		b3SurfaceMaterial none = {};
+		if ( !w.hasContact || !b3Shape_IsValid( w.groundShapeId ) ) return none;
+		const int count = b3Shape_GetMeshMaterialCount( w.groundShapeId );
+		if ( count <= 0 ) return none;
+		for ( int i = 0; i < count; ++i )
+		{
+			b3SurfaceMaterial m = b3Shape_GetMeshSurfaceMaterial( w.groundShapeId, i );
+			if ( m.userMaterialId == w.userMaterialId ) return m;
+		}
+		return b3Shape_GetMeshSurfaceMaterial( w.groundShapeId, 0 );
+	}
+
 	void load( b3WheeledVehicleId wheeledVehicleId )
 	{
 		i32.clear();
@@ -2165,9 +2183,11 @@ struct WheeledVehicleStateBuffer
 			b3WorldTransform xf = b3WheeledVehicle_GetWheelTransform( wheeledVehicleId, i );
 			i32.insert( i32.end(), { w.hasContact ? 1 : 0, w.isSticky ? 1 : 0, w.groundShapeId.index1, w.groundShapeId.world0,
 				w.groundShapeId.generation, (int32_t)( w.userMaterialId & 0xffffffffu ), (int32_t)( w.userMaterialId >> 32 ) } );
+			b3SurfaceMaterial ground = wheelGroundMaterial( w );
 			f32.insert( f32.end(), { xf.q.v.x, xf.q.v.y, xf.q.v.z, xf.q.s, w.contactNormal.x, w.contactNormal.y, w.contactNormal.z,
 				w.suspensionLength, w.compression, w.load, w.longitudinalForce, w.lateralForce, w.slipRatio, w.slipAngle,
-				w.angularVelocity, w.rotationAngle, w.steerAngle, w.driveTorque, w.brakeTorque, w.temperature } );
+				w.angularVelocity, w.rotationAngle, w.steerAngle, w.driveTorque, w.brakeTorque, w.temperature,
+				ground.friction, ground.restitution, ground.rollingResistance } );
 			f64.insert( f64.end(), { (double)xf.p.x, (double)xf.p.y, (double)xf.p.z, (double)w.contactPoint.x,
 				(double)w.contactPoint.y, (double)w.contactPoint.z } );
 		}

@@ -400,6 +400,7 @@ function testSettle(preset) {
 		tractionControl: car.def.assists.tractionControl,
 		abs: car.def.assists.abs,
 	};
+	car.ground?.destroy();
 	b3.b3DestroyWorld(car.world);
 	return out;
 }
@@ -436,6 +437,7 @@ function testLaunchAndBrake(preset) {
 		// Scaled to a stop from exactly 100 km/h
 		braking = Math.hypot(to[0] - from[0], to[2] - from[2]) * (100 / kmh / v0) ** 2;
 	}
+	car.ground?.destroy();
 	b3.b3DestroyWorld(car.world);
 	return {
 		zeroTo100: reached ? zeroTo100 : Number.NaN,
@@ -475,6 +477,7 @@ function testTopSpeed(preset) {
 		topGearCount: car.def.transmission.gearCount,
 		topMaxRpm: car.def.engine.maxRpm,
 	};
+	car.ground?.destroy();
 	b3.b3DestroyWorld(car.world);
 	return out;
 }
@@ -496,6 +499,7 @@ function testShifts(preset) {
 		gear = s.gear;
 		prevRpm = s.engineRpm;
 	}
+	car.ground?.destroy();
 	b3.b3DestroyWorld(car.world);
 	const sorted = [...rpms].sort((a, b) => a - b);
 	const median = sorted.length ? sorted[Math.floor(sorted.length / 2)] : Number.NaN;
@@ -529,6 +533,7 @@ function testLateralAt(preset, kmhTarget, timeout = 20) {
 		t += dt;
 	}
 	if (readState(car.vehicle).speed < target) {
+		car.ground?.destroy();
 		b3.b3DestroyWorld(car.world);
 		return Number.NaN;
 	}
@@ -559,6 +564,7 @@ function testLateralAt(preset, kmhTarget, timeout = 20) {
 			peak = Math.max(peak, window.reduce((a, b) => a + b, 0) / 30);
 		}
 	}
+	car.ground?.destroy();
 	b3.b3DestroyWorld(car.world);
 	return peak;
 }
@@ -613,6 +619,7 @@ function testStepSteer(preset) {
 		yaw += d;
 		prevYaw = p.yaw;
 	}
+	car.ground?.destroy();
 	b3.b3DestroyWorld(car.world);
 	return {
 		stepReached: reached,
@@ -674,6 +681,7 @@ function testKeyboard(preset) {
 			slip = Math.max(slip, sideslip(car.chassis));
 		}
 		out[`${name}Slip`] = slip;
+		car.ground?.destroy();
 		b3.b3DestroyWorld(car.world);
 	}
 	return out;
@@ -707,6 +715,7 @@ function testHandbrake(preset) {
 		prev = p.yaw;
 		minUp = Math.min(minUp, p.upright);
 	}
+	car.ground?.destroy();
 	b3.b3DestroyWorld(car.world);
 	return {
 		handbrakeYaw: Math.abs(yaw) * toDeg,
@@ -729,6 +738,7 @@ function testSelfRight(preset) {
 		const car = spawn(preset, axisAngle([0, 0, 1], angle), height);
 		step(car, 360);
 		result[`${key}Upright`] = pose(car.chassis).upright;
+		car.ground?.destroy();
 		b3.b3DestroyWorld(car.world);
 	}
 	result.sideRighted = result.sideUpright > 0.8;
@@ -799,6 +809,7 @@ function roughRun(preset, startX, startZ, phase) {
 		maxSpeed = Math.max(maxSpeed, s.speed * kmh);
 		if (Math.abs(p.position[0]) > half - 20 || Math.abs(p.position[2]) > half - 20) break;
 	}
+	car.ground?.destroy();
 	b3.b3DestroyWorld(world);
 	b3.b3DestroyHeightField(field);
 	return { finite, minUp, maxSpeed };

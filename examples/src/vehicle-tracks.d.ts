@@ -202,7 +202,10 @@ export interface RaceTrack {
 	): { distance: number; y: number; sample: RaceTrackSample } | null;
 	/** The height field's surface at (x, z) */
 	groundAt(x: number, z: number): number;
-	/** The ground surface at (x, z): the road's on the road, the verge's beside it */
+	/**
+	 * The ground surface a wheel at (x, z) drives on: the road's on the road (on a paved track out
+	 * to the foot of the road mesh's ramp), the verge's beside it
+	 */
 	surfaceAt(x: number, z: number): WheeledVehicleGroundSurfaceName;
 }
 

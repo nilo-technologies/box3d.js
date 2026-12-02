@@ -678,6 +678,18 @@ export interface WheeledVehicleGroundHandling {
 	readonly wheels: readonly b3WheeledVehicleWheelDef[];
 	/** The name of the surface under each wheel, null before it has touched one or on unknown ground */
 	readonly surfaces: readonly (string | null)[];
+	/**
+	 * The surface material of the ground under each wheel, from the same read `update()` makes:
+	 * friction, restitution, rolling resistance and userMaterialId, on any ground (in the surface
+	 * table or not). A wheel in the air keeps the material it left; all zero before it has touched
+	 * ground. The same objects after every update.
+	 */
+	readonly materials: readonly Readonly<{
+		friction: number;
+		restitution: number;
+		rollingResistance: number;
+		userMaterialId: bigint;
+	}>[];
 	/** A copy of the car's own wheel def, before any surface */
 	getWheel(index: number): b3WheeledVehicleWheelDef;
 	/** Changes the car's own wheel def, and puts it on the vehicle with the surface under it */
