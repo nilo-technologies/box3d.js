@@ -601,6 +601,31 @@ export function createAirLeveling(
  */
 export function warmWheeledVehicleTires(b3: Box3DModule, vehicle: b3WheeledVehicleId): void;
 
+/**
+ * Takes wheel `index` off a vehicle, as a crash tearing it away would, and returns the id of the
+ * vehicle that replaces it. The engine fixes the wheel count when a vehicle is made, so this
+ * destroys the vehicle and makes a new one on the same chassis body (its shapes, position and
+ * velocity stay). The old id is no longer valid, and the wheels after `index` move down one.
+ *
+ * Every settings block is read back from the vehicle, so live changes carry over. A differential
+ * left with one wheel sends its whole share to that wheel; one left with none is dropped, its
+ * share going to the others. An anti-roll bar on the removed wheel is dropped. The gear, the input
+ * and the remaining tires' temperatures carry over; the engine speed and the turbo's boost start
+ * over.
+ *
+ * `wheels` gives the car's own wheel defs, one per wheel before the removal, in place of reading
+ * them from the vehicle: with ground handling pass `handling.getWheel(i)` for each. Ground
+ * handling, air leveling and anything else made for the old id have to be made again.
+ *
+ * Throws a RangeError for a wheel the vehicle does not have, or for its last wheel.
+ */
+export function removeWheeledVehicleWheel(
+	b3: Box3DModule,
+	vehicle: b3WheeledVehicleId,
+	index: number,
+	options?: { wheels?: readonly b3WheeledVehicleWheelDef[] },
+): b3WheeledVehicleId;
+
 /** The ground friction the tire coefficients hold on: the engine's B3_VEHICLE_REFERENCE_FRICTION (0.6) */
 export const groundReferenceFriction: number;
 

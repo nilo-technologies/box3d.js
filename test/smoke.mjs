@@ -2465,7 +2465,7 @@ function bouncingBox( b3 )
 async function vehicleScenarios( b3 )
 {
 	const { wheeledVehiclePresets, createPresetWheeledVehicleDef, realismLevels, wheeledVehicleCars, drivetrainLayers, buildWheeledVehiclePreset,
-		tireCompounds, applyTireCompound, warmWheeledVehicleTires } =
+		tireCompounds, applyTireCompound, warmWheeledVehicleTires, removeWheeledVehicleWheel } =
 		await import( '../dist/wheeled-vehicles.mjs' );
 	const dt = 1 / 60;
 
@@ -2627,6 +2627,61 @@ async function vehicleScenarios( b3 )
 		b3.b3DestroyWheeledVehicle( vehicle );
 		assert.ok( !b3.b3WheeledVehicle_IsValid( vehicle ), 'destroyed vehicle is invalid' );
 		assert.equal( b3.b3World_GetWheeledVehicleCount( world ), 0, 'world has no vehicles left' );
+		b3.b3DestroyWorld( world );
+	}
+
+	// Removing a wheel: a new vehicle on the same chassis, settings and gear kept, the drivetrain
+	// and the anti-roll bars renumbered, and the car still drives on what is left
+	{
+		const world = createWorld();
+		let { vehicle, chassis } = createCar( world );
+		step( world, 60 );
+		const engine = b3.b3WheeledVehicle_GetEngine( vehicle );
+		engine.maxTorque = 420;
+		b3.b3WheeledVehicle_SetEngine( vehicle, engine );
+		b3.b3WheeledVehicle_SetInput( vehicle, input( 1 ) );
+		step( world, 180 );
+		const before = readState( vehicle );
+		const velocity = [ ...b3.b3Body_GetLinearVelocity( pos, chassis ) ];
+		for ( let i = 0; i < 4; i++ ) b3.b3WheeledVehicle_SetTireTemperature( vehicle, i, 60 + i );
+
+		// The rear right wheel: the rear differential keeps its left wheel, the rear bar goes
+		const old = vehicle;
+		vehicle = removeWheeledVehicleWheel( b3, vehicle, 3 );
+		assert.ok( !b3.b3WheeledVehicle_IsValid( old ) && b3.b3WheeledVehicle_IsValid( vehicle ), 'the old vehicle is replaced' );
+		assert.equal( b3.b3World_GetWheeledVehicleCount( world ), 1, 'one vehicle in the world' );
+		assert.equal( b3.b3WheeledVehicle_GetWheelCount( vehicle ), 3, 'three wheels left' );
+		assert.deepEqual( b3.b3WheeledVehicle_GetChassisBody( vehicle ), chassis, 'same chassis body' );
+		assert.equal( b3.b3WheeledVehicle_GetEngine( vehicle ).maxTorque, 420, 'live settings carry over' );
+		assert.equal( readState( vehicle ).gear, before.gear, 'the gear carries over' );
+		assert.equal( b3.b3WheeledVehicle_GetInput( vehicle ).forward, 1, 'the input carries over' );
+		assert.equal( b3.b3WheeledVehicle_GetWheelState( vehicle, 2 ).temperature, 62, 'tire temperatures carry over' );
+		assert.ok( Math.abs( b3.b3Body_GetLinearVelocity( pos, chassis )[ 2 ] - velocity[ 2 ] ) < 1e-4, 'the chassis keeps its velocity' );
+		let drivetrain = b3.b3WheeledVehicle_GetDrivetrain( vehicle );
+		assert.equal( drivetrain.differentialCount, 1, 'the rear differential stays' );
+		assert.deepEqual( [ drivetrain.differentials[ 0 ].leftWheel, drivetrain.differentials[ 0 ].rightWheel ], [ 2, -1 ], 'with its left wheel only' );
+		let antiRoll = b3.b3WheeledVehicle_GetAntiRoll( vehicle );
+		assert.equal( antiRoll.barCount, 1, 'the rear bar is dropped' );
+		assert.deepEqual( [ antiRoll.bars[ 0 ].leftWheel, antiRoll.bars[ 0 ].rightWheel ], [ 0, 1 ], 'the front bar stays' );
+
+		const speed = readState( vehicle ).speed;
+		step( world, 60 );
+		assertFinite( vehicle, chassis, 'three wheels' );
+		assert.ok( readState( vehicle ).speed > speed, `drives on one rear wheel (${speed.toFixed( 1 )} to ${readState( vehicle ).speed.toFixed( 1 )} m/s)` );
+
+		// The front left wheel: indices after it move down one
+		vehicle = removeWheeledVehicleWheel( b3, vehicle, 0 );
+		drivetrain = b3.b3WheeledVehicle_GetDrivetrain( vehicle );
+		assert.deepEqual( [ drivetrain.differentials[ 0 ].leftWheel, drivetrain.differentials[ 0 ].rightWheel ], [ 1, -1 ], 'wheel indices move down' );
+		assert.equal( b3.b3WheeledVehicle_GetAntiRoll( vehicle ).barCount, 0, 'no bar has both wheels' );
+
+		// The last driven wheel: the differential has none left and goes
+		vehicle = removeWheeledVehicleWheel( b3, vehicle, 1 );
+		assert.equal( b3.b3WheeledVehicle_GetDrivetrain( vehicle ).differentialCount, 0, 'an empty differential is dropped' );
+		step( world, 30 );
+		assertFinite( vehicle, chassis, 'one wheel' );
+		assert.throws( () => removeWheeledVehicleWheel( b3, vehicle, 0 ), RangeError, 'the last wheel stays' );
+		assert.throws( () => removeWheeledVehicleWheel( b3, vehicle, 1 ), RangeError, 'no wheel 1' );
 		b3.b3DestroyWorld( world );
 	}
 
