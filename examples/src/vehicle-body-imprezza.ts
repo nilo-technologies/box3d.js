@@ -1,120 +1,103 @@
-// A low poly body in the proportions of the Toyota GR86 for the vehicle showcase: 4265 mm long,
-// 1775 mm wide and 1310 mm tall on a 2575 mm wheelbase, with the long bonnet, the fastback roof
-// and the ducktail. The shell is one loft: a cross section of six points a side, swept from the
-// tail to the nose, whose widths and heights follow the car's side and plan views. It carries no
-// badges and is not a copy of any model file. Visual only: the collision shape is still the
-// preset's box.
+// A low poly body in the proportions of the 2004 Subaro Imprezza WRS STi saloon for the vehicle
+// showcase: 4465 mm long, 1740 mm wide and 1425 mm tall on a 2525 mm wheelbase, with the
+// three box shape, the bonnet scoop, the flared arches, the oval headlights, the round tail
+// lights and the tall wing on the boot lid. The shell is one loft, as the GT-86R's is: a cross
+// section of six points a side, swept from the tail to the nose, whose widths and heights
+// follow the car's side and plan views. It carries no badges and is not a copy of any model
+// file. Visual only: the collision shape is the preset's (see createWheeledVehicleChassis).
 
 import * as THREE from 'three';
-
-export type CarBodyMaterials = {
-	paint: THREE.Material;
-	glass: THREE.Material;
-	trim: THREE.Material;
-	lamp: THREE.Material;
-	tail: THREE.Material;
-	metal: THREE.Material;
-};
-
-export type CarBody = {
-	group: THREE.Group;
-	/** To dispose with the car */
-	geometries: THREE.BufferGeometry[];
-	materials: THREE.Material[];
-};
+import type { CarBody, CarBodyMaterials } from './vehicle-body-gt86r';
 
 // Along the car, z forward, from the middle of the body (m)
-const NOSE = 2.1325;
-const TAIL = -2.1325;
-const FRONT_AXLE = 1.2725;
-const REAR_AXLE = -1.3025;
-const WHEEL_RADIUS = 0.31;
-const ARCH_RADIUS = 0.375;
-// Where the glass starts and ends
-const COWL = 0.8;
-const ROOF_FRONT = 0.05;
-const ROOF_REAR = -0.95;
-const DECK = -1.72;
-const SIDE_GLASS_FRONT = 0.42;
-const SIDE_GLASS_REAR = -1.02;
+const NOSE = 2.2325;
+const TAIL = -2.2325;
+const FRONT_AXLE = 1.2025;
+const REAR_AXLE = -1.3225;
+const WHEEL_RADIUS = 0.317;
+const ARCH_RADIUS = 0.39;
+// Where the glass starts and ends: windscreen, roof, rear screen, boot lid
+const COWL = 0.62;
+const ROOF_FRONT = -0.12;
+const ROOF_REAR = -1.02;
+const DECK = -1.55;
+const SIDE_GLASS_FRONT = 0.5;
+const SIDE_GLASS_REAR = -1.38;
 
 type Keys = [z: number, value: number][];
 
-// Heights above the ground and half widths, from the tail to the nose
+// Heights above the ground and half widths, from the tail to the nose. The arches flare
+// out past the doors, as the STi's wider wings do.
 const halfWidth: Keys = [
-	[TAIL, 0.7],
-	[-2.05, 0.82],
-	[-1.85, 0.875],
-	[REAR_AXLE, 0.8875],
-	[-0.4, 0.875],
-	[0.6, 0.875],
-	[FRONT_AXLE, 0.8875],
-	[1.75, 0.86],
-	[2.0, 0.78],
-	[NOSE, 0.6],
+	[TAIL, 0.74],
+	[-2.12, 0.83],
+	[-1.75, 0.86],
+	[REAR_AXLE, 0.87],
+	[-0.85, 0.85],
+	[0.65, 0.85],
+	[FRONT_AXLE, 0.87],
+	[1.75, 0.85],
+	[2.08, 0.78],
+	[NOSE, 0.66],
 ];
-// The top of the body side: bonnet edge, window sill, boot edge, ducktail
+// The top of the body side: bonnet edge, window sill, boot edge
 const belt: Keys = [
-	[TAIL, 0.96],
-	[-2.06, 1.02],
-	[-1.8, 0.985],
-	[-1.0, 0.95],
-	[0, 0.9],
-	[COWL, 0.875],
-	[FRONT_AXLE, 0.8],
-	[1.8, 0.72],
-	[2.05, 0.64],
-	[NOSE, 0.56],
+	[TAIL, 0.93],
+	[-2.12, 0.98],
+	[DECK, 0.99],
+	[-0.6, 0.97],
+	[COWL, 0.93],
+	[FRONT_AXLE, 0.86],
+	[1.85, 0.8],
+	[2.12, 0.72],
+	[NOSE, 0.62],
 ];
 // The top of the side glass, which is the roof rail over the cabin
 const rail: Keys = [
-	[TAIL, 0.965],
-	[-2.06, 1.025],
-	[-1.8, 0.99],
+	[TAIL, 0.935],
+	[-2.12, 0.99],
 	[DECK, 1.0],
-	[ROOF_REAR, 1.2],
-	[-0.35, 1.26],
-	[ROOF_FRONT, 1.225],
-	[COWL, 0.895],
-	[FRONT_AXLE, 0.83],
-	[1.8, 0.745],
-	[2.05, 0.655],
-	[NOSE, 0.565],
+	[ROOF_REAR, 1.34],
+	[-0.55, 1.38],
+	[ROOF_FRONT, 1.36],
+	[COWL, 0.95],
+	[FRONT_AXLE, 0.875],
+	[1.85, 0.815],
+	[2.12, 0.735],
+	[NOSE, 0.625],
 ];
 const railHalfWidth: Keys = [
-	[TAIL, 0.55],
-	[-2.06, 0.7],
-	[-1.8, 0.72],
-	[DECK, 0.66],
-	[ROOF_REAR, 0.56],
-	[-0.35, 0.58],
-	[ROOF_FRONT, 0.57],
-	[COWL, 0.72],
-	[FRONT_AXLE, 0.74],
-	[1.8, 0.7],
-	[2.05, 0.6],
-	[NOSE, 0.45],
+	[TAIL, 0.6],
+	[-2.12, 0.74],
+	[DECK, 0.74],
+	[ROOF_REAR, 0.6],
+	[-0.55, 0.62],
+	[ROOF_FRONT, 0.61],
+	[COWL, 0.76],
+	[FRONT_AXLE, 0.78],
+	[1.85, 0.74],
+	[2.12, 0.66],
+	[NOSE, 0.52],
 ];
-// The centreline: boot, rear glass, roof, windscreen, bonnet
+// The centreline: boot lid, rear screen, roof, windscreen, bonnet
 const crown: Keys = [
-	[TAIL, 0.97],
-	[-2.06, 1.03],
-	[-1.8, 1.0],
-	[DECK, 1.02],
-	[ROOF_REAR, 1.25],
-	[-0.35, 1.31],
-	[ROOF_FRONT, 1.27],
-	[COWL, 0.915],
-	[FRONT_AXLE, 0.85],
-	[1.8, 0.765],
-	[2.05, 0.67],
-	[NOSE, 0.57],
+	[TAIL, 0.94],
+	[-2.12, 1.0],
+	[DECK, 1.01],
+	[ROOF_REAR, 1.38],
+	[-0.55, 1.425],
+	[ROOF_FRONT, 1.4],
+	[COWL, 0.965],
+	[FRONT_AXLE, 0.89],
+	[1.85, 0.83],
+	[2.12, 0.745],
+	[NOSE, 0.63],
 ];
 const floor: Keys = [
-	[TAIL, 0.3],
-	[-1.95, 0.19],
-	[2.0, 0.17],
-	[NOSE, 0.25],
+	[TAIL, 0.32],
+	[-2.0, 0.17],
+	[2.0, 0.16],
+	[NOSE, 0.24],
 ];
 
 function at(keys: Keys, z: number): number {
@@ -151,9 +134,9 @@ function section(z: number): [x: number, height: number][] {
 	const sill = at(belt, z);
 	return [
 		[0, bottom],
-		[width * 0.97, bottom],
-		[width, bottom + (sill - bottom) * 0.45],
-		[width * 0.96, sill],
+		[width * 0.96, bottom],
+		[width, bottom + (sill - bottom) * 0.5],
+		[width * 0.95, sill],
 		[at(railHalfWidth, z), at(rail, z)],
 		[0, at(crown, z)],
 	];
@@ -161,11 +144,11 @@ function section(z: number): [x: number, height: number][] {
 
 /**
  * Builds the body around the chassis origin. `ground` is the height of the road under the
- * settled car, in the chassis frame (about -0.61 on the GR86 preset).
+ * settled car, in the chassis frame (about -0.64 on the Imprezza preset).
  */
-export function buildGr86Body(
+export function buildImprezzaBody(
 	source: CarBodyMaterials,
-	ground = -0.61,
+	ground = -0.64,
 ): CarBody {
 	const group = new THREE.Group();
 	const geometries: THREE.BufferGeometry[] = [];
@@ -205,8 +188,7 @@ export function buildGr86Body(
 	};
 	for (let i = 0; i < stations; i++) {
 		const middle = (zs[i] + zs[i + 1]) / 2;
-		// The side glass stops short of both ends of the cabin, which leaves a painted pillar
-		// beside the windscreen and a wide one beside the rear glass
+		// Four doors' worth of side glass, with a painted pillar at each end of it
 		const cabin = middle > SIDE_GLASS_REAR && middle < SIDE_GLASS_FRONT;
 		const screen =
 			(middle > ROOF_FRONT && middle < COWL) ||
@@ -274,46 +256,64 @@ export function buildGr86Body(
 		position: [number, number, number],
 		material: THREE.Material,
 		yaw = 0,
+		pitch = 0,
 	) => {
 		const geometry = new THREE.BoxGeometry(...size);
 		geometries.push(geometry);
 		const mesh = new THREE.Mesh(geometry, material);
 		mesh.position.set(position[0], ground + position[1], position[2]);
-		mesh.rotation.y = yaw;
+		mesh.rotation.set(pitch, yaw, 0, 'YXZ');
 		group.add(mesh);
 	};
 
 	// Inner arches, so the road does not show through over the wheels
 	for (const axle of [FRONT_AXLE, REAR_AXLE]) {
-		box([1.3, 0.5, 2 * ARCH_RADIUS + 0.04], [0, 0.43, axle], source.trim);
+		box([1.36, 0.5, 2 * ARCH_RADIUS + 0.04], [0, 0.45, axle], source.trim);
 	}
-	// Front: the lower grille, an intake and a headlight at each corner
-	box([0.92, 0.2, 0.05], [0, 0.37, NOSE], source.trim);
+	// The bonnet scoop over the intercooler, sloping up toward the windscreen, with its dark mouth
+	box([0.5, 0.07, 0.5], [0, 0.915, 1.08], source.paint, 0, -0.1);
+	box([0.42, 0.05, 0.03], [0, 0.93, 1.34], source.trim);
+	// Front, on the nose's face (0.24 to 0.63 m off the road, 1.32 m across) and just proud
+	// of it: the grille between the headlights, the wide lower intake and a fog light each side
+	const face = NOSE + 0.01;
+	box([0.36, 0.1, 0.04], [0, 0.55, face], source.trim);
+	box([0.62, 0.15, 0.04], [0, 0.35, face], source.trim);
 	for (const side of [1, -1]) {
-		box([0.2, 0.17, 0.05], [side * 0.62, 0.38, 2.05], source.trim, side * 0.75);
-		box([0.3, 0.085, 0.05], [side * 0.5, 0.6, 2.085], source.lamp, side * 0.5);
-		// A vent behind each front wheel and a mirror on each door
-		box([0.02, 0.1, 0.22], [side * 0.885, 0.56, 0.78], source.trim);
-		box([0.16, 0.035, 0.05], [side * 0.86, 0.93, 0.6], source.paint);
-		box([0.07, 0.085, 0.13], [side * 0.95, 0.95, 0.58], source.paint);
+		// The headlights, at the nose's top corners
+		box([0.3, 0.11, 0.04], [side * 0.45, 0.55, face], source.lamp);
+		box([0.13, 0.09, 0.04], [side * 0.52, 0.35, face], source.lamp);
+		// A mirror on each front door
+		box([0.15, 0.03, 0.05], [side * 0.86, 1.0, 0.42], source.paint);
+		box([0.07, 0.09, 0.14], [side * 0.94, 1.02, 0.4], source.paint);
 	}
-	// Rear: the lights with the dark strip between them, the diffuser and two tailpipes
-	box([0.74, 0.07, 0.04], [0, 0.87, TAIL], source.trim);
-	box([1.04, 0.15, 0.05], [0, 0.39, TAIL], source.trim);
-	const pipe = new THREE.CylinderGeometry(0.045, 0.045, 0.1, 14);
+	// Rear: the wing on its two posts over the boot lid
+	for (const side of [1, -1]) {
+		box([0.05, 0.2, 0.2], [side * 0.6, 1.1, -2.02], source.paint);
+	}
+	box([1.46, 0.035, 0.3], [0, 1.215, -2.04], source.paint, 0, 0.12);
+	for (const side of [1, -1]) {
+		box([0.02, 0.1, 0.32], [side * 0.73, 1.2, -2.04], source.paint);
+	}
+	// The round tail lights in pairs, the number plate recess and the diffuser
+	const lens = new THREE.CylinderGeometry(0.07, 0.07, 0.04, 16);
+	geometries.push(lens);
+	for (const side of [1, -1]) {
+		for (const x of [0.48, 0.64]) {
+			const light = new THREE.Mesh(lens, source.tail);
+			light.rotation.x = Math.PI / 2;
+			light.position.set(side * x, ground + 0.86, TAIL - 0.005);
+			group.add(light);
+		}
+	}
+	box([0.52, 0.13, 0.04], [0, 0.82, TAIL - 0.005], source.trim);
+	box([1.1, 0.14, 0.05], [0, 0.4, TAIL + 0.01], source.trim);
+	// One large exhaust tip, right of centre
+	const pipe = new THREE.CylinderGeometry(0.06, 0.06, 0.12, 16);
 	geometries.push(pipe);
-	for (const side of [1, -1]) {
-		box(
-			[0.3, 0.11, 0.05],
-			[side * 0.5, 0.87, TAIL + 0.01],
-			source.tail,
-			side * -0.3,
-		);
-		const tip = new THREE.Mesh(pipe, source.metal);
-		tip.rotation.x = Math.PI / 2;
-		tip.position.set(side * 0.4, ground + 0.36, TAIL - 0.02);
-		group.add(tip);
-	}
+	const tip = new THREE.Mesh(pipe, source.metal);
+	tip.rotation.x = Math.PI / 2;
+	tip.position.set(-0.45, ground + 0.34, TAIL - 0.02);
+	group.add(tip);
 
 	return { group, geometries, materials };
 }

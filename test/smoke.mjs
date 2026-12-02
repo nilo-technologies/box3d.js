@@ -2460,7 +2460,7 @@ function bouncingBox( b3 )
 }
 
 // Vehicle controller: ride height, acceleration, braking, turning, slope hold,
-// determinism, live setters, the presets in box3d.js/wheeled-vehicles (the four originals and the 55 car matrix),
+// determinism, live setters, the presets in box3d.js/wheeled-vehicles (the four originals and the 60 car matrix),
 // the preset layers, and a 50 car perf check.
 async function vehicleScenarios( b3 )
 {
@@ -2693,7 +2693,7 @@ async function vehicleScenarios( b3 )
 			`cold and overheated tires stop longer: ${warm.distance.toFixed( 1 )} m at 85 C, ${cold.distance.toFixed( 1 )} m at 20 C, ${hot.distance.toFixed( 1 )} m at 200 C` );
 	}
 
-	// Tire load sensitivity: off by default and on every preset but the GR86, a car layer's tire or an axle's
+	// Tire load sensitivity: off by default and on every preset but the GT-86R, a car layer's tire or an axle's
 	// sets it, a tire made by hand may leave it out, and with it the front tires, loaded by the
 	// braking, grip less per newton and the car stops longer
 	{
@@ -2704,8 +2704,8 @@ async function vehicleScenarios( b3 )
 		{
 			const def = createPresetWheeledVehicleDef( b3, name );
 			const tires = def.wheels.slice( 0, def.wheelCount ).map( ( w ) => w.tire );
-			// The GR86 has it, 0.1 on the front tires and 0.05 on the rear, set to the static load
-			const want = wheeledVehiclePresets[ name ].matrix?.car === 'gr86' ? [ 0.1, 0.1, 0.05, 0.05 ] : tires.map( () => 0 );
+			// The GT-86R has it, 0.1 on the front tires and 0.05 on the rear, set to the static load
+			const want = wheeledVehiclePresets[ name ].matrix?.car === 'gt86r' ? [ 0.1, 0.1, 0.05, 0.05 ] : tires.map( () => 0 );
 			assert.ok( tires.every( ( t, i ) => Math.abs( t.loadSensitivity - want[ i ] ) < 1e-6 && t.referenceLoad === 0 ), `${name}: load sensitivity ${tires.map( ( t ) => t.loadSensitivity.toFixed( 2 ) )}` );
 		}
 		const layer = wheeledVehicleCars.sports;
@@ -2766,11 +2766,11 @@ async function vehicleScenarios( b3 )
 	// shorter by about the grip
 	{
 		const json = ( def ) => JSON.stringify( def, ( _, v ) => typeof v === 'bigint' ? String( v ) : v );
-		const plain = buildWheeledVehiclePreset( b3, 'gr86', 100, 'rwd' );
-		assert.equal( json( applyTireCompound( buildWheeledVehiclePreset( b3, 'gr86', 100, 'rwd' ), 'stock' ) ), json( plain ), 'the stock compound changes nothing' );
-		assert.equal( json( buildWheeledVehiclePreset( b3, 'gr86', 100, 'rwd', 'none', 'stock' ) ), json( plain ), 'nor does naming it to the builder' );
-		assert.throws( () => applyTireCompound( buildWheeledVehiclePreset( b3, 'gr86', 100, 'rwd' ), 'wooden' ), /no tire compound wooden/, 'an unknown compound is refused' );
-		assert.throws( () => applyTireCompound( buildWheeledVehiclePreset( b3, 'gr86', 100, 'rwd' ), 'toString' ), /no tire compound toString/, 'and so is a name every object inherits' );
+		const plain = buildWheeledVehiclePreset( b3, 'gt86r', 100, 'rwd' );
+		assert.equal( json( applyTireCompound( buildWheeledVehiclePreset( b3, 'gt86r', 100, 'rwd' ), 'stock' ) ), json( plain ), 'the stock compound changes nothing' );
+		assert.equal( json( buildWheeledVehiclePreset( b3, 'gt86r', 100, 'rwd', 'none', 'stock' ) ), json( plain ), 'nor does naming it to the builder' );
+		assert.throws( () => applyTireCompound( buildWheeledVehiclePreset( b3, 'gt86r', 100, 'rwd' ), 'wooden' ), /no tire compound wooden/, 'an unknown compound is refused' );
+		assert.throws( () => applyTireCompound( buildWheeledVehiclePreset( b3, 'gt86r', 100, 'rwd' ), 'toString' ), /no tire compound toString/, 'and so is a name every object inherits' );
 
 		const close = ( a, b, label ) => assert.ok( Math.abs( a - b ) <= 1e-5 * Math.max( 1, Math.abs( b ) ), `${label}: ${a} against ${b}` );
 		for ( const [ name, compound ] of Object.entries( tireCompounds ) )
@@ -2778,7 +2778,7 @@ async function vehicleScenarios( b3 )
 			if ( name === 'stock' ) continue;
 			assert.ok( compound.grip > 1 && compound.optimalTemperature > 0 && compound.temperatureRange < 1 && compound.temperatureGrip > 1,
 				`${name}: more grip, in a hotter and narrower window, with more to lose outside it` );
-			for ( const [ car, realism ] of [ [ 'gr86', 100 ], [ 'sports', 50 ], [ 'super', 0 ] ] )
+			for ( const [ car, realism ] of [ [ 'gt86r', 100 ], [ 'sports', 50 ], [ 'super', 0 ] ] )
 			{
 				const base = buildWheeledVehiclePreset( b3, car, realism, 'awd' );
 				const fitted = buildWheeledVehiclePreset( b3, car, realism, 'awd', 'none', name );
@@ -2803,7 +2803,7 @@ async function vehicleScenarios( b3 )
 		}
 		// Only a car whose tire has temperature grip gets any from a compound
 		assert.equal( buildWheeledVehiclePreset( b3, 'sports', 100, 'rwd', 'none', 'slick' ).wheels[ 0 ].tire.temperatureGrip, 0, 'a tire without temperature grip gets none from a compound' );
-		assert.ok( buildWheeledVehiclePreset( b3, 'gr86', 100, 'rwd', 'none', 'slick' ).wheels[ 0 ].tire.temperatureGrip > plain.wheels[ 0 ].tire.temperatureGrip, 'the GR86 loses more off its window on slicks' );
+		assert.ok( buildWheeledVehiclePreset( b3, 'gt86r', 100, 'rwd', 'none', 'slick' ).wheels[ 0 ].tire.temperatureGrip > plain.wheels[ 0 ].tire.temperatureGrip, 'the GT-86R loses more off its window on slicks' );
 
 		// A stop from 100 km/h on warm tires
 		function stop( compound )
@@ -3095,8 +3095,8 @@ async function vehicleScenarios( b3 )
 		}
 		// The drivetrain is part of the car: each comes with its own
 		const drives = Object.fromEntries( Object.entries( wheeledVehicleCars ).map( ( [ car, layer ] ) => [ car, layer.drives.join( ' ' ) ] ) );
-		assert.deepEqual( drives, { sports: 'fwd rwd awd', rally: 'fwd rwd awd', super: 'rwd awd', gr86: 'rwd', ek9: 'fwd', kart: 'rwd' }, 'the drivetrains each car comes with' );
-		assert.equal( Object.keys( wheeledVehiclePresets ).length, 4 + 55, '4 original presets and 55 matrix presets' );
+		assert.deepEqual( drives, { sports: 'fwd rwd awd', rally: 'fwd rwd awd', super: 'rwd awd', gt86r: 'rwd', civik: 'fwd', imprezza: 'awd', kart: 'rwd' }, 'the drivetrains each car comes with' );
+		assert.equal( Object.keys( wheeledVehiclePresets ).length, 4 + 60, '4 original presets and 60 matrix presets' );
 		for ( const car of Object.keys( wheeledVehicleCars ) )
 		{
 			for ( const drive of Object.keys( drivetrainLayers ) )
@@ -3126,7 +3126,7 @@ async function vehicleScenarios( b3 )
 				assert.ok( Math.abs( drop - Math.min( levelDrop, layer.comDropLimit ?? Infinity ) ) < 1e-5, `${car} ${drive}: arcade center of mass drop (${drop.toFixed( 3 )} m)` );
 				const height = layer.wheelRadius + layer.comHeight;
 				const lever = ( 1 - arcade.assists.rollInfluence ) * ( height - drop );
-				// A car may have its own roll influence for a level (`levels`, the GR86): the lever is then computed with the car's value in place of the level's
+				// A car may have its own roll influence for a level (`levels`, the GT-86R): the lever is then computed with the car's value in place of the level's
 				const levelRoll = layer.levels?.[ 0 ]?.rollInfluence ?? level.rollInfluence;
 				assert.ok( levelDrop < height && Math.abs( lever - ( 1 - levelRoll ) * ( height - levelDrop ) ) < 1e-5, `${car} ${drive}: arcade cornering roll lever (${lever.toFixed( 3 )} m)` );
 				assert.ok( arcade.assists.rollInfluence >= levelRoll && arcade.assists.rollInfluence < 1, `${car} ${drive}: arcade roll influence` );

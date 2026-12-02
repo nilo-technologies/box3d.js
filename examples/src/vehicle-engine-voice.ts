@@ -25,8 +25,9 @@ export const carEngines: Record<
 	sports: { cylinders: 6, voice: 'inline6' },
 	rally: { cylinders: 4, voice: 'boxer4' },
 	super: { cylinders: 8, voice: 'flatplaneV8' },
-	gr86: { cylinders: 4, voice: 'boxer4' },
-	ek9: { cylinders: 4, voice: 'inline4' },
+	gt86r: { cylinders: 4, voice: 'boxer4' },
+	civik: { cylinders: 4, voice: 'inline4' },
+	imprezza: { cylinders: 4, voice: 'boxer4' },
 	// A single cylinder two stroke fires once a turn, as a twin four stroke does, which is what
 	// the count is for. There is no one or two cylinder voice: `inline4` is the nearest, and it
 	// fires twice a turn, so the kart's own voice sits an octave above the classic synth.

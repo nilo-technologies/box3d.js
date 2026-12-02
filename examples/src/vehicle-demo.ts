@@ -39,7 +39,8 @@ import { createWorldRenderer } from './box3d-three';
 import { createHarness } from './harness';
 import { quatFromAxisAngle } from './math';
 import { createWheeledVehicleAudio } from './vehicle-audio';
-import { buildGr86Body } from './vehicle-body-gr86';
+import { buildGt86rBody } from './vehicle-body-gt86r';
+import { buildImprezzaBody } from './vehicle-body-imprezza';
 import { buildKartBody } from './vehicle-body-kart';
 import {
 	buildCity,
@@ -700,9 +701,22 @@ export async function runWheeledVehicleDemo(
 			body.add(mesh);
 			return mesh;
 		};
-		if (wheeledVehiclePresets[name].matrix?.car === 'gr86') {
-			// The GR86 has a body of its own shape (vehicle-body-gr86.ts)
-			const built = buildGr86Body({
+		if (wheeledVehiclePresets[name].matrix?.car === 'gt86r') {
+			// The GT-86R has a body of its own shape (vehicle-body-gt86r.ts)
+			const built = buildGt86rBody({
+				paint,
+				glass,
+				trim,
+				lamp,
+				tail: tailLamp,
+				metal: rimMaterial,
+			});
+			body.add(built.group);
+			geometries.push(...built.geometries);
+			tires.push(...built.materials);
+		} else if (wheeledVehiclePresets[name].matrix?.car === 'imprezza') {
+			// So has the Imprezza (vehicle-body-imprezza.ts)
+			const built = buildImprezzaBody({
 				paint,
 				glass,
 				trim,

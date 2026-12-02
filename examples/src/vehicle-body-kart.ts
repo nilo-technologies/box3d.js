@@ -6,7 +6,7 @@
 // the preset's (see createWheeledVehicleChassis).
 
 import * as THREE from 'three';
-import type { CarBody, CarBodyMaterials } from './vehicle-body-gr86';
+import type { CarBody, CarBodyMaterials } from './vehicle-body-gt86r';
 
 type Point = [number, number, number];
 

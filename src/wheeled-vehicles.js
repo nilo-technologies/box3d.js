@@ -1,5 +1,5 @@
-// Vehicle presets for box3d.js: the four original cars and a 55 car matrix (realism
-// 100/75/50/25/0 x sports fwd/rwd/awd, rally fwd/rwd/awd, super rwd/awd, gr86 rwd, ek9 fwd, kart rwd),
+// Vehicle presets for box3d.js: the four original cars and a 60 car matrix (realism
+// 100/75/50/25/0 x sports fwd/rwd/awd, rally fwd/rwd/awd, super rwd/awd, gt86r rwd, civik fwd, imprezza awd, kart rwd),
 // built in layers: car, then drivetrain, then realism level, then an optional turbo. Each preset tunes a
 // b3DefaultWheeledVehicleDef() in place.
 //
@@ -410,7 +410,7 @@ export const wheeledVehicleCars = {
 			rolling: 0.013,
 			// Smooth curves through the same points, as on a real tire: no corner at the peak
 			rounding: 1,
-			// Grip that rises with the car's speed, as Forza Horizon 6's cars have it (see the GR86):
+			// Grip that rises with the car's speed, as Forza Horizon 6's cars have it (see the GT-86R):
 			// the friction values are what the tire has at high speed. It had slide speed grip in
 			// its place (0.3, half of it left at 5 m/s: more grip the slower the patch slides). The
 			// friction values were raised with the change so that the car brakes and corners at 100%
@@ -565,7 +565,7 @@ export const wheeledVehicleCars = {
 			rounding: 1,
 			// No slide speed grip: with it one perturbed 50% RWD car swung to 25 degrees braking
 			// mid corner and another went over on rough ground. This car sits on a cliff.
-			// Grip that rises with the car's speed, as Forza Horizon 6's cars have it (see the GR86):
+			// Grip that rises with the car's speed, as Forza Horizon 6's cars have it (see the GT-86R):
 			// the friction values are what the tire has at high speed. They were raised with it so
 			// that this car brakes and corners at 100% as it did, 1.263 times forward and 1.137 sideways.
 			speedGrip: -0.45,
@@ -671,7 +671,7 @@ export const wheeledVehicleCars = {
 			// No slide speed grip: a tire that peaks at 8.5 degrees slides slowly even at its
 			// limit, so it keeps most of that grip at speed, and the car changed character there
 			// (two RWD cars left the pass on keys at the top pace).
-			// Grip that rises with the car's speed, as Forza Horizon 6's cars have it (see the GR86):
+			// Grip that rises with the car's speed, as Forza Horizon 6's cars have it (see the GT-86R):
 			// the friction values are what the tire has at high speed. They were raised with it so
 			// that this car brakes and corners at 100% as it did, 1.269 times forward and 1.117 sideways.
 			speedGrip: -0.45,
@@ -712,10 +712,10 @@ export const wheeledVehicleCars = {
 		absBrakeBias: 0.2,
 		drive: { frontLsd: 1.1, rearLsd: 1.4, centerLsd: 1.25, awdFront: 0.3 },
 	},
-	// The Toyota GR86 (ZN8, six speed manual). The car itself is from Toyota's published figures:
+	// The Toyoda GT-86R (ZN8, six speed manual). The car itself is from Toyoda's published figures:
 	// 2.4 litre flat four with 250 N·m and 234 PS, the gearbox ratios and 4.1 final drive, 1276 kg
 	// split 53:47, 2575 mm wheelbase, 1520 and 1550 mm tracks, 860 and 830 mm overhangs, 215/40R18
-	// tires. How it drives is set to the stock GR86 of Forza Horizon 6, measured from the game's
+	// tires. How it drives is set to the stock GT-86R of Forza Horizon 6, measured from the game's
 	// telemetry in two drives on a gamepad (Normal steering, ABS on, traction and stability control
 	// off, automatic gearbox): its launch and acceleration to 160 km/h, where it shifts, how hard
 	// it brakes and corners at each speed, how tight it turns, and how far its body leans. That
@@ -724,11 +724,11 @@ export const wheeledVehicleCars = {
 	// faster it goes. What the telemetry does not give (the height of the center of mass, brake
 	// balance) follows the sports car, sized to this car's weight. As FWD or AWD it is a what-if,
 	// like the other cars.
-	gr86: {
-		title: 'GR86',
-		// As Toyota builds it
+	gt86r: {
+		title: 'GT-86R',
+		// As Toyoda builds it
 		drives: ['rwd'],
-		blurb: 'Toyota GR86: 1276 kg, 234 PS flat four, 215/40R18 road tires, six speed manual.',
+		blurb: 'Toyoda GT-86R: 1276 kg, 234 PS flat four, 215/40R18 road tires, six speed manual.',
 		color: 0x3d7bd9,
 		// 4265 mm long. The box is narrower than the 1775 mm body so the tires stand outside it,
 		// as on the other cars, and as low as theirs: the wheels reach 0.2 m past it.
@@ -914,7 +914,7 @@ export const wheeledVehicleCars = {
 		downforce: 0,
 		// Sized to the game's acceleration from 100 to 160 km/h (7.41 s; this car 7.43 s). The
 		// game's car was still gaining speed at 213 km/h, so its top speed is not known; this
-		// one's is 245 km/h in sixth. Toyota gives 226 km/h, which 0.43 gave.
+		// one's is 245 km/h in sixth. Toyoda gives 226 km/h, which 0.43 gave.
 		drag: 0.34,
 		// Driven as the game's was: no traction control, and no launch control either, so flat
 		// out from rest the rear wheels spin for two seconds. ABS stays.
@@ -937,33 +937,33 @@ export const wheeledVehicleCars = {
 			rearLock: { preload: 0, acceleration: 0.45, deceleration: 0.1 },
 		},
 	},
-	// The Honda Civic Type R of 1997 (EK9, five speed manual), as the stock EK9 of Forza Horizon 6
-	// drives. The body is from Honda's catalog: 1050 kg, 2620 mm wheelbase and 1480 mm tracks on a
+	// The Handa Civik Type RS of 1997 (EK-9, five speed manual), as the stock EK-9 of Forza Horizon 6
+	// drives. The body is from Handa's catalog: 1050 kg, 2620 mm wheelbase and 1480 mm tracks on a
 	// 4180 mm body, 195/55R15 tires, a helical limited slip differential, front wheel drive. The
 	// engine, the gearbox's shifts, the tire, the steering, the springs, bars and dampers and the
 	// drag were read from the game's telemetry (the Data Out packets it sends), in two drives on a
 	// gamepad with Normal steering, ABS on, traction and stability control off and the automatic
-	// gearbox, as the GR86's were: a test card (two standing starts, two full stops from 177 km/h,
+	// gearbox, as the GT-86R's were: a test card (two standing starts, two full stops from 177 km/h,
 	// circles at full steering at 21 to 49 km/h, spins, roads to 210 km/h) and a mountain road up
 	// and down. The gear ratios, the final drive and the tire's rolling radius are the catalog's,
 	// and the game's are the same. What neither gives (the weight split, the overhangs, the height
-	// of the center of mass) is taken from the GR86 and sized to this car, with 61% of the weight
+	// of the center of mass) is taken from the GT-86R and sized to this car, with 61% of the weight
 	// on the front axle.
-	ek9: {
-		title: 'Civic Type R EK9',
-		// As Honda builds it
+	civik: {
+		title: 'Civik Type RS EK-9',
+		// As Handa builds it
 		drives: ['fwd'],
-		blurb: 'Honda Civic Type R (EK9): 1050 kg, 185 PS at 8200 rpm, 195/55R15 tires, five speed manual.',
+		blurb: 'Handa Civik Type RS (EK-9): 1050 kg, 185 PS at 8200 rpm, 195/55R15 tires, five speed manual.',
 		color: 0xf2f2ee,
 		// 4180 mm long, 1695 mm wide. The box is narrower than the body so the tires stand
 		// outside it, as on the other cars.
 		halfExtents: [0.65, 0.28, 2.09],
 		mass: 1050,
-		// 0.38 m above the road. It was 0.40 m, as the GR86's: on the metrics' rough ground the 50%
+		// 0.38 m above the road. It was 0.40 m, as the GT-86R's: on the metrics' rough ground the 50%
 		// car then went over in 2 of 6 runs, landing a jump nose first and sliding (1 in 48 over
 		// other starts, and at 25% too); 2 cm lower, none of 48 at 25% or 50%
 		comHeight: 0.08,
-		// As on the GR86; this lighter, narrower car needs a little less
+		// As on the GT-86R; this lighter, narrower car needs a little less
 		comDropLimit: 0.15,
 		// The FWD layer moves the center of mass 0.15 m forward: together they put 61% of the
 		// weight on the front axle
@@ -1000,7 +1000,7 @@ export const wheeledVehicleCars = {
 		// settles at a damping ratio of 0.76 to 0.96 at the front in pitch and 0.8 to 1.6 in roll;
 		// at 0.3, with these springs, this car's front read 0.37 and its roll 0.3 to 0.45, and at
 		// 0.8 they read 0.85 to 0.87 and 0.80. Its roll stays quicker than the game's (about
-		// 5.8 Hz against 2 to 2.4 at the front), as the GR86's does.
+		// 5.8 Hz against 2 to 2.4 at the front), as the GT-86R's does.
 		suspension: {
 			minLength: 0.15,
 			maxLength: 0.38,
@@ -1009,7 +1009,7 @@ export const wheeledVehicleCars = {
 			bumpStopRestitution: 0.4,
 		},
 		// The game's tire, read off its telemetry. It grips harder the faster the car goes, far
-		// less than the GR86's does (`speedGrip` -0.15, the GR86's -0.45): under the full pedal
+		// less than the GT-86R's does (`speedGrip` -0.15, the GT-86R's -0.45): under the full pedal
 		// with ABS the game's car slows at 1.20 g from 30 km/h, 1.26 from 50, 1.27 to 1.31 from 70
 		// to 110 and 1.35 to 1.37 from 130 to 150, and this one at 1.17, 1.22, 1.26 to 1.32 and
 		// 1.34 to 1.36. The friction values are what the tire has at high speed; at 15 m/s it has
@@ -1095,7 +1095,7 @@ export const wheeledVehicleCars = {
 		// 1.14 m/s2 at 6000 to 9000 rpm in fourth (the game 1.32, 1.19 and 1.00) and 0.43 at 6000
 		// to 7000 rpm in fifth (0.48), and 100 to 160 km/h in 9.4 s (9.47). The game's car was
 		// still gaining speed at 210 km/h, so its top speed is not known; this one's is 242 km/h.
-		// Honda quotes 225 km/h, which 0.323 gave.
+		// Handa quotes 225 km/h, which 0.323 gave.
 		drag: 0.26,
 		// Driven as the game's was: no traction control, and no launch control either, so flat
 		// out from rest the front wheels spin for 2.8 s (the game's 2.7). ABS stays.
@@ -1104,7 +1104,7 @@ export const wheeledVehicleCars = {
 		abs: true,
 		absBrakeBias: 0.2,
 		// A helical limited slip differential at the front: torque sensing, no preload, so the
-		// clutch type limited slip with an acceleration lock alone, as on the GR86's rear axle
+		// clutch type limited slip with an acceleration lock alone, as on the GT-86R's rear axle
 		drive: {
 			frontLsd: 1.0,
 			rearLsd: 1.0,
@@ -1113,6 +1113,158 @@ export const wheeledVehicleCars = {
 			awdRearGrip: 0.985,
 			frontLock: { preload: 0, acceleration: 0.1, deceleration: 0 },
 			rearLock: { preload: 0, acceleration: 0.1, deceleration: 0 },
+		},
+	},
+	// The Subaro Imprezza WRS STi of 2004 (GDB, six speed manual, the 2.5 litre turbocharged flat
+	// four), set to telemetry recorded from a stock 2004 STi in a driving simulator, as the GT-86R's
+	// and the Civik's were. The body is from Subaro's catalog: 1480 kg, 2525 mm wheelbase and
+	// 1495 mm tracks on a 4465 mm body, 225/45R17 tires, the gear ratios and the 3.9 final drive
+	// (the telemetry's engine and wheel speeds give the same overall ratios to the third digit),
+	// and the driver controlled centre differential at its 41:59 split, with a helical limited
+	// slip at the front and a Torsen at the rear. The engine, the shifts, the braking, the
+	// cornering, the steering and the suspension's travel were read from two drives on a gamepad
+	// with ABS on, traction and stability control off and the automatic gearbox: a test card
+	// (standing starts, full stops from 190 km/h, circles at full steering at 11 to 50 km/h, roads
+	// to 227 km/h) and a rougher drive with slides and spins. What neither gives (the height of the
+	// center of mass) is taken from the GT-86R and the Civik, with 59% of the weight on the front
+	// axle.
+	imprezza: {
+		title: 'Imprezza WRS STi',
+		// As Subaro builds it
+		drives: ['awd'],
+		blurb: 'Subaro Imprezza WRS STi (2004): 1480 kg, 280 PS turbo flat four, 225/45R17 tires, six speed manual.',
+		color: 0x1f3d8c,
+		// 4465 mm long, 1740 mm wide. The box is narrower than the body so the tires stand
+		// outside it, as on the other cars.
+		halfExtents: [0.67, 0.3, 2.23],
+		mass: 1480,
+		// What the levels below 100% do differently on this car. From 25% down the cornering forces
+		// act higher up than the levels have them (their rollInfluence is 0.2 and 0.25): with the levels' own the 25% car rolled 1.2
+		// degrees in the step steer and the arcade car 0.8, at their limits. And the arcade level
+		// gives the rear 1.03 of its side grip, not the level's 0.975: with that, braking hard mid
+		// corner slid the arcade car to 30 degrees on slicks.
+		levels: {
+			25: { rollInfluence: 0.3 },
+			0: { rollInfluence: 0.35 },
+		},
+		rearGrip: { 0: 1.03 },
+		// 0.39 m above the road, between the GT-86R's 0.40 and the Civik's 0.38. At 0.41 the arcade
+		// car on slicks slid to 30 degrees braking mid corner.
+		comHeight: 0.07,
+		comDropLimit: 0.17,
+		// 59% of the weight on the front axle: the flat four sits ahead of it
+		comForward: 0.167,
+		// A 2525 mm wheelbase and 1495 mm tracks. The overhangs are 1030 mm at the front and
+		// 910 mm at the rear, from the car's side view.
+		layout: [0.7475, -0.02, 1.2025, -1.3225],
+		// 225/45R17 is 0.32 m to the tread unloaded; it rolls at 0.317 m in the telemetry
+		wheelRadius: 0.317,
+		wheelInertia: 0.9,
+		// Softer springs than the GT-86R's and the Civik's: the recorded car travels 20 mm a g at
+		// the front and 21 at the rear under braking and acceleration, and its left wheels' travel
+		// less its right ones' is 33 mm a g in corners, 1.27 degrees of roll a g. This one rolls
+		// 1.21 a g in its circles.
+		front: { width: 0.225, brake: 5000, frequency: 1.75 },
+		// The rear tires peak a little sooner and grip a little harder to the side, and keep
+		// more of it sliding: with the fronts' tire the rear stepped out braking into a turn at
+		// the arcade level
+		rear: {
+			width: 0.225,
+			brake: 1000,
+			frequency: 1.85,
+			tire: { latPeakAngle: 7, latPeak: 1.6, latSlide: 1.53 },
+		},
+		handbrake: 1900,
+		suspension: {
+			minLength: 0.15,
+			maxLength: 0.38,
+			compressionDamping: 0.75,
+			reboundDamping: 0.75,
+			bumpStopRestitution: 0.4,
+		},
+		// The recorded tire grips harder the faster the car goes, between the Civik's and the
+		// GT-86R's (`speedGrip` -0.25): under the full pedal with ABS the recorded car slows at
+		// 1.25 g at 40 km/h, 1.39 at 60 to 80, 1.42 at 100 to 120 and 1.51 at 140 to 160, and this
+		// one at 1.26, 1.34 to 1.40, 1.44 to 1.47 and 1.50 to 1.53. To the side, at full steering
+		// with the front tires past their peak, the recorded car holds 1.19 g round a 10.6 m circle
+		// at 40 km/h and 1.20 to 1.23 g round 16.0 to 16.2 m at 49 to 50 km/h, and this one 1.20 g
+		// round 10.4 m and 1.23 g round 15.4 m.
+		tire: {
+			peakSlip: 0.12,
+			longPeak: 1.52,
+			slideSlip: 0.4,
+			longSlide: 1.39,
+			latPeakAngle: 8,
+			latPeak: 1.55,
+			latSlideAngle: 25,
+			latSlide: 1.38,
+			rolling: 0.013,
+			rounding: 1,
+			speedGrip: -0.25,
+			speedGripReference: 15,
+		},
+		// The recorded engine at full throttle and full boost: 392 N·m at 4500 rpm, 348 at 5500, 319
+		// at 6000, 274 at 7000, 226 at 8000 and 201 at 8500, with 206 kW from 5500 to 6000 rpm.
+		// Below 4500 rpm the turbo is still building boost: 250 N·m at 3000 rpm, 181 at 2000. The
+		// figures are what reaches the flywheel, and the engine's own friction (angularDamping,
+		// 0.08) comes off the curve below, so it rises in a straight line from 65 N·m at idle to
+		// 430 at 4500 rpm and falls in a straight line to 271 at 8500, the recorded curve to within
+		// 5 N·m from 4500 to 8500 rpm. The boost is in the curve, not in a turbo layer.
+		engine: {
+			maxTorque: 430,
+			peakTorqueRpm: 4500,
+			idleRpm: 800,
+			maxRpm: 8500,
+			inertia: 0.14,
+			idleTorqueScale: 0.15,
+			maxRpmTorqueScale: 0.63,
+		},
+		gears: [3.636, 2.375, 1.761, 1.346, 1.062, 0.842],
+		reverseRatio: 3.545,
+		finalDrive: 3.9,
+		// The recorded gearbox shifts up at 7700 to 7800 rpm in every gear (65, 100, 136 and
+		// 178 km/h), and this one at 7720 to 7740 with the setting 230 rpm under it. Going down it
+		// leaves third at 4500 to 4900 rpm.
+		shiftUpRpm: 7500,
+		shiftDownRpm: 4500,
+		shiftTime: 0.27,
+		clutchReleaseTime: 0.18,
+		revMatch: true,
+		antiRoll: [40000, 34500],
+		steering: {
+			// The recorded car turns its front wheels 36.6 degrees at walking pace (39.4 at the rear
+			// axle's radius, 3.4 m at 11 km/h). This one has 39: it turns round 3.9 m at 13 km/h, as
+			// the speed takes some of it away. More lock read 24 degrees of sideslip braking into
+			// a turn at the forgiving levels, under their 25.
+			maxAngle: 39,
+			speedReference: 13,
+			steerSpeed: 4,
+			returnSpeed: 6,
+			counterSteerLock: 0.5,
+		},
+		// A road car: its wing is not modelled
+		downforce: 0,
+		// Sized to the recorded car's pull: 100 to 160 km/h in 6.8 to 7.2 s (this one 6.9) and 160
+		// to 200 km/h in 9.6 to 10.6 s (9.2). It was still gaining at 227 km/h; this one tops out
+		// at 243.
+		drag: 0.46,
+		// Driven as the recorded car was: no traction control and no launch control, so all four
+		// wheels spin off the line. Timed from the throttle going down it reaches 100 km/h in
+		// 5.13 s, the recorded car in 5.09 and 5.16 s. ABS stays.
+		tractionControl: false,
+		launchControl: false,
+		abs: true,
+		absBrakeBias: 0.2,
+		// A helical limited slip at the front, a Torsen at the rear (more lock under power than
+		// off it), and the centre differential at its 41:59 split
+		drive: {
+			frontLsd: 1.0,
+			rearLsd: 1.0,
+			centerLsd: 1.3,
+			awdFront: 0.41,
+			awdRearGrip: 0.985,
+			frontLock: { preload: 0, acceleration: 0.1, deceleration: 0 },
+			rearLock: { preload: 0, acceleration: 0.3, deceleration: 0.1 },
 		},
 	},
 	// A go kart with its driver: 165 kg, a 125 cc two stroke with about 30 PS, one gear on a
@@ -1194,7 +1346,7 @@ export const wheeledVehicleCars = {
 			latPeak: 2.497,
 			latSlideAngle: 14,
 			latSlide: 2.497,
-			// Grip that rises with the car's speed, as Forza Horizon 6's cars have it (see the GR86):
+			// Grip that rises with the car's speed, as Forza Horizon 6's cars have it (see the GT-86R):
 			// the friction values are what the tire has at high speed. They were raised with it so
 			// that this car brakes and corners at 100% as it did, 1.273 times forward and 1.249 sideways (its lateral g is measured at 60 km/h).
 			speedGrip: -0.45,
@@ -1346,7 +1498,7 @@ export const drivetrainLayers = {
  *
  * `yawAccelerationLimit` caps how fast the yaw rate may change (rad/s², full above
  * `yawAccelerationLimitSpeed`): 2.42 above 15.3 m/s is what Forza Horizon 6's telemetry shows
- * under its Normal steering, measured on its GR86. A cap, not a damper: a rotation that has
+ * under its Normal steering, measured on its GT-86R. A cap, not a damper: a rotation that has
  * started is kept. It is on at every level, as the damping is.
  */
 export const realismLevels = {
@@ -1522,11 +1674,11 @@ function applyRealism(def, level) {
  * peak angle read 22% more in the lateral test on top of the grip (the test only counts a car
  * under 12 degrees of sideslip, and the car's own tire peaks at 12).
  *
- * The temperature fields only matter to a car whose tire has `temperatureGrip` (see the GR86):
+ * The temperature fields only matter to a car whose tire has `temperatureGrip` (see the GT-86R):
  * `optimalTemperature` is added to the car's own (degrees), `temperatureRange` and
  * `temperatureGrip` multiply it, so a stickier compound wants more heat, works in a narrower
  * window and loses more outside it. A stickier tire also runs hotter by itself, as it takes
- * more force: on the mountain pass the 100% GR86's tires sit at about 85 degrees on sport
+ * more force: on the mountain pass the 100% GT-86R's tires sit at about 85 degrees on sport
  * tires, 90 on semi slicks and 97 on slicks, which is where each compound's best temperature is.
  *
  * With the grip go the things that are sized to it:
@@ -1536,10 +1688,10 @@ function applyRealism(def, level) {
  *     so full lock at speed still asks for the same share of the grip;
  *   - the height the cornering forces roll the car from (`rollInfluence`), which shortens as the
  *     grip rises, as it does for a car lowered onto its track tires: with the grip alone, 15%
- *     more put the 100% Civic on its roof in the step steer. Shortening it further (by the
+ *     more put the 100% Civik on its roof in the step steer. Shortening it further (by the
  *     grip to the power 1.5) spun the rally car braking into a turn on slicks;
  *   - the anti-roll bars, for the roll the extra lock at speed adds: without them the arcade
- *     GR86 on slicks rolled 1.3 degrees in the step steer where its level allows 1.2.
+ *     GT-86R on slicks rolled 1.3 degrees in the step steer where its level allows 1.2.
  * Lowering the center of mass itself was tried and measured nothing on rough ground.
  */
 export const tireCompounds = {
@@ -1760,7 +1912,7 @@ export function applyWheeledVehiclePreset(def, car, realism, drive, turbo = 'non
 	const layer = wheeledVehicleCars[car];
 	// A car can set its own rear side grip at a level (see the sports car)
 	const rearGrip = layer.rearGrip?.[realism] ?? level.rearGrip;
-	// And how far a level may lower its center of mass (see the GR86). What the level then does
+	// And how far a level may lower its center of mass (see the GT-86R). What the level then does
 	// not lower, it makes up by raising the point the cornering forces act at, so they roll the
 	// car as little as with the whole drop: the center of mass stands on the hubs, a wheel
 	// radius above the road
@@ -1770,7 +1922,7 @@ export function applyWheeledVehiclePreset(def, car, realism, drive, turbo = 'non
 	const levelDrop = level.comDrop * (layer.comDropScale ?? 1);
 	const comDrop = Math.min(levelDrop, Math.max(layer.comDropLimit ?? levelDrop, 0));
 	const height = layer.wheelRadius + layer.comHeight;
-	// The level's roll influence, or the car's own for that level (`levels`, see the GR86)
+	// The level's roll influence, or the car's own for that level (`levels`, see the GT-86R)
 	const levelRoll = layer.levels?.[realism]?.rollInfluence ?? level.rollInfluence;
 	// Never less than that, and never past the center of mass, whatever the car's numbers
 	const lever = ((1 - levelRoll) * Math.max(height - levelDrop, 0)) / Math.max(height - comDrop, 0.01);
