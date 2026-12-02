@@ -2765,10 +2765,15 @@ async function vehicleScenarios( b3 )
 			for ( const key of rising ) assert.ok( b[ key ] >= a[ key ], `realism ${order[ i ]}: ${key} does not fall` );
 			assert.ok( b.driftGripScale <= a.driftGripScale, `realism ${order[ i ]}: drift grip does not rise` );
 		}
-		assert.equal( Object.keys( wheeledVehiclePresets ).length, 4 + 75, '4 original presets and 75 matrix presets' );
+		// The drivetrain is part of the car: each comes with its own
+		const drives = Object.fromEntries( Object.entries( wheeledVehicleCars ).map( ( [ car, layer ] ) => [ car, layer.drives.join( ' ' ) ] ) );
+		assert.deepEqual( drives, { sports: 'fwd rwd awd', rally: 'fwd rwd awd', super: 'rwd awd', gr86: 'rwd', ek9: 'fwd' }, 'the drivetrains each car comes with' );
+		assert.equal( Object.keys( wheeledVehiclePresets ).length, 4 + 50, '4 original presets and 50 matrix presets' );
 		for ( const car of Object.keys( wheeledVehicleCars ) )
 		{
 			for ( const drive of Object.keys( drivetrainLayers ) )
+				assert.equal( `${car}-50-${drive}` in wheeledVehiclePresets, wheeledVehicleCars[ car ].drives.includes( drive ), `${car} ${drive}: a preset only for a drivetrain the car comes with` );
+			for ( const drive of wheeledVehicleCars[ car ].drives )
 			{
 				const real = buildWheeledVehiclePreset( b3, car, 100, drive );
 				const arcade = buildWheeledVehiclePreset( b3, car, 0, drive );
@@ -3158,7 +3163,7 @@ async function vehicleScenarios( b3 )
 			assert.equal( acted, false, 'a car with no air control is not leveled' );
 			b3.b3DestroyWorld( world );
 		}
-		for ( const test of [ crash.hill( 'fwd', 10 ), crash.hill( 'super-0-fwd', 10 ) ] ) assert.ok( test.over, `the body clears the showcase's 20 degree hill (${test.test})` );
+		for ( const test of [ crash.hill( 'fwd', 10 ), crash.hill( 'super-0-rwd', 10 ) ] ) assert.ok( test.over, `the body clears the showcase's 20 degree hill (${test.test})` );
 		results.crash = { glanceKept: glance.kept, rebound: headOn.restitution, stopMs: headOn.stopMs, landingPitch: leveled.touchPitch };
 	}
 

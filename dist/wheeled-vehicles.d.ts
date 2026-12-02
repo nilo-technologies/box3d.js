@@ -14,8 +14,17 @@ import type {
 export type WheeledVehicleCarName = 'sports' | 'rally' | 'super' | 'gr86' | 'ek9';
 export type WheeledVehicleRealism = 100 | 75 | 50 | 25 | 0;
 export type WheeledVehicleDrive = 'fwd' | 'rwd' | 'awd';
-export type WheeledVehicleMatrixPresetName =
-	`${WheeledVehicleCarName}-${WheeledVehicleRealism}-${WheeledVehicleDrive}`;
+/** The drivetrains each car comes with (`drives` on the car) */
+export type WheeledVehicleCarDrives = {
+	sports: 'fwd' | 'rwd' | 'awd';
+	rally: 'fwd' | 'rwd' | 'awd';
+	super: 'rwd' | 'awd';
+	gr86: 'rwd';
+	ek9: 'fwd';
+};
+export type WheeledVehicleMatrixPresetName = {
+	[Car in WheeledVehicleCarName]: `${Car}-${WheeledVehicleRealism}-${WheeledVehicleCarDrives[Car]}`;
+}[WheeledVehicleCarName];
 export type WheeledVehiclePresetName =
 	| 'fwd'
 	| 'rwd'
@@ -93,6 +102,8 @@ export interface WheeledVehicleAxle {
 /** A car at 100% realism, the first preset layer */
 export interface WheeledVehicleCar {
 	title: string;
+	/** The drivetrains the car comes with: one matrix preset per drivetrain and realism level */
+	drives: WheeledVehicleDrive[];
 	blurb: string;
 	/** Body paint for the examples */
 	color: number;
@@ -275,11 +286,12 @@ export const realismLevels: Record<WheeledVehicleRealism, WheeledVehicleRealismL
 export const turboTypes: Record<WheeledVehicleTurboName, WheeledVehicleTurboType>;
 export const wheeledVehiclePresets: Record<WheeledVehiclePresetName, WheeledVehiclePreset>;
 
-export function wheeledVehiclePresetName(
-	car: WheeledVehicleCarName,
+/** A matrix preset's name, for a drivetrain the car comes with */
+export function wheeledVehiclePresetName<Car extends WheeledVehicleCarName>(
+	car: Car,
 	realism: WheeledVehicleRealism,
-	drive: WheeledVehicleDrive,
-): WheeledVehicleMatrixPresetName;
+	drive: WheeledVehicleCarDrives[Car],
+): `${Car}-${WheeledVehicleRealism}-${WheeledVehicleCarDrives[Car]}`;
 
 /** Summed stage gain: the engine makes 1 + this times its torque curve at full boost */
 export function turboGain(turbo: b3WheeledVehicleTurbo): number;
