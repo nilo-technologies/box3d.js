@@ -2567,7 +2567,7 @@ export function warmWheeledVehicleTires(b3, vehicle) {
  * `wheels` gives the car's own wheel defs, one per wheel before the removal, in place of reading
  * them from the vehicle: with ground handling pass `handling.getWheel(i)`, so no surface's changes
  * are kept as the car's own. Anything that holds the old id (ground handling, air leveling) has to
- * be made again for the new one.
+ * be made again for the new one. addWheeledVehicleWheel puts a wheel back.
  */
 export function removeWheeledVehicleWheel(b3, vehicle, index, options = {}) {
 	const count = b3.b3WheeledVehicle_GetWheelCount(vehicle);
@@ -2579,6 +2579,100 @@ export function removeWheeledVehicleWheel(b3, vehicle, index, options = {}) {
 	// The wheel's new index, or -1 for the removed wheel (and for -1)
 	const remap = (i) => (i < 0 || i === index ? -1 : i > index ? i - 1 : i);
 
+	const saved = readWheeledVehicle(b3, vehicle, options.wheels);
+	saved.wheels.splice(index, 1);
+	saved.differentials = saved.differentials
+		.map((diff) => ({ ...diff, leftWheel: remap(diff.leftWheel), rightWheel: remap(diff.rightWheel) }))
+		.filter((diff) => diff.leftWheel >= 0 || diff.rightWheel >= 0);
+	saved.bars = saved.bars
+		.map((bar) => ({ ...bar, leftWheel: remap(bar.leftWheel), rightWheel: remap(bar.rightWheel) }))
+		.filter((bar) => bar.leftWheel >= 0 && bar.rightWheel >= 0);
+	return remakeWheeledVehicle(b3, vehicle, saved, 'removeWheeledVehicleWheel');
+}
+
+/**
+ * Puts a wheel on a vehicle, as a wheel bolted back on after a crash or one more axle would, and
+ * returns the id of the vehicle that replaces it. Like removeWheeledVehicleWheel it destroys the
+ * vehicle and makes a new one on the same chassis body, which keeps its shapes, position and
+ * velocity; the old id is no longer valid. Every settings block, the gear, the input and each
+ * tire's temperature carry over; the engine speed, the turbo's boost and the shift in progress
+ * start over.
+ *
+ * `wheel` is the new wheel's def: one read with b3WheeledVehicle_GetWheel before it came off, or
+ * one from a preset. It goes in at `index`, the end by default, and the wheels from there on move
+ * up one, so putting back a wheel that removeWheeledVehicleWheel took at index i is `index: i`.
+ *
+ * The new wheel is not driven and has no anti-roll bar unless the options give them:
+ * - `differential`: the number of a differential with a free side (-1), such as the one a removed
+ *   wheel left, which the new wheel takes; or a new differential (the fields of
+ *   b3WheeledVehicleDifferential, wheel indices on the new vehicle, unused ones -1), added after
+ *   the others. Shares are relative: a new one's `torqueRatio`, 1 by default, is against theirs.
+ * - `antiRoll`: a new anti-roll bar (`leftWheel`, `rightWheel`, `stiffness`, wheel indices on the
+ *   new vehicle), added after the others.
+ * - `temperature`: the new tire's temperature, its ambient temperature by default.
+ * - `wheels`: the car's own wheel defs for the wheels already on, as for removeWheeledVehicleWheel.
+ *
+ * Throws a RangeError when the vehicle has as many wheels, differentials or anti-roll bars as the
+ * engine allows (8, 4, 4), for an index past the end, a differential that has no free side, or a
+ * wheel index in a new differential or bar that the new vehicle does not have.
+ */
+export function addWheeledVehicleWheel(b3, vehicle, wheel, options = {}) {
+	const name = 'addWheeledVehicleWheel';
+	const count = b3.b3WheeledVehicle_GetWheelCount(vehicle);
+	const index = options.index ?? count;
+	if (!Number.isInteger(index) || index < 0 || index > count) {
+		throw new RangeError(`${name}: index ${index} is past the end of a vehicle with ${count} wheels`);
+	}
+
+	// The wheel's new index: the wheels from `index` on move up one
+	const remap = (i) => (i >= index ? i + 1 : i);
+
+	const saved = readWheeledVehicle(b3, vehicle, options.wheels);
+	if (count >= saved.def.wheels.length) {
+		throw new RangeError(`${name}: a vehicle has at most ${saved.def.wheels.length} wheels`);
+	}
+	saved.wheels.splice(index, 0, { def: copyWheel(wheel), temperature: options.temperature });
+	saved.differentials = saved.differentials.map((diff) => ({ ...diff, leftWheel: remap(diff.leftWheel), rightWheel: remap(diff.rightWheel) }));
+	saved.bars = saved.bars.map((bar) => ({ ...bar, leftWheel: remap(bar.leftWheel), rightWheel: remap(bar.rightWheel) }));
+
+	const wheelIndex = (i, what) => {
+		if (i === -1) return i;
+		if (!Number.isInteger(i) || i < 0 || i > count) throw new RangeError(`${name}: the ${what} has wheel ${i}, and the new vehicle has ${count + 1}`);
+		return i;
+	};
+	const { differential, antiRoll } = options;
+	if (typeof differential === 'number') {
+		const diff = saved.differentials[differential];
+		if (!diff) throw new RangeError(`${name}: no differential ${differential} on a vehicle with ${saved.differentials.length}`);
+		if (diff.leftWheel === -1) diff.leftWheel = index;
+		else if (diff.rightWheel === -1) diff.rightWheel = index;
+		else throw new RangeError(`${name}: differential ${differential} has no free side`);
+	} else if (differential != null) {
+		if (saved.differentials.length >= saved.drivetrain.differentials.length) {
+			throw new RangeError(`${name}: a vehicle has at most ${saved.drivetrain.differentials.length} differentials`);
+		}
+		const diff = { ...saved.unusedDiff, torqueRatio: 1, ...differential };
+		diff.leftWheel = wheelIndex(diff.leftWheel, 'differential');
+		diff.rightWheel = wheelIndex(diff.rightWheel, 'differential');
+		saved.differentials.push(diff);
+	}
+	if (antiRoll != null) {
+		if (saved.bars.length >= saved.antiRoll.bars.length) {
+			throw new RangeError(`${name}: a vehicle has at most ${saved.antiRoll.bars.length} anti-roll bars`);
+		}
+		const bar = { stiffness: 0, ...antiRoll };
+		if (bar.leftWheel === -1 || bar.rightWheel === -1) throw new RangeError(`${name}: an anti-roll bar needs two wheels`);
+		bar.leftWheel = wheelIndex(bar.leftWheel, 'anti-roll bar');
+		bar.rightWheel = wheelIndex(bar.rightWheel, 'anti-roll bar');
+		saved.bars.push(bar);
+	}
+	return remakeWheeledVehicle(b3, vehicle, saved, name);
+}
+
+// What a rebuild keeps of a vehicle: every settings block, the wheels ({ def, temperature }), the
+// used differentials and anti-roll bars, the gear and the input. `wheels` stands in for the defs
+// read from the vehicle.
+function readWheeledVehicle(b3, vehicle, wheels) {
 	const def = b3.b3DefaultWheeledVehicleDef();
 	def.chassisId = b3.b3WheeledVehicle_GetChassisBody(vehicle);
 	def.chassis = b3.b3WheeledVehicle_GetChassis(vehicle);
@@ -2587,57 +2681,58 @@ export function removeWheeledVehicleWheel(b3, vehicle, index, options = {}) {
 	def.transmission = b3.b3WheeledVehicle_GetTransmission(vehicle);
 	def.steering = b3.b3WheeledVehicle_GetSteering(vehicle);
 	def.assists = b3.b3WheeledVehicle_GetAssists(vehicle);
+	// The default def's unused differential: no wheels, no share
+	const unusedDiff = { ...def.drivetrain.differentials[def.drivetrain.differentials.length - 1] };
 
-	const temperatures = [];
-	let n = 0;
+	const count = b3.b3WheeledVehicle_GetWheelCount(vehicle);
+	const list = [];
 	for (let i = 0; i < count; i++) {
-		if (i === index) continue;
-		def.wheels[n] = copyWheel(options.wheels?.[i] ?? b3.b3WheeledVehicle_GetWheel(vehicle, i));
-		temperatures.push(b3.b3WheeledVehicle_GetWheelState(vehicle, i).temperature);
-		n++;
+		list.push({
+			def: copyWheel(wheels?.[i] ?? b3.b3WheeledVehicle_GetWheel(vehicle, i)),
+			temperature: b3.b3WheeledVehicle_GetWheelState(vehicle, i).temperature,
+		});
 	}
-	def.wheelCount = n;
-
-	// Fixed length arrays: keep their length, fill the used entries from the front
 	const drivetrain = b3.b3WheeledVehicle_GetDrivetrain(vehicle);
-	const differentials = [];
-	for (let i = 0; i < drivetrain.differentialCount; i++) {
-		const diff = drivetrain.differentials[i];
-		const leftWheel = remap(diff.leftWheel);
-		const rightWheel = remap(diff.rightWheel);
-		if (leftWheel < 0 && rightWheel < 0) continue;
-		differentials.push({ ...diff, leftWheel, rightWheel });
-	}
-	// The default def's unused entries: no wheels, no share
-	const unusedDiff = def.drivetrain.differentials[def.drivetrain.differentials.length - 1];
-	drivetrain.differentials = drivetrain.differentials.map((_, i) => differentials[i] ?? { ...unusedDiff });
-	drivetrain.differentialCount = differentials.length;
-	def.drivetrain = drivetrain;
-
 	const antiRoll = b3.b3WheeledVehicle_GetAntiRoll(vehicle);
-	const bars = [];
-	for (let i = 0; i < antiRoll.barCount; i++) {
-		const bar = antiRoll.bars[i];
-		const leftWheel = remap(bar.leftWheel);
-		const rightWheel = remap(bar.rightWheel);
-		if (leftWheel < 0 || rightWheel < 0) continue;
-		bars.push({ ...bar, leftWheel, rightWheel });
-	}
-	antiRoll.bars = antiRoll.bars.map((bar, i) => bars[i] ?? { leftWheel: -1, rightWheel: -1, stiffness: 0 });
-	antiRoll.barCount = bars.length;
+	return {
+		def,
+		unusedDiff,
+		wheels: list,
+		drivetrain,
+		differentials: drivetrain.differentials.slice(0, drivetrain.differentialCount).map((diff) => ({ ...diff })),
+		antiRoll,
+		bars: antiRoll.bars.slice(0, antiRoll.barCount).map((bar) => ({ ...bar })),
+		gear: b3.b3WheeledVehicle_GetState(vehicle).gear,
+		input: b3.b3WheeledVehicle_GetInput(vehicle),
+	};
+}
+
+// Destroys the vehicle and makes it again on the same chassis body from what readWheeledVehicle
+// kept, after the caller's changes, and returns the new id
+function remakeWheeledVehicle(b3, vehicle, saved, name) {
+	const { def, wheels, drivetrain, antiRoll } = saved;
+	wheels.forEach((wheel, i) => {
+		def.wheels[i] = wheel.def;
+	});
+	def.wheelCount = wheels.length;
+	// Fixed length arrays: keep their length, fill the used entries from the front
+	drivetrain.differentials = drivetrain.differentials.map((_, i) => saved.differentials[i] ?? { ...saved.unusedDiff });
+	drivetrain.differentialCount = saved.differentials.length;
+	def.drivetrain = drivetrain;
+	antiRoll.bars = antiRoll.bars.map((_, i) => saved.bars[i] ?? { leftWheel: -1, rightWheel: -1, stiffness: 0 });
+	antiRoll.barCount = saved.bars.length;
 	def.antiRoll = antiRoll;
 
-	const { gear } = b3.b3WheeledVehicle_GetState(vehicle);
-	const input = b3.b3WheeledVehicle_GetInput(vehicle);
 	const worldId = b3.b3Body_GetWorld(def.chassisId);
-
 	b3.b3DestroyWheeledVehicle(vehicle);
 	const created = b3.b3CreateWheeledVehicle(worldId, def);
-	if (!b3.b3WheeledVehicle_IsValid(created)) throw new Error('removeWheeledVehicleWheel: the new vehicle was not made');
+	if (!b3.b3WheeledVehicle_IsValid(created)) throw new Error(`${name}: the new vehicle was not made`);
 
-	b3.b3WheeledVehicle_SetGear(created, gear);
-	b3.b3WheeledVehicle_SetInput(created, input);
-	for (let i = 0; i < n; i++) b3.b3WheeledVehicle_SetTireTemperature(created, i, temperatures[i]);
+	b3.b3WheeledVehicle_SetGear(created, saved.gear);
+	b3.b3WheeledVehicle_SetInput(created, saved.input);
+	wheels.forEach((wheel, i) => {
+		if (wheel.temperature != null) b3.b3WheeledVehicle_SetTireTemperature(created, i, wheel.temperature);
+	});
 	return created;
 }
 

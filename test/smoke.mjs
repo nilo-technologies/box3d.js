@@ -2465,7 +2465,7 @@ function bouncingBox( b3 )
 async function vehicleScenarios( b3 )
 {
 	const { wheeledVehiclePresets, createPresetWheeledVehicleDef, realismLevels, wheeledVehicleCars, drivetrainLayers, buildWheeledVehiclePreset,
-		tireCompounds, applyTireCompound, warmWheeledVehicleTires, removeWheeledVehicleWheel } =
+		tireCompounds, applyTireCompound, warmWheeledVehicleTires, removeWheeledVehicleWheel, addWheeledVehicleWheel } =
 		await import( '../dist/wheeled-vehicles.mjs' );
 	const dt = 1 / 60;
 
@@ -2682,6 +2682,67 @@ async function vehicleScenarios( b3 )
 		assertFinite( vehicle, chassis, 'one wheel' );
 		assert.throws( () => removeWheeledVehicleWheel( b3, vehicle, 0 ), RangeError, 'the last wheel stays' );
 		assert.throws( () => removeWheeledVehicleWheel( b3, vehicle, 1 ), RangeError, 'no wheel 1' );
+		b3.b3DestroyWorld( world );
+	}
+
+	// Adding a wheel: one taken off goes back in its place, into the differential it left and with
+	// its anti-roll bar, and a new differential drives a wheel put back on a car that had none
+	{
+		const world = createWorld();
+		let { vehicle, chassis } = createCar( world );
+		step( world, 60 );
+		b3.b3WheeledVehicle_SetInput( vehicle, input( 1 ) );
+		step( world, 120 );
+		const rearRight = b3.b3WheeledVehicle_GetWheel( vehicle, 3 );
+		const rearBar = b3.b3WheeledVehicle_GetAntiRoll( vehicle ).bars[ 1 ];
+		const gear = readState( vehicle ).gear;
+		vehicle = removeWheeledVehicleWheel( b3, vehicle, 3 );
+
+		const old = vehicle;
+		vehicle = addWheeledVehicleWheel( b3, vehicle, rearRight, { index: 3, differential: 0, antiRoll: rearBar, temperature: 70 } );
+		assert.ok( !b3.b3WheeledVehicle_IsValid( old ) && b3.b3WheeledVehicle_IsValid( vehicle ), 'the old vehicle is replaced' );
+		assert.equal( b3.b3World_GetWheeledVehicleCount( world ), 1, 'one vehicle in the world' );
+		assert.equal( b3.b3WheeledVehicle_GetWheelCount( vehicle ), 4, 'four wheels again' );
+		assert.deepEqual( b3.b3WheeledVehicle_GetChassisBody( vehicle ), chassis, 'same chassis body' );
+		assert.deepEqual( b3.b3WheeledVehicle_GetWheel( vehicle, 3 ).position, rearRight.position, 'the wheel is back where it was' );
+		assert.equal( readState( vehicle ).gear, gear, 'the gear carries over' );
+		assert.equal( b3.b3WheeledVehicle_GetWheelState( vehicle, 3 ).temperature, 70, 'the new tire has its temperature' );
+		let drivetrain = b3.b3WheeledVehicle_GetDrivetrain( vehicle );
+		assert.deepEqual( [ drivetrain.differentialCount, drivetrain.differentials[ 0 ].leftWheel, drivetrain.differentials[ 0 ].rightWheel ], [ 1, 2, 3 ], 'back in its differential' );
+		const antiRoll = b3.b3WheeledVehicle_GetAntiRoll( vehicle );
+		assert.deepEqual( [ antiRoll.barCount, antiRoll.bars[ 1 ].leftWheel, antiRoll.bars[ 1 ].rightWheel, antiRoll.bars[ 1 ].stiffness ], [ 2, 2, 3, rearBar.stiffness ], 'and its anti-roll bar' );
+		let speed = readState( vehicle ).speed;
+		step( world, 60 );
+		assertFinite( vehicle, chassis, 'wheel put back' );
+		assert.ok( readState( vehicle ).speed > speed, 'drives on both rear wheels again' );
+
+		// In front: the wheels from the index on move up one
+		vehicle = addWheeledVehicleWheel( b3, vehicle, b3.b3WheeledVehicle_GetWheel( vehicle, 0 ), { index: 0 } );
+		drivetrain = b3.b3WheeledVehicle_GetDrivetrain( vehicle );
+		assert.deepEqual( [ drivetrain.differentials[ 0 ].leftWheel, drivetrain.differentials[ 0 ].rightWheel ], [ 3, 4 ], 'wheel indices move up' );
+		assert.deepEqual( b3.b3WheeledVehicle_GetAntiRoll( vehicle ).bars.slice( 0, 2 ).map( ( bar ) => [ bar.leftWheel, bar.rightWheel ] ), [ [ 1, 2 ], [ 3, 4 ] ], 'and the bars with them' );
+		assert.throws( () => addWheeledVehicleWheel( b3, vehicle, rearRight, { differential: 0 } ), RangeError, 'a full differential takes no wheel' );
+		assert.throws( () => addWheeledVehicleWheel( b3, vehicle, rearRight, { index: 6 } ), RangeError, 'an index past the end' );
+		assert.throws( () => addWheeledVehicleWheel( b3, vehicle, rearRight, { antiRoll: { leftWheel: 5, rightWheel: 9 } } ), RangeError, 'a bar on a wheel there is not' );
+		vehicle = removeWheeledVehicleWheel( b3, vehicle, 0 );
+
+		// A car with no driven wheel left gets a new differential
+		vehicle = removeWheeledVehicleWheel( b3, vehicle, 3 );
+		vehicle = removeWheeledVehicleWheel( b3, vehicle, 2 );
+		assert.equal( b3.b3WheeledVehicle_GetDrivetrain( vehicle ).differentialCount, 0, 'no differential left' );
+		vehicle = addWheeledVehicleWheel( b3, vehicle, rearRight, { differential: { leftWheel: -1, rightWheel: 2 } } );
+		drivetrain = b3.b3WheeledVehicle_GetDrivetrain( vehicle );
+		assert.deepEqual( [ drivetrain.differentialCount, drivetrain.differentials[ 0 ].rightWheel, drivetrain.differentials[ 0 ].torqueRatio ], [ 1, 2, 1 ], 'a new differential' );
+		speed = readState( vehicle ).speed;
+		step( world, 60 );
+		assertFinite( vehicle, chassis, 'new differential' );
+		assert.ok( readState( vehicle ).speed > speed, 'the new differential drives' );
+
+		// Up to the engine's 8 wheels
+		while ( b3.b3WheeledVehicle_GetWheelCount( vehicle ) < 8 ) vehicle = addWheeledVehicleWheel( b3, vehicle, rearRight );
+		assert.throws( () => addWheeledVehicleWheel( b3, vehicle, rearRight ), RangeError, 'no ninth wheel' );
+		step( world, 30 );
+		assertFinite( vehicle, chassis, 'eight wheels' );
 		b3.b3DestroyWorld( world );
 	}
 
