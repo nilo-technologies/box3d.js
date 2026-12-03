@@ -3600,6 +3600,36 @@ async function vehicleScenarios( b3 )
 		assert.ok( quarter.hit && Math.max( quarter.bullet.lift, quarter.target.lift ) < 0.3 && Math.min( quarter.bullet.upright, quarter.target.upright ) > 0.9,
 			`a hit in the rear quarter at 60 km/h lifts neither car (${( Math.max( quarter.bullet.lift, quarter.target.lift ) * 100 ).toFixed( 0 )} cm)` );
 		assert.ok( Math.abs( quarter.target.yaw ) > 30, `and turns the car that was hit (${quarter.target.yaw.toFixed( 0 )} degrees)` );
+		// Nose to nose half a car apart, the front wheels' casts started inside the other car's nose,
+		// were taken for ground past the bump stop, and threw both cars 18 cm up and 13 degrees over
+		const offset = crash.carToCar( 'sports-50-rwd', 50, 'offset' );
+		assert.ok( offset.hit && Math.max( offset.bullet.lift, offset.target.lift ) < 0.1 && Math.max( Math.abs( offset.bullet.roll ), Math.abs( offset.target.roll ) ) < 5,
+			`an offset hit nose to nose at 50 km/h each lifts neither car (${( Math.max( offset.bullet.lift, offset.target.lift ) * 100 ).toFixed( 0 )} cm, ${Math.max( Math.abs( offset.bullet.roll ), Math.abs( offset.target.roll ) ).toFixed( 1 )} degrees of roll)` );
+		// The wheels still stand on other cars: a kart dropped onto the off-roader's roof stands there on all four
+		{
+			const world = createWorld();
+			const cars = [ [ 'offroad', 1.2 ], [ 'kart-50-rwd', 3.2 ] ].map( ( [ name, y ] ) =>
+			{
+				const chassis = dynamicBody( world, [ 0, y, 0 ] );
+				createWheeledVehicleChassis( b3, chassis, name );
+				const def = createPresetWheeledVehicleDef( b3, name );
+				def.chassisId = chassis;
+				const vehicle = b3.b3CreateWheeledVehicle( world, def );
+				b3.b3WheeledVehicle_SetInput( vehicle, input( 0, 0, 0, 1 ) );
+				return { chassis, vehicle };
+			} );
+			step( world, 180 );
+			const buffer = b3.createWheeledVehicleStateBuffer(), wheel = b3.createWheeledVehicleWheelRecord();
+			b3.getWheeledVehicleStateData( buffer, cars[ 1 ].vehicle );
+			let onCar = 0;
+			for ( let i = 0; i < buffer.wheelCount; i++ )
+			{
+				b3.getWheeledVehicleWheelAt( wheel, buffer, i );
+				if ( wheel.hasContact && b3.b3Shape_GetBody( wheel.groundShapeId ).index1 === cars[ 0 ].chassis.index1 ) onCar++;
+			}
+			b3.b3DestroyWorld( world );
+			assert.equal( onCar, 4, 'a car on another car stands on its four wheels' );
+		}
 		const side = crash.carToCar( 'sports-50-rwd', 60, 'side' );
 		assert.ok( side.hit && Math.abs( side.target.roll ) < 15 && side.target.upright > 0.9, `a hit in the door at 60 km/h does not tip the car (${side.target.roll.toFixed( 1 )} degrees)` );
 
