@@ -5,7 +5,9 @@ import type {
 	b3ShapeId,
 	b3SurfaceMaterial,
 	b3Vec3,
+	b3WheeledVehicleAntiRollBar,
 	b3WheeledVehicleDef,
+	b3WheeledVehicleDifferential,
 	b3WheeledVehicleId,
 	b3WheeledVehicleSteering,
 	b3WheeledVehicleTurbo,
@@ -615,7 +617,8 @@ export function warmWheeledVehicleTires(b3: Box3DModule, vehicle: b3WheeledVehic
  *
  * `wheels` gives the car's own wheel defs, one per wheel before the removal, in place of reading
  * them from the vehicle: with ground handling pass `handling.getWheel(i)` for each. Ground
- * handling, air leveling and anything else made for the old id have to be made again.
+ * handling, air leveling, wheel meshes and anything else made for the old id have to be made
+ * again. addWheeledVehicleWheel puts a wheel back.
  *
  * Throws a RangeError for a wheel the vehicle does not have, or for its last wheel.
  */
@@ -624,6 +627,48 @@ export function removeWheeledVehicleWheel(
 	vehicle: b3WheeledVehicleId,
 	index: number,
 	options?: { wheels?: readonly b3WheeledVehicleWheelDef[] },
+): b3WheeledVehicleId;
+
+/**
+ * Puts a wheel on a vehicle, as a wheel bolted back on after a crash or one more axle would, and
+ * returns the id of the vehicle that replaces it. Like removeWheeledVehicleWheel it destroys the
+ * vehicle and makes a new one on the same chassis body (its shapes, position and velocity stay);
+ * the old id is no longer valid. Every settings block, the gear, the input and the tires'
+ * temperatures carry over; the engine speed and the turbo's boost start over.
+ *
+ * `wheel` is the new wheel's def: one read with b3WheeledVehicle_GetWheel before it came off, or
+ * one from a preset. It goes in at `index`, the end by default, and the wheels from there on move
+ * up one, so putting back a wheel removeWheeledVehicleWheel took at index i is `index: i`.
+ *
+ * The new wheel is not driven and has no anti-roll bar unless the options give them. Ground
+ * handling, air leveling, wheel meshes and anything else made for the old id have to be made
+ * again.
+ *
+ * Throws a RangeError when the vehicle already has as many wheels, differentials or anti-roll bars
+ * as the engine allows (8, 4, 4), for an index past the end, a differential with no free side, or
+ * a wheel index in a new differential or bar that the new vehicle does not have.
+ */
+export function addWheeledVehicleWheel(
+	b3: Box3DModule,
+	vehicle: b3WheeledVehicleId,
+	wheel: b3WheeledVehicleWheelDef,
+	options?: {
+		/** Where the wheel goes, the end by default; the wheels from there on move up one */
+		index?: number;
+		/**
+		 * The number of a differential with a free side (-1), such as the one a removed wheel left,
+		 * which the new wheel takes; or a new differential, added after the others, with wheel
+		 * indices on the new vehicle (-1 for none). Its `torqueRatio` is 1 by default, a share
+		 * against the other differentials'.
+		 */
+		differential?: number | Partial<b3WheeledVehicleDifferential>;
+		/** A new anti-roll bar, added after the others, with wheel indices on the new vehicle */
+		antiRoll?: Pick<b3WheeledVehicleAntiRollBar, 'leftWheel' | 'rightWheel'> & { stiffness?: number };
+		/** The new tire's temperature, its ambient temperature by default */
+		temperature?: number;
+		/** The car's own wheel defs for the wheels already on, as for removeWheeledVehicleWheel */
+		wheels?: readonly b3WheeledVehicleWheelDef[];
+	},
 ): b3WheeledVehicleId;
 
 /** The ground friction the tire coefficients hold on: the engine's B3_VEHICLE_REFERENCE_FRICTION (0.6) */
