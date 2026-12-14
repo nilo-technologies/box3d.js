@@ -1,5 +1,13 @@
 # Changelog
 
+## v0.7.2
+
+A convex decomposition of nearly flat surfaces always ends. It only fixes the engine: the API and every decomposition that ended before are what they were.
+
+- `vendor/box3d` points at `3859fa9`, v0.7.1's `fed0516` with two checks of the hull builder taken from erincatto/box3d (its #238), and `dist/` is rebuilt from it.
+- Fix: `b3CreateHull` could walk around one face for ever, or read past its memory, on points that are nearly but not quite coplanar. Merging two such faces could make a face its own neighbor, which left its ring of half edges open. The builder now gives up on such a hull, as it does for other input it cannot build. The surface merge builds hulls of many small pieces, so one generated model (2,652 triangles, two sheets 3 micrometers apart) kept `b3ComputeConvexDecomposition` running without end; it now takes 2 s.
+  - The engine's `MergeNearlyCoplanarSheetsTest` and the smoke test, in every build, split four triangles of that model.
+
 ## v0.7.1
 
 The wheeled vehicle release. A world's vehicle anchor now goes with its last vehicle. Traction control lets the driven tires use their grip, braking while steering can keep most of the braking, and four settings, off by default, round the tire curves, match revs on a shift, add counter steer lock and let a hard landing bounce; the three cars of the preset matrix are retuned with them and drive differently. The debug renderer can fade with distance and shade solid shapes, and the surface merge no longer pours a model into one hull or leaves solids made of parts hollow.
