@@ -643,7 +643,7 @@ function nearlyCoplanarSheets( b3 )
 	] );
 	const indices = new Uint32Array( [ 0, 1, 2, 3, 4, 5, 3, 3, 4, 3, 6, 4 ] );
 	const packed = b3.b3ComputeConvexDecomposition( positions, indices, { maxConvexHulls: 16, surfaceMerge: true } );
-	assert.ok( packed.offsets.length - 1 >= 1, 'nearly coplanar sheets come apart into hulls' );
+	assert.ok( packed.offsets.length - 1 >= 1, 'the surface merge returns hulls for nearly coplanar sheets' );
 }
 
 // The surface merge (surfaceMerge, b3MergeConvexDecomposition): a wall with a doorway keeps
