@@ -632,6 +632,20 @@ async function convexDecomposition( b3, extraOptions = {} )
 	return { pieces: res.count, restY };
 }
 
+// Two sheets 3 micrometers apart, from a generated model: a hull of nearly coplanar points left
+// a face ring open in the engine's hull builder, and the surface merge never returned.
+function nearlyCoplanarSheets( b3 )
+{
+	const positions = new Float32Array( [
+		0, 0.215000004, -0.00500000035, -0.0735343322, 0.202033907, -0.00500000035, 0, -3.330669e-18, -0.00500000035,
+		0, 0, -0.00500277756, 0.173301309, -0.10005556, -0.00500277756, 0.128628939, -0.153293997, -0.00500277756,
+		0.197070971, -0.0347489305, -0.00500277756,
+	] );
+	const indices = new Uint32Array( [ 0, 1, 2, 3, 4, 5, 3, 3, 4, 3, 6, 4 ] );
+	const packed = b3.b3ComputeConvexDecomposition( positions, indices, { maxConvexHulls: 16, surfaceMerge: true } );
+	assert.ok( packed.offsets.length - 1 >= 1, 'the surface merge returns hulls for nearly coplanar sheets' );
+}
+
 // The surface merge (surfaceMerge, b3MergeConvexDecomposition): a wall with a doorway keeps
 // its doorway open at a fraction of V-HACD's hull count, a hull budget is met by force, and
 // the Promise variants and the cache carry the options. Here the merge goes to a limit given
@@ -4253,6 +4267,7 @@ async function check( label, importPath, decompositionOptions, moduleOptions )
 
 	const { pieces, restY } = await convexDecomposition( b3, decompositionOptions );
 	const doorway = await surfaceMerge( b3, decompositionOptions );
+	nearlyCoplanarSheets( b3 );
 	const swept = await decompositionSweep( b3, decompositionOptions );
 
 	debugDraw( b3 );
