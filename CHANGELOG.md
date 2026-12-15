@@ -1,5 +1,13 @@
 # Changelog
 
+## v0.8.1
+
+v0.8.0 with v0.7.2's fix: a convex decomposition of nearly flat surfaces always ends. It only fixes the engine: the API and every decomposition that ended before are what they were.
+
+- `vendor/box3d` points at `558ee07`, v0.8.0's `397e353` with the two checks of the hull builder v0.7.2 took from erincatto/box3d (its #238), and `dist/` is rebuilt from it.
+- Fix: `b3CreateHull` could walk around one face for ever, or read past its memory, on points that are nearly but not quite coplanar, and `b3ComputeConvexDecomposition` with `surfaceMerge` with it. v0.8.0 was cut from v0.7.1 and did not have v0.7.2's fix.
+  - The engine's `MergeNearlyCoplanarSheetsTest` and the smoke test, in every build, split four triangles of the model that showed it.
+
 ## v0.8.0
 
 The mesh and landing release. A mesh can give each triangle its own material and mark its flat edges, so a box sliding over a floor of many triangles, or over the seam between two meshes, no longer catches an edge and trips; and a body dropped flat lands still instead of tipping and rocking.
