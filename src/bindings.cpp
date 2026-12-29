@@ -1699,29 +1699,26 @@ val attachHullShapes( b3BodyId bodyId, const b3ShapeDef& def, const Decompositio
 }
 
 #ifdef __EMSCRIPTEN_PTHREADS__
-// Background decomposition for the facade's Promise variants. V-HACD and, when asked
-// for, the surface merge run back to back on one thread of the job's own, over the
-// job's copy of the mesh. The destructor cancels V-HACD and joins that thread, so
-// deleting a running job is safe. A merge already under way runs to its end first.
-class ConvexDecompositionJob
+// Only V-HACD runs on the shared heap. A surface merge can throw out of Wasm,
+// so the facade runs it in a disposable instance instead of on this pthread.
+class VhacdJob
 {
 public:
-	ConvexDecompositionJob() : m_vhacd( VHACD::CreateVHACD() ) {}
-	~ConvexDecompositionJob()
+	VhacdJob() : m_vhacd( VHACD::CreateVHACD() ) {}
+	~VhacdJob()
 	{
 		stop();
 		m_vhacd->Clean();
 		m_vhacd->Release();
 	}
 
-	// Start a decomposition, or with sweep a b3SweepConvexDecomposition, whose result also says
-	// what the sweep saw. A run still going is stopped first.
-	void start( val positions, val indices, val options, bool sweep )
+	// Stop a run still going before starting the next one.
+	void start( val positions, val indices, val options )
 	{
 		stop();
 		m_mesh = readDecompositionMesh( positions, indices );
-		m_opts = readDecompositionOptions( options, sweep );
-		m_sweep = sweep;
+		m_opts = readDecompositionOptions( options );
+		m_opts.surfaceMerge = false;
 		m_pieces = DecompositionPieces();
 		m_cancel = false;
 		m_done = false;
@@ -1736,7 +1733,7 @@ public:
 	val takeResult() const
 	{
 		if ( !m_done ) throwJsError( e_jobNotReady );
-		return m_sweep ? toSweep( m_pieces ) : toPacked( m_pieces );
+		return toPacked( m_pieces );
 	}
 
 private:
@@ -1757,7 +1754,6 @@ private:
 	DecompositionMesh m_mesh;
 	DecompositionOptions m_opts;
 	DecompositionPieces m_pieces;
-	bool m_sweep = false;
 	std::thread m_thread;
 	std::atomic<bool> m_done{ false };
 	std::atomic<bool> m_cancel{ false };
@@ -2902,11 +2898,11 @@ EMSCRIPTEN_BINDINGS( box3d )
 	} );
 #ifdef __EMSCRIPTEN_PTHREADS__
 	// Internal: driven by the facade's b3Create*/b3Compute*Async Promise wrappers.
-	class_<ConvexDecompositionJob>( "ConvexDecompositionJobImpl" )
+	class_<VhacdJob>( "VhacdJobImpl" )
 		.constructor<>()
-		.function( "start", &ConvexDecompositionJob::start )
-		.function( "isReady", &ConvexDecompositionJob::isReady )
-		.function( "takeResult", &ConvexDecompositionJob::takeResult );
+		.function( "start", &VhacdJob::start )
+		.function( "isReady", &VhacdJob::isReady )
+		.function( "takeResult", &VhacdJob::takeResult );
 #endif
 
 	class_<b3HeightFieldData>( "b3HeightFieldData" );

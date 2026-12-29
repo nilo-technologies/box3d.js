@@ -1941,15 +1941,15 @@ export interface Box3DFacade {
   /** Recommended way to give a body a convex decomposition. Decomposes the mesh without
    * blocking the calling thread, then attaches one hull shape per piece in a single call.
    * Single-threaded builds run V-HACD in a Web Worker (Node: synchronously); multithreaded
-   * builds on a pthread. Create the body disabled and enable it once this resolves, so it
+   * builds on a pthread. Surface merges use a separate worker heap in both builds where
+   * workers are available. Create the body disabled and enable it once this resolves, so it
    * doesn't fall without shapes. Rejects if the body is destroyed first. Results are
    * cached (see options.cache), so further bodies of the same mesh skip V-HACD. */
   b3CreateConvexDecompositionShapesAsync(bodyId: b3BodyId, shapeDef: b3ShapeDef, positions: ArrayLike<number>, indices: ArrayLike<number>, options?: b3ConvexDecompositionOptions): Promise<b3DecompositionShapes>;
   /** Packed decomposition computed without blocking the calling thread (same threading as
    * b3CreateConvexDecompositionShapesAsync). Use it for static compounds and caching. */
   b3ComputeConvexDecompositionAsync(positions: ArrayLike<number>, indices: ArrayLike<number>, options?: b3ConvexDecompositionOptions): Promise<b3ConvexDecomposition>;
-  /** b3SweepConvexDecomposition kept off the calling thread where it can be: on a pthread in
-   * the multithreaded builds, in a Web Worker in single-threaded browser builds. In
+  /** b3SweepConvexDecomposition in an isolated worker where available. In
    * single-threaded Node it runs on the calling thread before the Promise resolves. It is
    * not cached: a decomposition with surfaceMerge through b3ComputeConvexDecompositionAsync is. */
   b3SweepConvexDecompositionAsync(positions: ArrayLike<number>, indices: ArrayLike<number>, options?: b3ConvexDecompositionSweepOptions): Promise<b3ConvexDecompositionSweep>;

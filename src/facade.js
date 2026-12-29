@@ -523,15 +523,12 @@ function getBodyPlaneResultAt( out, buf, i )
 // The blocking bindings live in src/bindings.cpp. The Promise variants below keep
 // the calling thread free while V-HACD runs:
 //
-// * MT builds: a background pthread (ConvexDecompositionJobImpl), polled from the
-//   event loop.
-// * ST builds in a browser: a module Web Worker running its own single-threaded
-//   instance of this module, created on first use from this factory's own source
-//   (`Box3D.toString()`), so no extra file has to be served or bundled. The worker
-//   returns the packed decomposition (transferred, not copied) and the main thread
-//   attaches it in one call. If the worker can't start (e.g. a CSP that blocks blob:
-//   workers), the jobs run synchronously instead.
-// * ST builds in Node: synchronously.
+// * MT V-HACD: a background pthread (VhacdJobImpl).
+// * Surface merges must not trap on a pthread: the exception would escape the job
+//   before it could signal completion, leaving the world's shared heap damaged.
+//   Use the same isolated module worker as ST builds, with no nested thread pool.
+// * ST Node and browsers without workers run on the calling thread. Keep the
+//   disposable merge heap separate from the world's heap there too.
 
 const DECOMPOSITION_POLL_MS = 4;
 
@@ -539,20 +536,48 @@ let decompositionWorker = null; // { worker, pending: Map<id, job>, nextId, fail
 
 function canUseDecompositionWorker()
 {
-	return !ENVIRONMENT_IS_NODE && typeof Worker === 'function' && typeof Blob === 'function'
+	if ( ENVIRONMENT_IS_NODE ) return !!Module.VhacdJobImpl;
+	return typeof Worker === 'function' && typeof Blob === 'function'
 		&& typeof URL.createObjectURL === 'function';
 }
 
-// A job is a decomposition, or with `sweep` set a b3SweepConvexDecomposition.
+// Also embedded in the worker below. Serialize initialization with the blocking
+// calls: jobs already waiting when one traps must not capture the old instance.
+function isolatedDecomposer( factory, options )
+{
+	let b3;
+	let queue = Promise.resolve();
+	return ( job, resolve, reject ) =>
+	{
+		queue = queue.then( async () =>
+		{
+			try
+			{
+				b3 ??= await factory( { ...options, pthreadPoolSize: 0 } );
+				resolve( job.sweep
+					? b3.b3SweepConvexDecomposition( job.positions, job.indices, job.options )
+					: b3.b3ComputeConvexDecomposition( job.positions, job.indices, job.options ) );
+			}
+			catch ( err )
+			{
+				b3 = null;
+				reject( err );
+			}
+		} );
+	};
+}
+
+let localDecomposer;
 function computeDecompositionNow( job )
 {
-	try
+	if ( !job.sweep && !surfaceMergeAsked( job.options ) )
 	{
-		job.resolve( job.sweep
-			? Module.b3SweepConvexDecomposition( job.positions, job.indices, job.options )
-			: Module.b3ComputeConvexDecomposition( job.positions, job.indices, job.options ) );
+		try { job.resolve( Module.b3ComputeConvexDecomposition( job.positions, job.indices, job.options ) ); }
+		catch ( err ) { job.reject( err ); }
+		return;
 	}
-	catch ( err ) { job.reject( err ); }
+	localDecomposer ??= isolatedDecomposer( Box3D, { locateFile: Module.locateFile, instantiateWasm: Module.instantiateWasm } );
+	localDecomposer( job, job.resolve, job.reject );
 }
 
 function failDecompositionWorker( w, reason )
@@ -560,66 +585,108 @@ function failDecompositionWorker( w, reason )
 	if ( w.failed ) return;
 	w.failed = true;
 	w.worker.terminate();
-	console.warn( `box3d.js: convex decomposition worker unavailable (${reason}); decomposing on the main thread` );
-	for ( const job of w.pending.values() ) computeDecompositionNow( job );
+	if ( !w.ready ) console.warn( `box3d.js: convex decomposition worker unavailable (${reason}); decomposing on the main thread` );
+	for ( const job of w.pending.values() )
+	{
+		if ( w.ready ) job.reject( new Error( reason ) );
+		else computeDecompositionNow( job );
+	}
+	if ( w.ready ) decompositionWorker = null;
 	w.pending.clear();
 }
 
 function startDecompositionWorker()
 {
 	// separate-wasm builds locate the .wasm by URL; inline builds embed it in the factory source
-	const wasm = findWasmBinary();
+	// MT keeps the compiled module. Send it once instead of decoding or fetching
+	// the binary again; each replacement gets its own linear memory.
+	const compiled = typeof wasmModule !== 'undefined' ? wasmModule : null;
+	const wasm = compiled ? null : findWasmBinary();
 	const moduleArg = typeof wasm === 'string'
 		? `{ locateFile: () => ${JSON.stringify( new URL( wasm, globalThis.location?.href ).href )} }`
 		: '{}';
-	const src = `const factory = (${Box3D.toString()});
-const ready = factory(${moduleArg});
-ready.then(() => self.postMessage({ type: 'ready' }),
-	(err) => self.postMessage({ type: 'init-error', message: String(err?.message ?? err) }));
-self.onmessage = async ({ data }) => {
-	const b3 = await ready;
-	let packed;
-	try {
-		packed = data.sweep
-			? b3.b3SweepConvexDecomposition(data.positions, data.indices, data.options)
-			: b3.b3ComputeConvexDecomposition(data.positions, data.indices, data.options);
+	const channels = ENVIRONMENT_IS_NODE
+		? `import { parentPort } from 'node:worker_threads';
+const send = (message, transfer) => parentPort.postMessage(message, transfer);
+const listen = fn => parentPort.on('message', fn);`
+		: `const send = (message, transfer) => self.postMessage(message, transfer);
+const listen = fn => { self.onmessage = ({data}) => fn(data); };`;
+	const src = `${channels}
+const factory = (${Box3D.toString()});
+const options = ${moduleArg};
+const run = (${isolatedDecomposer.toString()})(factory, options);
+listen(data => {
+	if (data.compiled) {
+		options.instantiateWasm = (imports, receive) => receive(new WebAssembly.Instance(data.compiled, imports), data.compiled);
+		return;
 	}
-	catch (err) { self.postMessage({ type: 'error', id: data.id, message: String(err?.message ?? err) }); return; }
-	// hand the hull buffers over instead of copying them
-	const d = data.sweep ? packed.decomposition : packed;
-	self.postMessage({ type: 'result', id: data.id, packed },
-		[d.points.buffer, d.offsets.buffer, ...(d.concavities ? [d.concavities.buffer] : [])]);
-};`;
-	const url = URL.createObjectURL( new Blob( [ src ], { type: 'text/javascript' } ) );
-	const w = { worker: null, pending: new Map(), nextId: 1, failed: false };
+	run(data, packed => {
+		const d = data.sweep ? packed.decomposition : packed;
+		send({ type: 'result', id: data.id, packed },
+			[d.points.buffer, d.offsets.buffer, ...(d.concavities ? [d.concavities.buffer] : [])]);
+	}, err => {
+		const {code, stage, requestedBytes, wasmCapacityBytes, triangleCount, queueCapacity} = err ?? {};
+		send({type: 'error', id: data.id, message: String(err?.message ?? err), trap: err instanceof WebAssembly.RuntimeError,
+			code, stage, requestedBytes, wasmCapacityBytes, triangleCount, queueCapacity});
+	});
+});
+send({ type: 'ready' });`;
+	const url = ENVIRONMENT_IS_NODE ? new URL( 'data:text/javascript,' + encodeURIComponent( src ) )
+		: URL.createObjectURL( new Blob( [ src ], { type: 'text/javascript' } ) );
+	const release = () => { if ( !ENVIRONMENT_IS_NODE ) URL.revokeObjectURL( url ); };
+	const w = { worker: null, pending: new Map(), nextId: 1, failed: false, ready: false };
 	try
 	{
 		w.worker = new Worker( url, { type: 'module', name: 'box3d.js convex decomposition' } );
+		if ( compiled ) w.worker.postMessage( { compiled } );
 	}
 	catch ( err )
 	{
-		URL.revokeObjectURL( url );
+		release();
+		w.worker?.terminate();
 		w.failed = true;
 		console.warn( `box3d.js: convex decomposition worker unavailable (${err?.message ?? err}); decomposing on the main thread` );
 		return w;
 	}
-	w.worker.onmessage = ( { data } ) =>
+	const receive = ( data ) =>
 	{
-		if ( data.type === 'ready' ) { URL.revokeObjectURL( url ); return; }
-		if ( data.type === 'init-error' ) { URL.revokeObjectURL( url ); failDecompositionWorker( w, data.message ); return; }
+		if ( data.type === 'ready' ) { w.ready = true; release(); return; }
 		const job = w.pending.get( data.id );
 		if ( !job ) return;
 		w.pending.delete( data.id );
+		if ( !w.pending.size ) w.worker.unref?.();
 		if ( data.type === 'result' ) job.resolve( data.packed );
-		else job.reject( new Error( data.message ) );
+		else
+		{
+			const error = data.trap ? new WebAssembly.RuntimeError( data.message ) : new Error( data.message );
+			const { code, stage, requestedBytes, wasmCapacityBytes, triangleCount, queueCapacity } = data;
+			job.reject( Object.assign( error, { code, stage, requestedBytes, wasmCapacityBytes, triangleCount, queueCapacity } ) );
+		}
 	};
-	w.worker.onerror = ( event ) =>
+	const failed = ( event ) =>
 	{
 		event.preventDefault?.();
-		URL.revokeObjectURL( url );
+		release();
 		failDecompositionWorker( w, event.message || 'worker error' );
 	};
+	if ( ENVIRONMENT_IS_NODE )
+	{
+		w.worker.on( 'message', receive );
+		w.worker.on( 'error', failed );
+		w.worker.on( 'exit', code => failDecompositionWorker( w, `worker exited with code ${code}` ) );
+	}
+	else
+	{
+		w.worker.onmessage = ( { data } ) => receive( data );
+		w.worker.onerror = failed;
+	}
 	return w;
+}
+
+// Callers can fall back on rejected input without retiring a healthy Wasm instance.
+function invalidMesh( message )
+{
+	return Object.assign( new Error( 'box3d.js: ' + message ), { code: 'BOX3D_INVALID_MESH' } );
 }
 
 // The checks the binding makes on its input, made here first. An error thrown inside wasm leaves
@@ -630,20 +697,20 @@ function checkDecompositionMesh( positions, indices, finite )
 {
 	const positionCount = positions?.length;
 	const indexCount = indices?.length;
-	if ( !Number.isInteger( positionCount ) || positionCount % 3 !== 0 ) throw new Error( 'box3d.js: positions length must be a multiple of 3' );
-	if ( !Number.isInteger( indexCount ) || indexCount % 3 !== 0 ) throw new Error( 'box3d.js: indices length must be a multiple of 3' );
-	if ( positionCount < 12 || indexCount < 12 ) throw new Error( 'box3d.js: mesh needs at least 4 vertices and 4 triangles' );
+	if ( !Number.isInteger( positionCount ) || positionCount % 3 !== 0 ) throw invalidMesh( 'positions length must be a multiple of 3' );
+	if ( !Number.isInteger( indexCount ) || indexCount % 3 !== 0 ) throw invalidMesh( 'indices length must be a multiple of 3' );
+	if ( positionCount < 12 || indexCount < 12 ) throw invalidMesh( 'mesh needs at least 4 vertices and 4 triangles' );
 	const vertexCount = positionCount / 3;
 	// The binding reads indices as a Uint32Array does
 	for ( let i = 0; i < indexCount; i++ )
 	{
-		if ( ( indices[ i ] >>> 0 ) >= vertexCount ) throw new Error( 'box3d.js: triangle index out of range' );
+		if ( ( indices[ i ] >>> 0 ) >= vertexCount ) throw invalidMesh( 'triangle index out of range' );
 	}
 	if ( finite )
 	{
 		for ( let i = 0; i < positionCount; i++ )
 		{
-			if ( !Number.isFinite( Math.fround( positions[ i ] ) ) ) throw new Error( 'box3d.js: positions must be finite' );
+			if ( !Number.isFinite( Math.fround( positions[ i ] ) ) ) throw invalidMesh( 'positions must be finite' );
 		}
 	}
 }
@@ -718,8 +785,7 @@ function checkHeightFieldOptions( countX, countZ, options )
 	}
 }
 
-// Promise of the packed decomposition (or, with `sweep`, of b3SweepConvexDecomposition's result), computed off the
-// calling thread in ST browsers.
+// Worker-backed decomposition, with a local fallback when workers are unavailable.
 function decomposeOffThread( positions, indices, options, sweep = false )
 {
 	return new Promise( ( resolve, reject ) =>
@@ -736,25 +802,27 @@ function decomposeOffThread( positions, indices, options, sweep = false )
 		try
 		{
 			w.worker.postMessage( { id, positions, indices, options, sweep } );
+			w.worker.ref?.();
 		}
 		catch ( err )
 		{
 			w.pending.delete( id );
+			if ( !w.pending.size ) w.worker.unref?.();
 			reject( err );
 		}
 	} );
 }
 
-function runDecompositionJob( positions, indices, options, sweep = false )
+function runVhacdJob( positions, indices, options )
 {
 	return new Promise( ( resolve, reject ) =>
 	{
-		try { checkDecompositionMesh( positions, indices, sweep || surfaceMergeAsked( options ) ); }
+		try { checkDecompositionMesh( positions, indices, false ); }
 		catch ( err ) { reject( err ); return; }
-		const job = new Module.ConvexDecompositionJobImpl();
+		const job = new Module.VhacdJobImpl();
 		try
 		{
-			job.start( positions, indices, options, sweep );
+			job.start( positions, indices, options );
 		}
 		catch ( err )
 		{
@@ -779,8 +847,9 @@ function runDecompositionJob( positions, indices, options, sweep = false )
 
 function decomposeAsync( positions, indices, options, sweep = false )
 {
-	if ( !Module.ConvexDecompositionJobImpl ) return decomposeOffThread( positions, indices, options, sweep );
-	return runDecompositionJob( positions, indices, options, sweep );
+	if ( !Module.VhacdJobImpl || sweep || surfaceMergeAsked( options ) )
+		return decomposeOffThread( positions, indices, options, sweep );
+	return runVhacdJob( positions, indices, options );
 }
 
 // --- convex decomposition cache ------------------------------------------------
