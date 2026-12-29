@@ -904,16 +904,23 @@ async function decompositionSweep( b3, extraOptions = {} )
 		assert.throws( () => b3.b3MergeConvexDecomposition( positions, indices, { points: new Float32Array( 3 ), offsets: new Uint32Array( [ 0, 2 ] ) } ), /do not match/ );
 	}
 	await assert.rejects( b3.b3SweepConvexDecompositionAsync( ...quad ), /at least 4 vertices/ );
+	const badIndex = Uint32Array.from( indices );
+	badIndex[ 0 ] = positions.length / 3;
+	for ( const [ points, faces ] of [ [ nan, indices ], [ positions, badIndex ], [ positions, indices.slice( 1 ) ], quad ] )
+	{
+		assert.throws( () => b3.b3ComputeConvexDecomposition( points, faces, { surfaceMerge: true } ), { code: 'BOX3D_INVALID_MESH' } );
+		await assert.rejects( b3.b3SweepConvexDecompositionAsync( points, faces ), { code: 'BOX3D_INVALID_MESH' } );
+	}
 	assert.equal( b3.b3ComputeConvexDecomposition( positions, indices, { ...fromTriangles, surfaceMerge: true } ).offsets.length - 1, 3,
 		'decompositions still work after 1,200 rejected calls' );
 	// a job started again stops the run before it and gives the new one's result
-	if ( b3.ConvexDecompositionJobImpl )
+	if ( b3.VhacdJobImpl )
 	{
-		const job = new b3.ConvexDecompositionJobImpl();
-		job.start( positions, indices, {}, false );
-		job.start( positions, indices, { ...fromTriangles, surfaceMerge: true }, false );
+		const job = new b3.VhacdJobImpl();
+		job.start( positions, indices, { maxConvexHulls: 1 } );
+		job.start( positions, indices, { resolution: 50000, maxConvexHulls: 1000 } );
 		while ( !job.isReady() ) await new Promise( ( r ) => setTimeout( r, 5 ) );
-		assert.equal( job.takeResult().offsets.length - 1, 3, 'a restarted job gives the second decomposition' );
+		assert.deepEqual( job.takeResult(), vhacd, 'a restarted job gives the second decomposition' );
 		job.delete();
 	}
 	// the cache key: triangles by default, and V-HACD's own options only count for its pieces
@@ -4319,7 +4326,12 @@ await check( 'mt (threads) ', '../dist/box3d.mt.mjs', { useThreads: true }, { pt
 // The threaded single-file build ships the same entry points: published games step on threads.
 {
 	const { default: Box3D } = await import( '../dist/box3d.mt.inline.mjs' );
-	const direct = numberOnlyEntryPoints( await Box3D() );
+	const inline = await Box3D();
+	const points = new Float32Array( [ 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1 ] );
+	const faces = new Uint32Array( [ 0, 2, 1, 0, 1, 3, 1, 2, 3, 0, 3, 2 ] );
+	const result = await inline.b3SweepConvexDecompositionAsync( points, faces );
+	assert.equal( result.decomposition.offsets.length - 1, 1, 'the isolated mt-inline worker builds the tetrahedron' );
+	const direct = numberOnlyEntryPoints( inline );
 	console.log( `  mt-inline    : number-only entry points stepped ${direct.frames} frames as the facade did` );
 }
 {
