@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- A contact with many manifolds no longer reserves memory for every smaller manifold count, which was kept until the world was destroyed. A 2 m slab on a rough mesh of 288 triangles: 96.7 MB before, 5.0 MB now (`b3World_GetCounters`).
 - Surface merge also bounds the work at shared edges. Above 16,777,216 shared-edge pair visits it keeps one copy of each triangle with the same positions and winding and joins faces around an edge in a ring instead of linking every pair. These meshes also use sparse box contacts. This can change the convex pieces on dense meshes.
 - Surface merge no longer queues every overlapping box when the queue and links alone would exceed 2 GiB. Above 16,777,216 distinct pairs, including existing links, each querying piece proposes its four closest overlapping boxes by center.
 - A failed engine allocation throws a `WebAssembly.RuntimeError` with `code: "BOX3D_WASM_OOM"`, `stage`, `requestedBytes` and `wasmCapacityBytes`. A candidate queue over 16,777,216 entries or an unrepresentable edge array throws `BOX3D_MEMORY_BUDGET_EXCEEDED`. Discard the failed instance after a blocking call. A mesh rejected by the JS checks before either operation (`BOX3D_INVALID_MESH`) leaves the instance usable.
